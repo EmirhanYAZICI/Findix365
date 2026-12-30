@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Findix24 - OpenFreeMap</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous" />
+  <style>
+    :root {
+      --bg-app: #f4f5f7;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-hover: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --teal: #0f766e;
+      --hot: #b45309;
+      --hot-bg: #fffbeb;
+      --ok: #15803d;
+      --ok-bg: #ecfdf5;
+      --info: #0369a1;
+      --info-bg: #f0f9ff;
+      --danger: #b91c1c;
+      --radius: 6px;
+      --header-h: 52px;
+      --sidebar-w: 304px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      background: var(--bg-app);
+      color: var(--text-primary);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--header-h);
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 16px;
+      z-index: 20;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--text-primary);
+      padding-right: 12px;
+      border-right: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #16a34a;
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.16);
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    select, input, button {
+      font-family: inherit;
+      font-size: 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      padding: 6px 10px;
+      line-height: 1.3;
+    }
+
+    select:focus-visible,
+    input:focus-visible,
+    button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: background-color 0.12s ease, border-color 0.12s ease;
+    }
+    button:hover { background: var(--bg-hover); }
+
+    .segmented button {
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 5px 10px;
+      border-radius: 4px;
+    }
+    .segmented button:hover { background: var(--border); color: var(--text-primary); }
+    .segmented button.active {
+      background: var(--bg-surface);
+      color: var(--accent);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+
+    button.active-toggle {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: #ffffff;
+    }
+
+    button.warn {
+      background: #fffbeb;
+      border-color: #fde68a;
+      color: #92400e;
+    }
+    button.warn:hover { background: #fef3c7; }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .search-box input {
+      width: 210px;
+      background: var(--bg-subtle);
+    }
+
+    .workspace {
+      position: fixed;
+      top: var(--header-h);
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+    }
+
+    .sidebar {
+      width: var(--sidebar-w);
+      height: 100%;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+    }
+
+    .stats-strip {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px;
+    }
+    .stat-val {
+      font-size: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+    .stat-lbl {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .unlocated-bar {
+      margin-top: 10px;
+      padding: 8px 10px;
+      background: var(--hot-bg);
+      border: 1px solid #fde68a;
+      border-radius: var(--radius);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .list-header {
+      padding: 10px 16px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .list-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .lead-item {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .lead-item:hover {
+      background: var(--bg-subtle);
+      border-color: var(--accent);
+    }
+
+    .lead-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .lead-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .badge {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .badge-hot { background: var(--hot-bg); color: var(--hot); border: 1px solid #fde68a; }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #bbf7d0; }
+    .badge-info { background: var(--info-bg); color: var(--info); border: 1px solid #bae6fd; }
+
+    .empty-state {
+      padding: 24px 12px;
+      text-align: center;
+      color: var(--text-muted);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--bg-subtle);
+      line-height: 1.5;
+    }
+
+    .map-stage {
+      flex: 1;
+      position: relative;
+      height: 100%;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    .toast {
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      z-index: 30;
+      display: none;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+    }
+
+    .maplibregl-popup-content {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      min-width: 230px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+      font-family: inherit;
+    }
+
+    @media (max-width: 960px) {
+      .topbar { height: auto; flex-wrap: wrap; padding: 8px 12px; }
+      .workspace { position: static; height: calc(100vh - 92px); flex-direction: column-reverse; }
+      .sidebar { width: 100%; height: 42%; border-right: 0; border-top: 1px solid var(--border); }
+      .map-stage { height: 58%; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .dot-live { animation: none; }
+      button { transition: none; }
+    }
+
+    body.embed-mode .sidebar { display: none; }
+    body.embed-mode .topbar {
+      height: 38px;
+      padding: 0 8px;
+      gap: 6px;
+    }
+    body.embed-mode .brand,
+    body.embed-mode #modeSelect,
+    body.embed-mode #btnOrbit { display: none; }
+    body.embed-mode .search-box input { width: 135px; padding: 4px 8px; }
+    body.embed-mode .workspace {
+      position: fixed;
+      top: 38px;
+      height: calc(100vh - 38px);
+      flex-direction: row;
+    }
+    body.embed-mode .map-stage { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="toolbar-group">
+      <div class="brand">
+        <span class="dot-live" aria-hidden="true"></span>
+        <span>OpenFreeMap CRM</span>
+      </div>
+      <label class="sr-only" for="modeSelect">Data Mode</label>
+      <select id="modeSelect" aria-label="Data Mode">
+        <option value="all">All (CRM + Live + Competitors)</option>
+        <option value="crm">CRM Leads</option>
+        <option value="scrape">Scraper (Live)</option>
+        <option value="dashboard">Opportunity Density</option>
+        <option value="competitor">Competitor Footprint</option>
+      </select>
+      <label class="sr-only" for="styleSelect">Map Style</label>
+      <select id="styleSelect" aria-label="OpenFreeMap Style">
+        <option value="liberty">Liberty (3D Detailed)</option>
+        <option value="positron">Positron (Light Corporate)</option>
+        <option value="dark">Dark (Dark Analytics)</option>
+        <option value="bright">Bright (High Contrast)</option>
+        <option value="fiord">Fiord (Night Blue)</option>
+      </select>
+      <div class="segmented" role="group" aria-label="View Modes">
+        <button id="btnViewPins" class="active" type="button">Pins &amp; Clusters</button>
+        <button id="btnViewHeat" type="button">Heatmap</button>
+        <button id="btnView3D" type="button">3D Buildings</button>
+        <button id="btnViewRoute" type="button">Discovery Route</button>
+      </div>
+      <button id="btnOrbit" type="button" aria-pressed="false">Orbit</button>
+    </div>
+
+    <div class="search-box">
+      <label class="sr-only" for="areaQuery">Sector to search in current map view</label>
+      <input id="areaQuery" type="text" placeholder="Search area (e.g. architecture, contractor)" />
+      <button id="btnSearchArea" class="primary" type="button">Search Area</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Mapped Locations">
+      <div class="stats-strip">
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val" id="statMapped">0</div>
+            <div class="stat-lbl">Mapped</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="statHot" style="color: var(--hot);">0</div>
+            <div class="stat-lbl">Hot (70+)</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="statRoute" style="color: var(--ok);">0 km</div>
+            <div class="stat-lbl">Route</div>
+          </div>
+        </div>
+        <div id="unlocatedBar" class="unlocated-bar" role="status">
+          <span id="unlocatedText" style="font-size:11px; color:#92400e;"></span>
+          <button id="btnGeocode" class="warn" type="button" style="padding:4px 8px; font-size:11px;">Resolve Coords</button>
+        </div>
+      </div>
+
+      <div class="list-header">Mapped Records</div>
+      <div class="list-wrap" id="leadList" role="region" aria-live="polite"></div>
+    </aside>
+
+    <section class="map-stage" aria-label="Interactive Map">
+      <div id="map"></div>
+      <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
+  <script>
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("embed") === "1") {
+      document.body.classList.add("embed-mode");
+    }
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let activeMode = qs.get("mode") || "all";
+    let activeView = qs.get("view") || (activeMode === "dashboard" ? "heat" : "pins");
+    let activeStyle = "liberty";
+    let lastVersion = -1;
+    let lastFocusTs = 0;
+    let currentState = null;
+    let orbitFrame = null;
+    let pulseFrame = null;
+    let initialFitted = false;
+
+    const STYLES = {
+      liberty: "https://tiles.openfreemap.org/styles/liberty",
+      positron: "https://tiles.openfreemap.org/styles/positron",
+      dark: "https://tiles.openfreemap.org/styles/dark",
+      bright: "https://tiles.openfreemap.org/styles/bright",
+      fiord: "https://tiles.openfreemap.org/styles/fiord"
+    };
+
+    document.getElementById("modeSelect").value = activeMode;
+    document.getElementById("styleSelect").value = activeStyle;
+
+    function showToast(msg, ms = 3200) {
+      const box = document.getElementById("toastBox");
+      box.textContent = msg;
+      box.style.display = "block";
+      clearTimeout(box._timer);
+      box._timer = setTimeout(() => { box.style.display = "none"; }, ms);
+    }
+
+    if (typeof maplibregl === "undefined") {
+      showToast("MapLibre GL JS failed to load (check network connection).", 10000);
+    }
+
+    const map = new maplibregl.Map({
+      container: "map",
+      style: STYLES[activeStyle],
+      center: [-74.006, 40.7128],
+      zoom: 9.5,
+      pitch: activeView === "3d" ? 55 : 20,
+      bearing: 0,
+      antialias: true
+    });
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+
+    function buildPopupNode(props) {
+      const wrap = document.createElement("div");
+      const title = document.createElement("div");
+      title.style.fontWeight = "700";
+      title.style.fontSize = "14px";
+      title.style.marginBottom = "4px";
+      title.style.color = "#0f172a";
+      title.textContent = props.name || "Business";
+      wrap.appendChild(title);
+
+      const meta = document.createElement("div");
+      meta.style.fontSize = "12px";
+      meta.style.color = "#475569";
+      meta.style.lineHeight = "1.5";
+      const lines = [
+        `Stage: ${props.stage || "New"} | Score: ${props.score || 0}`,
+        props.phone ? `Phone: ${props.phone}` : "",
+        props.email ? `Email: ${props.email}` : "",
+        props.address ? `Address: ${props.address}` : "",
+        props.notes ? `Notes: ${props.notes}` : ""
+      ].filter(Boolean);
+      lines.forEach((line) => {
+        const d = document.createElement("div");
+        d.textContent = line;
+        meta.appendChild(d);
+      });
+      wrap.appendChild(meta);
+
+      if (props.website && /^https?:\/\//i.test(props.website)) {
+        const a = document.createElement("a");
+        a.href = props.website;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = "Open Website";
+        a.style.display = "inline-block";
+        a.style.marginTop = "6px";
+        a.style.color = "#2563eb";
+        a.style.fontWeight = "600";
+        a.style.fontSize = "12px";
+        wrap.appendChild(a);
+      }
+      return wrap;
+    }
+
+    function ensureLayers() {
+      const emptyFc = { type: "FeatureCollection", features: [] };
+
+      if (!map.getSource("leads")) {
+        map.addSource("leads", {
+          type: "geojson",
+          data: currentState ? currentState.geojson : emptyFc,
+          cluster: true,
+          clusterMaxZoom: 13,
+          clusterRadius: 48
+        });
+      }
+      if (!map.getSource("leads-raw")) {
+        map.addSource("leads-raw", {
+          type: "geojson",
+          data: currentState ? currentState.geojson : emptyFc
+        });
+      }
+      if (!map.getSource("route")) {
+        map.addSource("route", {
+          type: "geojson",
+          data: currentState ? currentState.route : emptyFc
+        });
+      }
+      if (!map.getSource("pulse-point")) {
+        map.addSource("pulse-point", { type: "geojson", data: emptyFc });
+      }
+
+      const styleLayers = map.getStyle().layers || [];
+      if (map.getSource("openmaptiles") && !map.getLayer("crm-3d-buildings")) {
+        const labelLayer = styleLayers.find((l) => l.type === "symbol" && l.layout && l.layout["text-field"]);
+        map.addLayer(
+          {
+            id: "crm-3d-buildings",
+            source: "openmaptiles",
+            "source-layer": "building",
+            type: "fill-extrusion",
+            minzoom: 14,
+            paint: {
+              "fill-extrusion-color": activeStyle === "dark" || activeStyle === "fiord" ? "#334155" : "#cbd5e1",
+              "fill-extrusion-height": ["coalesce", ["get", "render_height"], 12],
+              "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+              "fill-extrusion-opacity": 0.72
+            }
+          },
+          labelLayer ? labelLayer.id : undefined
+        );
+      }
+
+      if (!map.getLayer("leads-heat")) {
+        map.addLayer({
+          id: "leads-heat",
+          type: "heatmap",
+          source: "leads-raw",
+          layout: { visibility: "none" },
+          paint: {
+            "heatmap-weight": ["interpolate", ["linear"], ["get", "score"], 0, 0.2, 100, 1.0],
+            "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 15, 2.2],
+            "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 5, 18, 15, 36],
+            "heatmap-opacity": 0.82
+          }
+        });
+      }
+
+      if (!map.getLayer("route-line")) {
+        map.addLayer({
+          id: "route-line",
+          type: "line",
+          source: "route",
+          layout: { "line-join": "round", "line-cap": "round", visibility: "none" },
+          paint: {
+            "line-color": "#15803d",
+            "line-width": 4,
+            "line-dasharray": [2, 1.5],
+            "line-opacity": 0.9
+          }
+        });
+      }
+
+      if (!map.getLayer("pulse-ring")) {
+        map.addLayer({
+          id: "pulse-ring",
+          type: "circle",
+          source: "pulse-point",
+          paint: {
+            "circle-radius": 18,
+            "circle-color": "#2563eb",
+            "circle-opacity": 0.30,
+            "circle-stroke-width": 2,
+            "circle-stroke-color": "#1d4ed8"
+          }
+        });
+      }
+
+      if (!map.getLayer("clusters")) {
+        map.addLayer({
+          id: "clusters",
+          type: "circle",
+          source: "leads",
+          filter: ["has", "point_count"],
+          paint: {
+            "circle-color": ["step", ["get", "point_count"], "#0284c7", 10, "#d97706", 30, "#2563eb"],
+            "circle-radius": ["step", ["get", "point_count"], 17, 10, 22, 30, 28],
+            "circle-stroke-width": 2,
+            "circle-stroke-color": "#ffffff"
+          }
+        });
+      }
+
+      if (!map.getLayer("cluster-count")) {
+        map.addLayer({
+          id: "cluster-count",
+          type: "symbol",
+          source: "leads",
+          filter: ["has", "point_count"],
+          layout: {
+            "text-field": ["get", "point_count_abbreviated"],
+            "text-size": 12
+          },
+          paint: { "text-color": "#ffffff" }
+        });
+      }
+
+      if (!map.getLayer("unclustered-point")) {
+        map.addLayer({
+          id: "unclustered-point",
+          type: "circle",
+          source: "leads",
+          filter: ["!", ["has", "point_count"]],
+          paint: {
+            "circle-color": [
+              "case",
+              ["==", ["get", "source"], "competitor"], "#b91c1c",
+              ["==", ["get", "stage"], "Won"], "#15803d",
+              ["==", ["get", "hot"], true], "#d97706",
+              "#2563eb"
+            ],
+            "circle-radius": ["case", ["==", ["get", "hot"], true], 9, 7],
+            "circle-stroke-width": 2,
+            "circle-stroke-color": "#ffffff"
+          }
+        });
+      }
+
+      applyViewMode();
+    }
+
+    function applyViewMode() {
+      const btnMap = {
+        pins: "btnViewPins",
+        heat: "btnViewHeat",
+        "3d": "btnView3D",
+        route: "btnViewRoute"
+      };
+      Object.entries(btnMap).forEach(([k, id]) => {
+        document.getElementById(id).classList.toggle("active", activeView === k);
+      });
+
+      const showHeat = activeView === "heat";
+      const showRoute = activeView === "route";
+
+      if (map.getLayer("leads-heat")) map.setLayoutProperty("leads-heat", "visibility", showHeat ? "visible" : "none");
+      if (map.getLayer("route-line")) map.setLayoutProperty("route-line", "visibility", showRoute ? "visible" : "none");
+      ["clusters", "cluster-count", "unclustered-point"].forEach((lid) => {
+        if (map.getLayer(lid)) map.setLayoutProperty(lid, "visibility", showHeat ? "none" : "visible");
+      });
+
+      if (activeView === "3d") {
+        map.easeTo({ pitch: 58, bearing: -18, zoom: Math.max(map.getZoom(), 14.8), duration: reducedMotion ? 0 : 900 });
+      } else if (activeView === "heat") {
+        map.easeTo({ pitch: 15, bearing: 0, duration: reducedMotion ? 0 : 600 });
+      }
+    }
+
+    function startPulseLoop() {
+      if (pulseFrame || reducedMotion) return;
+      const tick = (now) => {
+        if (map.getLayer("pulse-ring")) {
+          const t = (now % 1600) / 1600;
+          map.setPaintProperty("pulse-ring", "circle-radius", 12 + t * 28);
+          map.setPaintProperty("pulse-ring", "circle-opacity", Math.max(0.05, 0.5 * (1 - t)));
+        }
+        pulseFrame = requestAnimationFrame(tick);
+      };
+      pulseFrame = requestAnimationFrame(tick);
+    }
+
+    function toggleOrbit() {
+      const btn = document.getElementById("btnOrbit");
+      if (orbitFrame) {
+        cancelAnimationFrame(orbitFrame);
+        orbitFrame = null;
+        btn.classList.remove("active-toggle");
+        btn.setAttribute("aria-pressed", "false");
+        return;
+      }
+      if (reducedMotion) return;
+      btn.classList.add("active-toggle");
+      btn.setAttribute("aria-pressed", "true");
+      map.easeTo({ pitch: 54, zoom: Math.max(map.getZoom(), 14.5), duration: 700 });
+      const spin = () => {
+        map.rotateTo((map.getBearing() + 0.16) % 360, { duration: 0 });
+        orbitFrame = requestAnimationFrame(spin);
+      };
+      orbitFrame = requestAnimationFrame(spin);
+    }
+
+    function renderSidebar(state) {
+      document.getElementById("statMapped").textContent = state.stats.total_mapped;
+      document.getElementById("statHot").textContent = state.stats.hot_count;
+      document.getElementById("statRoute").textContent = `${state.route_km || 0} km`;
+
+      const unlocBar = document.getElementById("unlocatedBar");
+      if (state.stats.unlocated > 0) {
+        unlocBar.style.display = "flex";
+        document.getElementById("unlocatedText").textContent = state.stats.geocoding
+          ? `Resolving coordinates (${state.stats.unlocated} left)...`
+          : `${state.stats.unlocated} record(s) missing coordinates`;
+      } else {
+        unlocBar.style.display = "none";
+      }
+
+      const list = document.getElementById("leadList");
+      list.innerHTML = "";
+      const features = state.geojson.features || [];
+      if (!features.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "No mapped coordinates yet. Run an OSM/Maps search in Lead Scraper or click Resolve Coords for existing addresses.";
+        list.appendChild(empty);
+        return;
+      }
+
+      features.slice(0, 80).forEach((f) => {
+        const p = f.properties;
+        const [lng, lat] = f.geometry.coordinates;
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "lead-item";
+        row.setAttribute("aria-label", `${p.name}, stage ${p.stage}, score ${p.score}`);
+
+        const t = document.createElement("div");
+        t.className = "lead-title";
+        t.textContent = p.name;
+        row.appendChild(t);
+
+        const sub = document.createElement("div");
+        sub.className = "lead-sub";
+
+        const left = document.createElement("span");
+        left.textContent = `${p.stage} | ${p.phone || p.email || "No contact"}`;
+        sub.appendChild(left);
+
+        const badge = document.createElement("span");
+        badge.className = "badge " + (p.hot ? "badge-hot" : (p.stage === "Won" ? "badge-ok" : "badge-info"));
+        badge.textContent = `${p.score} pts`;
+        sub.appendChild(badge);
+        row.appendChild(sub);
+
+        row.addEventListener("click", () => {
+          updatePulseTarget(lng, lat);
+          map.flyTo({
+            center: [lng, lat],
+            zoom: 15.8,
+            pitch: 52,
+            duration: reducedMotion ? 0 : 1100
+          });
+          new maplibregl.Popup().setLngLat([lng, lat]).setDOMContent(buildPopupNode(p)).addTo(map);
+        });
+        list.appendChild(row);
+      });
+    }
+
+    function updatePulseTarget(lng, lat) {
+      if (!map.getSource("pulse-point")) return;
+      map.getSource("pulse-point").setData({
+        type: "FeatureCollection",
+        features: [{ type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] }, properties: {} }]
+      });
+    }
+
+    async function syncState(forceFit = false) {
+      try {
+        const resp = await fetch(`/api/state.geojson?mode=${encodeURIComponent(activeMode)}`);
+        if (!resp.ok) return;
+        const state = await resp.json();
+        const changed = state.version !== lastVersion;
+        currentState = state;
+        lastVersion = state.version;
+
+        if (map.getSource("leads")) map.getSource("leads").setData(state.geojson);
+        if (map.getSource("leads-raw")) map.getSource("leads-raw").setData(state.geojson);
+        if (map.getSource("route")) map.getSource("route").setData(state.route);
+
+        if (changed || forceFit) {
+          renderSidebar(state);
+        }
+
+        if (state.competitor_center && state.competitor_center.lat && state.competitor_center.lng) {
+          updatePulseTarget(state.competitor_center.lng, state.competitor_center.lat);
+        }
+
+        if (state.focus && state.focus.lat && state.focus.lng && state.focus.ts !== lastFocusTs) {
+          lastFocusTs = state.focus.ts;
+          updatePulseTarget(state.focus.lng, state.focus.lat);
+          map.flyTo({
+            center: [state.focus.lng, state.focus.lat],
+            zoom: 16.0,
+            pitch: 54,
+            duration: reducedMotion ? 0 : 1200
+          });
+          initialFitted = true;
+        } else if ((!initialFitted || forceFit) && state.geojson.features.length > 0) {
+          const bounds = new maplibregl.LngLatBounds();
+          state.geojson.features.forEach((f) => bounds.extend(f.geometry.coordinates));
+          map.fitBounds(bounds, { padding: { top: 40, bottom: 40, left: 40, right: 40 }, maxZoom: 14.5, duration: reducedMotion ? 0 : 800 });
+          initialFitted = true;
+        }
+      } catch (e) {
+        // server may be temporarily busy
+      }
+    }
+
+    map.on("load", () => {
+      ensureLayers();
+      startPulseLoop();
+      syncState(true);
+      setInterval(() => syncState(false), 3000);
+    });
+
+    map.on("style.load", () => {
+      ensureLayers();
+    });
+
+    map.on("click", "clusters", async (e) => {
+      const features = map.queryRenderedFeatures(e.point, { layers: ["clusters"] });
+      if (!features.length) return;
+      const clusterId = features[0].properties.cluster_id;
+      const zoom = await map.getSource("leads").getClusterExpansionZoom(clusterId);
+      map.easeTo({ center: features[0].geometry.coordinates, zoom, duration: reducedMotion ? 0 : 550 });
+    });
+
+    map.on("click", "unclustered-point", (e) => {
+      const f = e.features && e.features[0];
+      if (!f) return;
+      const coords = f.geometry.coordinates.slice();
+      updatePulseTarget(coords[0], coords[1]);
+      new maplibregl.Popup().setLngLat(coords).setDOMContent(buildPopupNode(f.properties)).addTo(map);
+    });
+
+    map.on("mouseenter", "clusters", () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "clusters", () => { map.getCanvas().style.cursor = ""; });
+    map.on("mouseenter", "unclustered-point", () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "unclustered-point", () => { map.getCanvas().style.cursor = ""; });
+
+    document.getElementById("modeSelect").addEventListener("change", (e) => {
+      activeMode = e.target.value;
+      initialFitted = false;
+      syncState(true);
+    });
+
+    document.getElementById("styleSelect").addEventListener("change", (e) => {
+      activeStyle = e.target.value;
+      map.setStyle(STYLES[activeStyle]);
+    });
+
+    document.getElementById("btnViewPins").addEventListener("click", () => { activeView = "pins"; applyViewMode(); });
+    document.getElementById("btnViewHeat").addEventListener("click", () => { activeView = "heat"; applyViewMode(); });
+    document.getElementById("btnView3D").addEventListener("click", () => { activeView = "3d"; applyViewMode(); });
+    document.getElementById("btnViewRoute").addEventListener("click", () => { activeView = "route"; applyViewMode(); });
+    document.getElementById("btnOrbit").addEventListener("click", toggleOrbit);
+
+    document.getElementById("btnGeocode").addEventListener("click", async () => {
+      await fetch("/api/geocode-missing", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      showToast("Resolving missing address coordinates in background...");
+      syncState(false);
+    });
+
+    document.getElementById("btnSearchArea").addEventListener("click", async () => {
+      const q = document.getElementById("areaQuery").value.trim();
+      if (!q) {
+        showToast("Enter a search keyword (e.g. architecture, contractor).");
+        return;
+      }
+      const b = map.getBounds();
+      const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+      const resp = await fetch("/api/search-area", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q, bbox })
+      });
+      if (resp.ok) {
+        showToast(`Queued area search for '${q}'.`);
+      }
+    });
+  </script>
+</body>
+</html>
