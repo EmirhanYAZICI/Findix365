@@ -136,6 +136,44 @@ class DatabaseRegressionTests(unittest.TestCase):
         self.assertEqual(lead_label(hot), "Hot")
         self.assertEqual(lead_label(cold), "Cold")
 
+    def test_local_operator_auth_sessions_hot_backup_and_health(self):
+        ok, msg, u = self.db.create_user("lead_ops", "Secret#2026", display_name="Lead Ops", email="ops@acme.example")
+        self.assertTrue(ok, msg)
+        self.assertEqual(u["role"], "admin")
+
+        dup_ok, _, _ = self.db.create_user("lead_ops", "Secret#2026")
+        self.assertFalse(dup_ok)
+
+        auth_ok, signed = self.db.authenticate_user("lead_ops", "Secret#2026")
+        self.assertTrue(auth_ok)
+        self.assertEqual(signed["username"], "lead_ops")
+
+        bad_ok, _ = self.db.authenticate_user("lead_ops", "WrongPassword")
+        self.assertFalse(bad_ok)
+
+        token = self.db.create_session("lead_ops")
+        resolved = self.db.validate_session(token)
+        self.assertIsNotNone(resolved)
+        self.assertEqual(resolved["username"], "lead_ops")
+
+        chg_ok, _ = self.db.change_user_password("lead_ops", "Secret#2026", "NewSecret#2026")
+        self.assertTrue(chg_ok)
+        self.assertIsNone(self.db.validate_session(token))
+        reauth_ok, _ = self.db.authenticate_user("lead_ops", "NewSecret#2026")
+        self.assertTrue(reauth_ok)
+
+        self.db.upsert_lead({"business_name": "Backup Check Co", "email": "hi@backup.example", "owner_user": "lead_ops", "tags": "vip", "estimated_value": 24000})
+        bak_path = os.path.join(self._tmp.name, "snapshot.db")
+        b_ok, _ = self.db.create_backup(bak_path)
+        self.assertTrue(b_ok)
+        self.assertGreater(os.path.getsize(bak_path), 4096)
+
+        health = self.db.get_db_health()
+        self.assertTrue(health["ok"])
+        self.assertEqual(health["journal_mode"], "wal")
+        self.assertEqual(health["tables"]["users"], 1)
+        self.assertEqual(health["tables"]["leads"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

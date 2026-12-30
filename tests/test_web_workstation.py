@@ -121,13 +121,69 @@ class WebWorkstationTests(unittest.TestCase):
             )
             self.assertIn("Summit Design Group", decoded_parts)
 
-        for exp_route in ("/api/export/crm.xlsx", "/api/export/ads.csv", "/api/map/state.geojson"):
+        for exp_route in (
+            "/api/export/crm.xlsx",
+            "/api/export/crm.csv",
+            "/api/export/crm.json",
+            "/api/export/contacts.vcf",
+            "/api/export/ads.csv",
+            "/api/export/database.db",
+            "/api/db/health",
+            "/api/map/state.geojson",
+        ):
             with urllib.request.urlopen(self.base + exp_route, timeout=5) as resp:
                 self.assertEqual(resp.status, 200)
                 payload_bytes = resp.read()
                 self.assertGreater(len(payload_bytes), 20)
                 if exp_route == "/api/export/ads.csv":
                     self.assertIn(b"hello@summit.example", payload_bytes)
+                if exp_route == "/api/export/contacts.vcf":
+                    self.assertIn(b"BEGIN:VCARD", payload_bytes)
+                if exp_route == "/api/export/database.db":
+                    self.assertIn(b"SQLite format 3", payload_bytes)
+
+    def test_auth_lock_session_cookie_and_smtp_connection_endpoint(self):
+        import urllib.error
+        from http.cookiejar import CookieJar
+        from unittest.mock import MagicMock, patch
+
+        jar = CookieJar()
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+        def post_with_jar(path: str, body: dict) -> dict:
+            req = urllib.request.Request(
+                self.base + path,
+                data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with opener.open(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                return json.loads(resp.read().decode("utf-8"))
+
+        reg = post_with_jar("/api/auth/register", {"username": "ops1", "password": "Password123!"})
+        self.assertTrue(reg["ok"])
+        locked = post_with_jar("/api/auth/lock", {"enabled": True})
+        self.assertTrue(locked["auth"]["auth_required"])
+
+        # Unauthenticated calls must be rejected when locked
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(self.base + "/api/leads", timeout=5)
+        self.assertEqual(ctx.exception.code, 401)
+        ctx.exception.close()
+
+        # Authenticated opener continues to succeed
+        with opener.open(self.base + "/api/db/health", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+
+        fake_conn = MagicMock()
+        fake_conn.noop.return_value = (250, b"OK")
+        with patch("src.services.mailer.smtplib.SMTP_SSL", return_value=fake_conn):
+            smtp_res = post_with_jar(
+                "/api/mail/test-connection",
+                {"smtp_email": "ops@acme.example", "smtp_password": "secret", "smtp_host": "mail.acme.example", "smtp_port": 465},
+            )
+            self.assertTrue(smtp_res["ok"])
 
 
 if __name__ == "__main__":

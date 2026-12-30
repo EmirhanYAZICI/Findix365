@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import MagicMock, patch
 
 from src.services.mailer import MailerService
 from src.services.map_server import (
@@ -107,6 +108,45 @@ class TemplatesAndMailerTests(unittest.TestCase):
         raw = msg.as_string()
         self.assertIn("Proposal for Studio Nord", raw)
         self.assertIn("bids@studionord.example", raw)
+
+    def test_smtp_ssl_starttls_connection_and_crlf_guard(self):
+        mailer = MailerService()
+        fake_conn = MagicMock()
+        fake_conn.noop.return_value = (250, b"OK")
+
+        with patch("src.services.mailer.smtplib.SMTP_SSL", return_value=fake_conn) as mock_ssl:
+            ok, msg = mailer.test_smtp_connection(
+                sender="sales@acme.example",
+                password="app-password",
+                host="mail.acme.example",
+                port=465,
+            )
+            self.assertTrue(ok, msg)
+            self.assertTrue(mock_ssl.called)
+
+        with patch("src.services.mailer.smtplib.SMTP", return_value=fake_conn) as mock_tls:
+            ok2, msg2 = mailer.test_smtp_connection(
+                sender="sales@gmail.com",
+                password="app-password",
+                host="smtp.gmail.com",
+                port=587,
+            )
+            self.assertTrue(ok2, msg2)
+            self.assertTrue(mock_tls.called)
+            self.assertTrue(fake_conn.starttls.called)
+
+        with patch("src.services.mailer.smtplib.SMTP_SSL", return_value=fake_conn):
+            sent_ok, sent_msg = mailer.send_test_email("sales@acme.example", "app-password")
+            self.assertTrue(sent_ok, sent_msg)
+            self.assertTrue(fake_conn.sendmail.called)
+
+        injected = mailer.prepare_email(
+            "Studio Test",
+            "victim@acme.example\r\nBcc: attacker@bad.example",
+            sender="sales@acme.example",
+        )
+        self.assertNotIn("\r", injected["To"])
+        self.assertNotIn("\n", injected["To"])
 
 
 if __name__ == "__main__":
