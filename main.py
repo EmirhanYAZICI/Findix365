@@ -1,0 +1,120 @@
+"""
+main.py
+-------
+Application entry point for Findix24.
+
+Default mode (local web ERP/CRM workstation):
+    python main.py
+
+Headless / browserless mode:
+    python main.py --no-browser
+
+Fallback Tkinter desktop mode:
+    python main.py --tk
+"""
+import os
+import shutil
+import subprocess
+import sys
+import time
+import webbrowser
+
+from src.core.config import APP_SETTINGS
+from src.core.logger import get_logger
+
+logger = get_logger("main")
+
+
+def _enable_windows_dpi_awareness() -> None:
+  if sys.platform != "win32":
+    return
+  try:
+    import ctypes
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+  except Exception:
+    try:
+      import ctypes
+      ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+      pass
+
+
+def _find_app_browser() -> str | None:
+  """Locate Chrome or Edge to launch the workstation in standalone --app window mode."""
+  candidates = [
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+  ]
+  for path in candidates:
+    if path and os.path.isfile(path):
+      return path
+  for name in ("google-chrome", "chromium", "chrome", "msedge"):
+    found = shutil.which(name)
+    if found:
+      return found
+  return None
+
+
+def _run_tk_mode() -> None:
+  _enable_windows_dpi_awareness()
+  import tkinter as tk
+  from src.ui.app import BusinessCRMApp
+  root = tk.Tk()
+  BusinessCRMApp(root)
+  logger.info("Tkinter GUI ready, starting mainloop.")
+  root.mainloop()
+
+
+def _run_web_workstation(no_open: bool = False) -> None:
+  from src.web.server import Findix24Server
+
+  host = APP_SETTINGS["host"]
+  requested_port = APP_SETTINGS["port"]
+  srv = Findix24Server()
+  port = srv.start(host=host, port=requested_port)
+  url = f"http://{host}:{port}/"
+  logger.info("Findix24 local ERP/CRM workstation ready: %s", url)
+  if sys.stdout is not None:
+    print(f"Findix24 ready: {url}", flush=True)
+
+  proc = None
+  if not no_open:
+    browser_exe = _find_app_browser()
+    if browser_exe:
+      try:
+        proc = subprocess.Popen([browser_exe, f"--app={url}", "--window-size=1440,920"])
+      except Exception as exc:
+        logger.warning("Failed to launch browser app mode, falling back to default browser: %s", exc)
+        webbrowser.open(url)
+    else:
+      webbrowser.open(url)
+
+  try:
+    while True:
+      if proc is not None and proc.poll() is not None:
+        # Stop the local server cleanly when the user closes the desktop app window
+        break
+      time.sleep(0.6)
+  except KeyboardInterrupt:
+    pass
+  finally:
+    srv.stop()
+
+
+def main() -> None:
+  logger.info("Starting application - Findix24")
+  try:
+    if "--tk" in sys.argv:
+      _run_tk_mode()
+    else:
+      _run_web_workstation(no_open="--no-browser" in sys.argv)
+  except Exception as exc:
+    logger.critical("Application crashed unexpectedly: %s", exc, exc_info=True)
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+  main()
