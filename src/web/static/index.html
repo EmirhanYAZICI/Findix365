@@ -21,13 +21,13 @@
             <line x1="3" y1="18" x2="21" y2="18"></line>
           </svg>
         </button>
-        <div id="btnWordmarkHome" class="fx-wordmark" role="button" tabindex="0" title="Go to Workspace Overview" aria-label="Findix 24">
+        <button id="btnWordmarkHome" class="fx-wordmark" type="button" title="Go to Workspace Overview" aria-label="Findix 24 Home">
           <span class="fx-wordmark-text">Findix</span><span class="fx-wordmark-num">24</span>
           <svg class="fx-wordmark-clock" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9.5"></circle>
             <polyline points="12 7 12 12 15.5 13.5"></polyline>
           </svg>
-        </div>
+        </button>
         <div class="bx-company-pill">
           <img id="topbarLogo" class="bx-mini-logo" src="/api/company-logo" alt="Company Logo" />
           <select id="companySwitch" aria-label="Active company profile"></select>
@@ -47,6 +47,7 @@
         <span id="fxWorkStatus" class="fx-work-status">LOCAL</span>
         <button id="btnOpenHub" class="btn btn-glass btn-sm" type="button">Tool Hub</button>
         <button id="btnQuickNewLead" class="btn btn-teal btn-sm" type="button">+ New Lead</button>
+        <button id="btnOperator" class="btn btn-glass btn-sm" type="button">Operators</button>
         <button id="btnOpenSettings" class="btn btn-glass btn-sm" type="button">Settings</button>
         <div class="fx-clock-group">
           <span id="fxClock" class="fx-clock">00:00</span>
@@ -152,6 +153,14 @@
             City / Street Address
             <input id="nlAddress" type="text" placeholder="120 Market St, Downtown" />
           </label>
+          <label>
+            Estimated Value (USD)
+            <input id="nlValue" type="number" min="0" step="100" placeholder="15000" />
+          </label>
+          <label>
+            Tags (comma-separated)
+            <input id="nlTags" type="text" placeholder="vip, commercial" />
+          </label>
         </div>
         <label class="full-label">
           Notes
@@ -165,7 +174,45 @@
     </form>
   </dialog>
 
-  <div id="toastBox" class="bx-toast" role="status" aria-live="polite"></div>
+  <dialog id="authDialog" class="bx-dialog" aria-labelledby="authDialogTitle">
+    <form id="authForm" class="dialog-card" method="dialog">
+      <div class="dialog-head">
+        <div>
+          <h2 id="authDialogTitle">Local Workspace Operator</h2>
+          <p id="authDialogSub" class="approval-meta">Sign in or register a local SQLite operator account.</p>
+        </div>
+        <button id="btnCloseAuth" class="btn btn-secondary btn-sm" type="button">Close</button>
+      </div>
+      <div class="segmented" style="margin-bottom:12px">
+        <button type="button" id="authTabLogin" class="active">Sign In</button>
+        <button type="button" id="authTabRegister">Create Operator</button>
+      </div>
+      <div id="authFields" class="form-grid">
+        <label>
+          Username *
+          <input id="auUsername" type="text" required autocomplete="username" placeholder="e.g. admin" />
+        </label>
+        <label>
+          Password *
+          <input id="auPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="Minimum 6 characters" />
+        </label>
+        <label id="auDispWrap" style="display:none">
+          Display Name
+          <input id="auDisplay" type="text" placeholder="Operations Lead" />
+        </label>
+        <label id="auMailWrap" style="display:none">
+          Operator Email
+          <input id="auEmail" type="email" placeholder="ops@company.example" />
+        </label>
+      </div>
+      <p id="authErrorMsg" class="status-note" style="color:#b91c1c;display:none"></p>
+      <div class="dialog-foot">
+        <button id="authSubmitBtn" class="btn btn-primary" type="submit">Sign In</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toastStack" class="toast-stack" role="region" aria-label="Notifications" aria-live="polite"></div>
 
   <script src="/app.js"></script>
 </body>

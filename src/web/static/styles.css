@@ -114,6 +114,7 @@ html, body {
 }
 .fx-burger:active { transform: translateY(1px); }
 .fx-wordmark {
+  border: 0;
   display: inline-flex;
   align-items: center;
   font-family: var(--font-display);
