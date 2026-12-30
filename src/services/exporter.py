@@ -1,4 +1,5 @@
 import csv
+import json
 import re
 import pandas as pd
 
@@ -9,6 +10,12 @@ logger = get_logger("exporter")
 _URL_PATTERN = re.compile(r"^(https?://|www\.)[^\s\"'<>]+$", re.IGNORECASE)
 _UNSAFE_PREFIXES = ("=", "@", "\t", "\r")
 _PHONE_LIKE = re.compile(r"^[+\-]\d[\d\s()\-]{6,}$")
+
+
+def _escape_vcard_val(val: object) -> str:
+  text = str(val or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+  text = text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+  return text.replace("\n", "\\n")
 
 
 def _sanitize_excel_cell(val: object) -> object:
@@ -95,4 +102,72 @@ class ExporterService:
       )
     except Exception as exc:
       logger.error("Ads CSV export error: %s", exc)
+      return False, str(exc)
+
+  @staticmethod
+  def export_crm_csv(path: str, rows: list, columns: list) -> tuple[bool, str]:
+    """Export full CRM rows as UTF-8-SIG CSV with formula-injection neutralization."""
+    try:
+      with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow([str(c) for c in columns])
+        for row in rows:
+          writer.writerow([_sanitize_csv_cell(val) for val in row])
+      return True, f"CSV exported ({len(rows)} row(s)): {path}"
+    except Exception as exc:
+      logger.error("CRM CSV export error: %s", exc)
+      return False, str(exc)
+
+  @staticmethod
+  def export_crm_json(path: str, bundle: dict) -> tuple[bool, str]:
+    """Write a formatted portable JSON snapshot of CRM data."""
+    try:
+      with open(path, "w", encoding="utf-8") as f:
+        json.dump(bundle, f, ensure_ascii=False, indent=2, default=str)
+      return True, f"JSON snapshot exported: {path}"
+    except Exception as exc:
+      logger.error("JSON export error: %s", exc)
+      return False, str(exc)
+
+  @staticmethod
+  def export_contacts_vcf(path: str, leads: list[dict]) -> tuple[bool, str]:
+    """Export CRM leads as standard vCard 3.0 (.vcf) entries for phone/desktop contacts."""
+    try:
+      cards: list[str] = []
+      for lead in leads:
+        name = str(lead.get("business_name") or "").strip()
+        if not name:
+          continue
+        lines = [
+          "BEGIN:VCARD",
+          "VERSION:3.0",
+          f"FN:{_escape_vcard_val(name)}",
+          f"ORG:{_escape_vcard_val(name)}",
+        ]
+        phone = str(lead.get("phone") or "").strip()
+        email_addr = str(lead.get("email") or "").strip()
+        website = str(lead.get("website") or "").strip()
+        address = str(lead.get("address") or "").strip()
+        notes = str(lead.get("notes") or "").strip()
+        stage = str(lead.get("stage") or "").strip()
+        if phone:
+          lines.append(f"TEL;TYPE=WORK,VOICE:{_escape_vcard_val(phone)}")
+        if email_addr:
+          lines.append(f"EMAIL;TYPE=PREF,INTERNET:{_escape_vcard_val(email_addr)}")
+        if website:
+          lines.append(f"URL:{website}")
+        if address:
+          lines.append(f"ADR;TYPE=WORK:;;{_escape_vcard_val(address)};;;;")
+        note_parts = [p for p in (f"Stage: {stage}" if stage else "", notes) if p]
+        if note_parts:
+          lines.append(f"NOTE:{_escape_vcard_val(' | '.join(note_parts))}")
+        lines.append("END:VCARD")
+        cards.append("\r\n".join(lines))
+
+      content = "\r\n".join(cards) + ("\r\n" if cards else "")
+      with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+      return True, f"Exported {len(cards)} vCard contact(s): {path}"
+    except Exception as exc:
+      logger.error("vCard export error: %s", exc)
       return False, str(exc)
