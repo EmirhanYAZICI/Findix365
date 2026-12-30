@@ -187,7 +187,7 @@ class CRMTabMixin:
         path = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=[("Excel Workbook", "*.xlsx")])
         if not path:
             return
-        cols = [
+        col_map = [
             ("Business Name", "business_name"),
             ("Stage", "stage"),
             ("Score", "score"),
@@ -197,7 +197,9 @@ class CRMTabMixin:
             ("Address", "address"),
             ("Notes", "notes"),
         ]
-        ok, msg = ExporterService.export_to_excel(path, leads, cols)
+        headers = [hdr for hdr, _k in col_map]
+        rows = [[lead.get(key, "") for _hdr, key in col_map] for lead in leads]
+        ok, msg = ExporterService.export_to_excel(path, rows, headers)
         messagebox.showinfo("Export Excel", msg if ok else f"Error: {msg}")
 
     def _crm_delete_selected(self) -> None:

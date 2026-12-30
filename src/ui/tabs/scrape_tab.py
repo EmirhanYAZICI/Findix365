@@ -154,7 +154,7 @@ class ScrapeTabMixin:
         self._set_status(f"Saved {len(self.scraped_leads)} leads to SQLite CRM.")
 
     def _export_scraped_csv(self) -> None:
-        emails = [r for r in self.scraped_leads if r.get("email")]
+        emails = [{"Email": r.get("email", "")} for r in self.scraped_leads if (r.get("email") or "").strip()]
         if not emails:
             messagebox.showinfo("Export", "No email addresses found in scraped results.")
             return

@@ -1,4 +1,4 @@
-﻿# Findix24 - Project Rules
+# Findix24 - Project Rules
 
 ## Git Version Control (Branch + PR)
 Follow this workflow for every feature and bug fix:

@@ -286,8 +286,9 @@
       .join("");
 
     const qs = bs.queue_status || {};
+    const qCounts = qs.counts || {};
     $("sbLeads").textContent = `${(bs.leads || []).length} leads`;
-    $("sbQueue").textContent = `Queue: ${qs.queued || 0} pending`;
+    $("sbQueue").textContent = `Queue: ${qCounts.pending || 0} pending`;
     const im = bs.imap_status || {};
     $("sbImap").textContent = im.auto_polling ? "IMAP: Auto" : `IMAP: ${im.bounces_marked || 0} bounces`;
 
@@ -300,7 +301,7 @@
     const counts = {
       leads: (bs.leads || []).length,
       tasks: bs.open_task_count || 0,
-      queue: (bs.queue_status && bs.queue_status.queued) || 0,
+      queue: (bs.queue_status && bs.queue_status.counts && bs.queue_status.counts.pending) || 0,
     };
     const html = NAV_GROUPS.map((g) => {
       const itemsHtml = g.items
@@ -399,7 +400,7 @@
     const leads = filteredLeads();
     const hotCount = leads.filter((l) => Number(l.score || 0) >= 70).length;
     const emailReady = leads.filter((l) => (l.email || "").trim()).length;
-    const qs = bs.queue_status || {};
+    const qCounts = (bs.queue_status && bs.queue_status.counts) || {};
     const openTasks = (bs.tasks || []).filter((t) => t.status !== "Completed");
 
     const stageCounts = (bs.stages || []).map((st) => ({
@@ -429,7 +430,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label"><span class="kpi-dot" style="background:#d97706"></span>Queued Outbox</div>
-          <div class="kpi-value">${qs.queued || 0}</div>
+          <div class="kpi-value">${qCounts.pending || 0}</div>
         </div>
       </div>
 
@@ -804,8 +805,9 @@
           return;
         }
         const res = await apiPost("/api/mail/queue/enqueue", { items: chosen });
-        state.bootstrap.queue_status = res.queue_status || (await apiGet("/api/mail/queue/status"));
-        showToast(`Enqueued ${res.added || 0} leads into Outbox.`);
+        state.bootstrap.queue_status = res.queue || (await apiGet("/api/mail/queue/status"));
+        const rep = res.added_report || {};
+        showToast(`Enqueued ${rep.added || 0} leads into Outbox.`);
         updateChrome();
       };
     }
@@ -1168,7 +1170,8 @@
     const tpls = bs.sector_templates || {};
     const firstKey = Object.keys(tpls)[0] || "general";
     const curTpl = tpls[firstKey] || {};
-    const initialBody = `${curTpl.intro || ""}\n\n${(curTpl.bullets || []).map((b) => "- " + b).join("\n")}\n\n${curTpl.closing || ""}`.trim();
+    const tplIntro = (curTpl.intro || "").replace(/\{COMPANY_NAME\}/g, prof.display_name || "Our Team");
+    const initialBody = `${tplIntro}\n\n${(curTpl.bullets || []).map((b) => "- " + b).join("\n")}\n\n${curTpl.closing || ""}`.trim();
 
     root.innerHTML = `
       <div class="grid-split">
@@ -1223,7 +1226,8 @@
     $("mlSector").onchange = () => {
       const t = tpls[$("mlSector").value];
       if (!t) return;
-      $("mlBody").value = `${t.intro || ""}\n\n${(t.bullets || []).map((b) => "- " + b).join("\n")}\n\n${t.closing || ""}`.trim();
+      const introTxt = (t.intro || "").replace(/\{COMPANY_NAME\}/g, prof.display_name || "Our Team");
+      $("mlBody").value = `${introTxt}\n\n${(t.bullets || []).map((b) => "- " + b).join("\n")}\n\n${t.closing || ""}`.trim();
     };
 
     const runPreview = async () => {
@@ -1250,7 +1254,7 @@
         body_text: $("mlBody").value,
       });
       const a = res.analysis || {};
-      $("mlDiagnostics").textContent = `Spam Risk: ${a.risk_level || "Unknown"} (Score: ${a.score || 0}/100) — ${(a.warnings || []).join("; ") || "Clean B2B phrasing."}`;
+      $("mlDiagnostics").textContent = `Spam Risk: ${a.level || "Low"} (Safety: ${a.safety_score ?? 0}/100) — ${(a.warnings || []).join("; ") || "Clean B2B phrasing."}`;
     };
 
     $("mlReviseBtn").onclick = async () => {
@@ -1281,7 +1285,8 @@
       try {
         const res = await apiPost("/api/mail/health-check", {});
         const d = res.dns || {};
-        $("mlDiagnostics").textContent = `Domain ${d.domain || "-"}: SPF=${d.spf ? "OK" : "Missing"}, DMARC=${d.dmarc ? "OK" : "Missing"}, MX=${d.mx ? "OK" : "Missing"}`;
+        const checksTxt = (d.checks || []).map((c) => `${c.name}: ${c.ok ? "OK" : "Missing"}`).join(", ");
+        $("mlDiagnostics").textContent = `Domain ${d.domain || "-"} (${d.status || "-"}): ${checksTxt || d.error || ""}`;
       } catch (e) {
         showToast(e.message, true);
       }
@@ -1301,8 +1306,10 @@
         attach_logo: $("mlLogo").checked,
         personalize: $("mlPers").checked,
       });
-      state.bootstrap.queue_status = await apiGet("/api/mail/queue/status");
-      showToast(`Added ${res.added || 0} leads to outbox queue (skipped ${res.skipped || 0}).`);
+      state.bootstrap.queue_status = res.queue || (await apiGet("/api/mail/queue/status"));
+      const rep = res.added_report || {};
+      const skippedTotal = (rep.skipped_cooldown || 0) + (rep.skipped_duplicate || 0) + (rep.skipped_bounced || 0) + (rep.skipped_invalid || 0);
+      showToast(`Added ${rep.added || 0} leads to outbox queue (skipped ${skippedTotal}).`);
       updateChrome();
     };
 
@@ -1312,21 +1319,24 @@
   // ── 8. Outbox Queue & IMAP Tracker ──────────────────────────
   function renderQueue(root) {
     const qs = state.bootstrap.queue_status || {};
+    const qCounts = qs.counts || {};
+    const qCfg = qs.config || {};
+    const qState = qs.state || {};
     const im = state.bootstrap.imap_status || {};
     const items = qs.items || [];
 
     root.innerHTML = `
       <div class="health-strip">
         <div class="health-metrics">
-          <div class="health-metric-item"><strong>${qs.queued || 0}</strong> Queued</div>
-          <div class="health-metric-item"><strong>${qs.sent || 0}</strong> Sent</div>
-          <div class="health-metric-item"><strong>${qs.failed || 0}</strong> Failed</div>
-          <div class="health-metric-item"><strong>${qs.bounced || 0}</strong> Bounced</div>
-          <div class="health-metric-item"><strong>${qs.sent_today || 0}/${qs.daily_limit || 35}</strong> Daily Quota</div>
+          <div class="health-metric-item"><strong>${qCounts.pending || 0}</strong> Queued</div>
+          <div class="health-metric-item"><strong>${qCounts.sent || 0}</strong> Sent</div>
+          <div class="health-metric-item"><strong>${qCounts.failed || 0}</strong> Failed</div>
+          <div class="health-metric-item"><strong>${qCounts.bounced || 0}</strong> Bounced</div>
+          <div class="health-metric-item"><strong>${qCounts.sent_today || 0}/${qCfg.daily_limit || 80}</strong> Daily Quota</div>
         </div>
         <div class="toolbar-row">
-          <button id="qStartAutoBtn" class="btn btn-primary btn-sm" type="button" ${qs.running ? "disabled" : ""}>Start Auto Drip</button>
-          <button id="qPauseBtn" class="btn btn-secondary btn-sm" type="button" ${qs.running ? "" : "disabled"}>Pause</button>
+          <button id="qStartAutoBtn" class="btn btn-primary btn-sm" type="button" ${qState.running ? "disabled" : ""}>Start Auto Drip</button>
+          <button id="qPauseBtn" class="btn btn-secondary btn-sm" type="button" ${qState.running ? "" : "disabled"}>Pause</button>
           <button id="qSendOneBtn" class="btn btn-teal btn-sm" type="button">Send Next One</button>
           <button id="qRetryBtn" class="btn btn-secondary btn-sm" type="button">Retry Failed</button>
           <button id="qClearBtn" class="btn btn-danger btn-sm" type="button">Clear Completed</button>
@@ -1465,9 +1475,9 @@
           ${
             g
               ? `<div class="kv-list" style="margin-top:10px">
-                  <div class="kv-key">GEO Score</div><div class="kv-val"><strong>${g.score || 0}/100</strong> (${esc(g.tier || "-")})</div>
-                  <div class="kv-key">Summary</div><div class="kv-val">${esc(g.summary || "-")}</div>
-                  <div class="kv-key">Findings</div><div class="kv-val">${esc((g.recommendations || g.checks || []).slice(0, 4).join(" | ") || "Complete")}</div>
+                  <div class="kv-key">GEO Score</div><div class="kv-val"><strong>${g.geo_score ?? 0}/100</strong> (${esc(g.grade || "-")})</div>
+                  <div class="kv-key">Schemas</div><div class="kv-val">${esc((g.schema_types || []).join(", ") || "None detected")}</div>
+                  <div class="kv-key">Recommendations</div><div class="kv-val">${esc((g.recommendations || []).slice(0, 3).join(" | ") || "Clean structure")}</div>
                 </div>`
               : `<p class="approval-meta">Evaluates JSON-LD Schema, llms.txt availability, answer density, and citation structure.</p>`
           }
@@ -1508,23 +1518,39 @@
         </div>
       </div>
       ${
-        c
+        c && c.a && c.b
           ? `<div class="compare-hero">
               <div class="card compare-side">
-                <div class="compare-domain">${esc(c.domain_a || "Company A")}</div>
-                <div class="compare-score-big">${c.score_a ?? "-"}</div>
+                <div class="compare-domain">${esc(c.a.domain || "Company A")}</div>
+                <div class="compare-score-big">${c.a.overall_score ?? "-"}</div>
               </div>
               <div class="compare-vs">VS</div>
               <div class="card compare-side">
-                <div class="compare-domain">${esc(c.domain_b || "Company B")}</div>
-                <div class="compare-score-big">${c.score_b ?? "-"}</div>
+                <div class="compare-domain">${esc(c.b.domain || "Company B")}</div>
+                <div class="compare-score-big">${c.b.overall_score ?? "-"}</div>
               </div>
             </div>
             <div class="card">
-              <h4 class="card-title">Comparison Verdict: <span class="winner">${esc(c.winner || "Balanced")}</span></h4>
-              <p class="status-note">${esc(c.summary || "")}</p>
+              <h4 class="card-title" style="margin-bottom:10px">Head-to-Head Scorecard: <span class="winner">${esc(c.summary_winner || "Balanced")}</span></h4>
+              <div class="table-wrap">
+                <table class="bx-table">
+                  <thead><tr><th>Metric</th><th>${esc(c.a.domain)}</th><th>${esc(c.b.domain)}</th><th>Winner</th></tr></thead>
+                  <tbody>
+                    ${(c.matrix || [])
+                      .map(
+                        (m) => `<tr>
+                          <td><strong>${esc(m.metric)}</strong></td>
+                          <td class="${m.winner === "a" ? "win-cell-a" : ""}">${esc(m.a)}</td>
+                          <td class="${m.winner === "b" ? "win-cell-b" : ""}">${esc(m.b)}</td>
+                          <td>${esc(m.winner === "a" ? c.a.domain : m.winner === "b" ? c.b.domain : "Tie")}</td>
+                        </tr>`
+                      )
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>
             </div>`
-          : `<div class="empty-box">Enter two domains to compare authority, speed, GEO readiness, and SEO metadata side-by-side.</div>`
+          : `<div class="empty-box">${esc((c && c.error) || "Enter two domains to compare authority, speed, GEO readiness, and SEO metadata side-by-side.")}</div>`
       }
     `;
 
