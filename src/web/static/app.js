@@ -29,6 +29,9 @@
     logoCacheKey: "",
     logoVersion: 1,
     searchTimer: null,
+    teamChannel: "general",
+    teamPollTimer: null,
+    lastTeamHealth: null,
   };
 
   const NAV_GROUPS = [
@@ -37,6 +40,7 @@
       items: [
         { id: "dashboard", title: "Overview", badgeKey: "" },
         { id: "hub", title: "Tool Hub", badgeKey: "" },
+        { id: "team", title: "Team Chat", badgeKey: "" },
         { id: "crm", title: "CRM Pipeline", badgeKey: "leads" },
         { id: "tasks", title: "Tasks", badgeKey: "tasks" },
       ],
@@ -194,6 +198,7 @@
       domain: '<circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line>',
       competitors: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle>',
       chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
+      team: '<path d="M17 11a4 4 0 0 0-8 0"></path><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
       settings: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
     };
     return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${map[id] || map.dashboard}</svg>`;
@@ -411,6 +416,10 @@
 
   function navigate(viewId) {
     state.view = viewId;
+    if (viewId !== "team" && state.teamPollTimer) {
+      clearInterval(state.teamPollTimer);
+      state.teamPollTimer = null;
+    }
     renderSidebar();
     renderSubnav();
     renderView();
@@ -437,6 +446,7 @@
     const views = {
       dashboard: renderDashboard,
       hub: renderHub,
+      team: renderTeam,
       crm: renderCrm,
       tasks: renderTasks,
       scrape: renderScrape,
@@ -1009,6 +1019,372 @@
     $("drawerBackdrop").hidden = true;
     $("crmDrawer").hidden = true;
     state.drawerLead = null;
+  }
+
+  // ── 3B. Internal Team Chat & Single-Source WhatsApp Dispatch ─
+  function stopTeamPolling() {
+    if (state.teamPollTimer) {
+      clearInterval(state.teamPollTimer);
+      state.teamPollTimer = null;
+    }
+  }
+
+  function startTeamPolling() {
+    stopTeamPolling();
+    state.teamPollTimer = setInterval(async () => {
+      if (state.view !== "team" || document.hidden) return;
+      try {
+        const ch = encodeURIComponent(state.teamChannel || "general");
+        const res = await apiGet(`/api/team/state?channel=${ch}`);
+        state.bootstrap.team = res;
+        const stream = $("teamMessageStream");
+        if (stream) {
+          stream.innerHTML = renderTeamMessagesHtml(res);
+          bindTeamMessageEvents(stream);
+        }
+      } catch (_) {}
+    }, 8000);
+  }
+
+  function renderTeamMessagesHtml(teamState) {
+    const msgs = (teamState && teamState.messages) || [];
+    if (!msgs.length) {
+      return `<div class="empty-box">No messages in this channel yet. Post an update or assign a task to dispatch to your team WhatsApp group.</div>`;
+    }
+    const kindTone = (prio) => (prio === "High" ? "badge-danger" : (prio === "Low" ? "badge-muted" : "badge-info"));
+    const stTone = (st) => (st === "Completed" ? "badge-ok" : (st === "In Progress" ? "badge-hot" : "badge-muted"));
+    return msgs
+      .map((m) => {
+        const initials = (m.sender_name || m.sender_user || "OP")
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0].toUpperCase())
+          .join("") || "OP";
+        const isAssign = m.message_type === "assignment" || m.task_id;
+        const waShareUrl = m.wa_dispatch_text ? `https://api.whatsapp.com/send?text=${encodeURIComponent(m.wa_dispatch_text)}` : "";
+        return `<div class="team-msg ${isAssign ? "is-assignment" : ""}">
+          <div class="team-msg-avatar">${esc(initials)}</div>
+          <div class="team-msg-content">
+            <div class="team-msg-head">
+              <span class="team-msg-sender">${esc(m.sender_name || m.sender_user)}</span>
+              ${isAssign ? `<span class="badge ${kindTone(m.priority)}">Assignment ${m.task_id ? "#" + m.task_id : ""} (${esc(m.priority || "Normal")})</span>` : ""}
+              ${m.assignee ? `<span class="badge badge-info">@${esc(m.assignee)}</span>` : ""}
+              ${m.task_status ? `<span class="badge ${stTone(m.task_status)}">${esc(m.task_status)}</span>` : ""}
+              ${m.due_date ? `<span class="badge badge-muted">Due ${esc(m.due_date)}</span>` : ""}
+              ${m.lead_name ? `<span class="badge badge-ok">${esc(m.lead_name)}</span>` : ""}
+              <span class="team-msg-time">${esc(m.created_at || "")}</span>
+            </div>
+            <div class="team-msg-body">${esc(m.body)}</div>
+            ${
+              (m.task_id || m.wa_dispatch_text)
+                ? `<div class="team-dispatch-row">
+                    ${
+                      m.task_id
+                        ? `<select class="tm-task-sel" data-tid="${m.task_id}" aria-label="Task status">
+                            ${["Pending", "In Progress", "Completed"]
+                              .map((st) => `<option value="${st}" ${(m.task_status || "Pending") === st ? "selected" : ""}>${st}</option>`)
+                              .join("")}
+                          </select>`
+                        : ""
+                    }
+                    ${m.wa_dispatch_text ? `<button type="button" class="btn btn-secondary btn-sm tm-copy-wa" data-msg="${esc(m.wa_dispatch_text)}">Copy WA Msg</button>` : ""}
+                    ${m.wa_dispatch_url ? `<a href="${esc(m.wa_dispatch_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">Open Employee WA</a>` : ""}
+                    ${waShareUrl ? `<a href="${esc(waShareUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Share to WA Group</a>` : ""}
+                  </div>`
+                : ""
+            }
+          </div>
+        </div>`;
+      })
+      .join("");
+  }
+
+  function bindTeamMessageEvents(container) {
+    if (!container) return;
+    container.querySelectorAll(".tm-task-sel").forEach((sel) => {
+      sel.onchange = async () => {
+        try {
+          const res = await apiPost("/api/tasks/status", { id: Number(sel.dataset.tid), status: sel.value });
+          state.bootstrap.tasks = res.tasks;
+          state.bootstrap.open_task_count = res.open_count;
+          const refreshed = await apiGet(`/api/team/state?channel=${encodeURIComponent(state.teamChannel || "general")}`);
+          state.bootstrap.team = refreshed;
+          updateChrome();
+          renderTeam($("viewRoot"));
+          showToast(`Task #${sel.dataset.tid} set to ${sel.value}.`, "success");
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    });
+    container.querySelectorAll(".tm-copy-wa").forEach((btn) => {
+      btn.onclick = async () => {
+        const text = btn.dataset.msg || "";
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast("WhatsApp dispatch text copied.", "success");
+        } catch (_) {
+          showToast("Copy ready: " + text.slice(0, 72));
+        }
+      };
+    });
+  }
+
+  function renderTeam(root) {
+    const bs = state.bootstrap;
+    const team = bs.team || { channels: [], active_channel: "general", messages: [], operators: [] };
+    const channels = team.channels || [];
+    const activeSlug = team.active_channel || state.teamChannel || "general";
+    state.teamChannel = activeSlug;
+    const activeCh = channels.find((c) => c.slug === activeSlug) || channels[0] || { slug: "general", name: "General HQ", kind: "general", members: [], wa_group_link: "" };
+    const operators = team.operators || (bs.auth && bs.auth.users) || [];
+    const leads = bs.leads || [];
+    const diag = state.lastTeamHealth;
+
+    const kindLabel = (k) =>
+      ({ general: "HQ", company: "Workspace", department: "Dept", whatsapp_bridge: "WA Bridge", custom: "Custom" }[k] || "Group");
+
+    root.innerHTML = `
+      <div class="team-shell">
+        <div class="team-rail">
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">Team Channels</h3>
+              <button id="tmAutoGroupBtn" class="btn btn-secondary btn-sm" type="button">Auto-Group</button>
+            </div>
+            <div class="team-channel-list">
+              ${channels
+                .map(
+                  (c) => `<button type="button" class="team-ch-btn ${c.slug === activeSlug ? "active" : ""}" data-ch="${esc(c.slug)}">
+                    <div class="team-ch-top">
+                      <span class="team-ch-name">#${esc(c.name)}</span>
+                      <span class="team-ch-kind">${esc(kindLabel(c.kind))}${c.message_count ? " / " + c.message_count : ""}</span>
+                    </div>
+                    <div class="team-ch-prev">${esc(c.last_message || c.description || "Ready for updates")}</div>
+                  </button>`
+                )
+                .join("")}
+            </div>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
+              <div class="kpi-label" style="margin-bottom:6px">Create Channel / Group</div>
+              <input id="tmNewChName" type="text" placeholder="Channel name (e.g. Field Crew)" style="width:100%;margin-bottom:6px" />
+              <input id="tmNewChWa" type="url" placeholder="https://chat.whatsapp.com/..." style="width:100%;margin-bottom:6px" />
+              <button id="tmAddChBtn" class="btn btn-primary btn-sm" style="width:100%" type="button">+ Create Group</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">Line Health Check</h3>
+              <button id="tmHealthBtn" class="btn btn-teal btn-sm" type="button">Run Check</button>
+            </div>
+            <p class="approval-meta">Verify SQLite chat persistence, auto-grouped teams, task sync, and WhatsApp dispatch formatting.</p>
+            ${
+              diag
+                ? `<div style="margin-top:8px">
+                    <div class="badge ${diag.ok ? "badge-ok" : "badge-danger"}">${diag.ok ? "ALL CHECKS PASSED" : "CHECK FAILED"} (${esc(diag.checked_at || "")})</div>
+                    <div class="team-diag-list" style="grid-template-columns:1fr">
+                      ${(diag.checks || [])
+                        .map(
+                          (ck) => `<div class="team-diag-item">
+                            <div style="display:flex;justify-content:space-between;gap:6px">
+                              <strong>${esc(ck.name)}</strong>
+                              <span class="badge ${ck.ok ? "badge-ok" : "badge-danger"}">${ck.ok ? "OK" : "FAIL"}</span>
+                            </div>
+                            <div class="approval-meta">${esc(ck.detail)}</div>
+                          </div>`
+                        )
+                        .join("")}
+                    </div>
+                  </div>`
+                : ""
+            }
+          </div>
+        </div>
+
+        <div class="card team-main">
+          <div class="team-header">
+            <div>
+              <h3 class="card-title">#${esc(activeCh.name)}</h3>
+              <div class="approval-meta">${esc(activeCh.description || "Internal workspace channel")} | Members: ${(activeCh.members || []).length} | Company: ${esc(activeCh.company || bs.active_company)}</div>
+            </div>
+            <div class="toolbar-row">
+              <button id="tmRefreshBtn" class="btn btn-secondary btn-sm" type="button">Sync Hat</button>
+              ${activeCh.wa_group_link ? `<a href="${esc(activeCh.wa_group_link)}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">Open Linked WA Group</a>` : ""}
+            </div>
+          </div>
+
+          <div class="team-wa-bar">
+            <span class="kpi-label" style="margin-right:4px">WhatsApp Group Link</span>
+            <input id="tmWaGroupInput" type="url" value="${esc(activeCh.wa_group_link || "")}" placeholder="https://chat.whatsapp.com/YourEmployeeGroupInvite" style="flex:1;min-width:220px" />
+            <button id="tmSaveWaBtn" class="btn btn-secondary btn-sm" type="button">Save WA Link</button>
+          </div>
+
+          <div id="teamMessageStream" class="team-stream" role="region" aria-live="polite">
+            ${renderTeamMessagesHtml(team)}
+          </div>
+
+          <div class="team-composer">
+            <div class="team-assign-grid">
+              <label style="font-size:11.5px;color:var(--bx-text-2);font-weight:600">
+                Assign Operator
+                <select id="tmAssignee">
+                  <option value="">General Broadcast</option>
+                  ${operators
+                    .map((u) => `<option value="${esc(u.username)}">${esc(u.display_name || u.username)}${u.phone ? " (WA)" : ""}</option>`)
+                    .join("")}
+                </select>
+              </label>
+              <label style="font-size:11.5px;color:var(--bx-text-2);font-weight:600">
+                Priority
+                <select id="tmPrio">
+                  <option value="Normal">Normal</option>
+                  <option value="High">High</option>
+                  <option value="Low">Low</option>
+                </select>
+              </label>
+              <label style="font-size:11.5px;color:var(--bx-text-2);font-weight:600">
+                Due Date
+                <input id="tmDue" type="date" />
+              </label>
+              <label style="font-size:11.5px;color:var(--bx-text-2);font-weight:600">
+                Linked CRM Lead
+                <select id="tmLead">
+                  <option value="">None</option>
+                  ${leads.slice(0, 60).map((l) => `<option value="${esc(l.business_name)}">${esc(l.business_name)}</option>`).join("")}
+                </select>
+              </label>
+            </div>
+            <div class="toolbar-row">
+              <input id="tmBodyInput" type="text" placeholder="Type update or '/task @user Confirm spec sheet due:2026-05-20 #high'..." style="flex:1" />
+              <button id="tmSendBtn" class="btn btn-primary" type="button">Send Message</button>
+              <button id="tmAssignBtn" class="btn btn-teal" type="button">Assign Task &amp; WA</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll(".team-ch-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          state.teamChannel = btn.dataset.ch;
+          state.bootstrap.team = await apiGet(`/api/team/state?channel=${encodeURIComponent(state.teamChannel)}`);
+          renderTeam(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    });
+
+    $("tmAutoGroupBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/team/auto-group", { channel: activeSlug });
+        state.bootstrap.team = res.team;
+        showToast(`Auto-grouped ${res.sync.synced_count} channels.`, "success");
+        renderTeam(root);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    $("tmAddChBtn").onclick = async () => {
+      const name = $("tmNewChName").value.trim();
+      if (!name) return showToast("Enter a channel name.", true);
+      try {
+        const res = await apiPost("/api/team/channels", {
+          name,
+          kind: "custom",
+          wa_group_link: $("tmNewChWa").value.trim(),
+        });
+        state.teamChannel = res.channel.slug;
+        state.bootstrap.team = res.team;
+        showToast(`Created #${res.channel.name}.`, "success");
+        renderTeam(root);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    $("tmSaveWaBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/team/channels", {
+          slug: activeSlug,
+          wa_group_link: $("tmWaGroupInput").value.trim(),
+        });
+        state.bootstrap.team = res.team;
+        showToast("WhatsApp group link saved for #" + activeCh.name, "success");
+        renderTeam(root);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    $("tmHealthBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/team/health-check", { channel_slug: activeSlug });
+        state.lastTeamHealth = res.report;
+        state.bootstrap.team = res.team;
+        showToast(res.ok ? "Channel & dispatch diagnostics passed." : "Channel check reported issues.", res.ok ? "success" : true);
+        renderTeam(root);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    $("tmRefreshBtn").onclick = async () => {
+      try {
+        state.bootstrap.team = await apiGet(`/api/team/state?channel=${encodeURIComponent(activeSlug)}`);
+        renderTeam(root);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    async function submitTeamPost(assignMode) {
+      const txt = $("tmBodyInput").value.trim();
+      if (!txt) return showToast("Write a message or task instruction first.", true);
+      try {
+        const res = await apiPost("/api/team/send", {
+          channel_slug: activeSlug,
+          body: txt,
+          assignee: $("tmAssignee").value,
+          priority: $("tmPrio").value,
+          due_date: $("tmDue").value,
+          lead_name: $("tmLead").value,
+          create_task: assignMode,
+          include_whatsapp: assignMode || Boolean(activeCh.wa_group_link),
+        });
+        state.bootstrap.team = res.team;
+        state.bootstrap.tasks = res.tasks;
+        state.bootstrap.open_task_count = res.open_count;
+        updateChrome();
+        renderTeam(root);
+        showToast(
+          res.task_id
+            ? `Task #${res.task_id} assigned & WhatsApp dispatch ready.`
+            : "Message posted to #" + activeCh.name,
+          "success"
+        );
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    $("tmSendBtn").onclick = () => submitTeamPost(false);
+    $("tmAssignBtn").onclick = () => submitTeamPost(true);
+    $("tmBodyInput").onkeydown = (ev) => {
+      if (ev.key === "Enter" && !ev.shiftKey) {
+        ev.preventDefault();
+        submitTeamPost(false);
+      }
+    };
+
+    const streamEl = $("teamMessageStream");
+    bindTeamMessageEvents(streamEl);
+    if (streamEl) streamEl.scrollTop = streamEl.scrollHeight;
+    startTeamPolling();
   }
 
   // ── 4. Tasks ────────────────────────────────────────────────
@@ -2065,6 +2441,8 @@
     $("authTabRegister").classList.toggle("active", isReg);
     $("auDispWrap").style.display = isReg ? "flex" : "none";
     $("auMailWrap").style.display = isReg ? "flex" : "none";
+    if ($("auPhoneWrap")) $("auPhoneWrap").style.display = isReg ? "flex" : "none";
+    if ($("auDeptWrap")) $("auDeptWrap").style.display = isReg ? "flex" : "none";
     $("authSubmitBtn").textContent = isReg ? "Create Operator" : "Sign In";
     $("btnCloseAuth").style.display = locked ? "none" : "inline-flex";
     $("authErrorMsg").style.display = "none";
@@ -2098,6 +2476,8 @@
           password: $("auPassword").value,
           display_name: $("auDisplay").value,
           email: $("auEmail").value,
+          phone: $("auPhone") ? $("auPhone").value : "",
+          department: $("auDepartment") ? $("auDepartment").value : "General",
         });
         state.bootstrap = res.bootstrap;
         $("authForm").reset();
