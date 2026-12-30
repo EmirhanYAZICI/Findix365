@@ -114,7 +114,7 @@
       id: "crm",
       title: "CRM & Pipeline",
       desc: "Organize prospects, qualify scores, track timelines, and manage follow-up tasks locally.",
-      color: "#2563eb",
+      color: "#0e4a9e",
       tools: [
         { title: "Kanban & Pipeline Board", desc: "Move accounts smoothly from New to Won with instant SQLite persistence.", view: "crm" },
         { title: "Follow-Up Task Manager", desc: "Track scheduled calls, deadlines, and priority outreach actions.", view: "tasks" },
@@ -128,7 +128,7 @@
       id: "discovery",
       title: "Discovery & Mapping",
       desc: "Collect verified local business prospects and inspect geographic territories without paid map keys.",
-      color: "#0891b2",
+      color: "#08306b",
       tools: [
         { title: "Google Maps Scraper", desc: "Discover prospects by niche and city with website email crawling.", view: "scrape" },
         { title: "OpenStreetMap Discovery", desc: "Run zero-key Overpass & Nominatim area queries by bounding box.", view: "scrape" },
@@ -140,7 +140,7 @@
       id: "outreach",
       title: "Email & Deliverability",
       desc: "Compose spintax B2B proposals, check DNS SPF/DMARC health, and monitor IMAP bounces.",
-      color: "#16a34a",
+      color: "#059669",
       tools: [
         { title: "Mail Studio", desc: "Preview Clean Logo, Plain Text, and Newsletter HTML layouts live.", view: "mail" },
         { title: "Anti-Spam Outbox Queue", desc: "Human-paced SMTP drip queue with daily limits and 7-day cooldown.", view: "queue" },
@@ -152,7 +152,7 @@
       id: "intelligence",
       title: "SEO, GEO & AI Lab",
       desc: "Benchmark domain authority, AI-citation readiness, traffic sources, and market strategy.",
-      color: "#7c3aed",
+      color: "#1251b5",
       tools: [
         { title: "SEO & GEO Readiness Audit", desc: "Score Schema markup, llms.txt, structure, and trust signals.", view: "seo" },
         { title: "Side-by-Side Compare", desc: "Benchmark two websites head-to-head for speed, GEO, and SERP.", view: "compare" },
@@ -413,23 +413,23 @@
     root.innerHTML = `
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#2563eb"></span>Total Leads</div>
+          <div class="kpi-label"><span class="kpi-dot" style="background:#0e4a9e"></span>Total Leads</div>
           <div class="kpi-value">${leads.length}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#ef4444"></span>Hot Leads (70+)</div>
+          <div class="kpi-label"><span class="kpi-dot" style="background:#061b3d"></span>Hot Leads (70+)</div>
           <div class="kpi-value">${hotCount}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#0891b2"></span>With Verified Email</div>
+          <div class="kpi-label"><span class="kpi-dot" style="background:#10b981"></span>With Verified Email</div>
           <div class="kpi-value">${emailReady}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#16a34a"></span>Sent Today</div>
+          <div class="kpi-label"><span class="kpi-dot" style="background:#059669"></span>Sent Today</div>
           <div class="kpi-value">${bs.sent_today || 0}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#d97706"></span>Queued Outbox</div>
+          <div class="kpi-label"><span class="kpi-dot" style="background:#1e62c6"></span>Queued Outbox</div>
           <div class="kpi-value">${qCounts.pending || 0}</div>
         </div>
       </div>
