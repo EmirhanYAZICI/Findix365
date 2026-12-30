@@ -42,6 +42,7 @@ def _build_app_settings() -> dict:
     "search_country": os.getenv("SEARCH_COUNTRY", "us").strip() or "us",
     "imap_poll_interval": max(60, _safe_int(os.getenv("IMAP_POLL_INTERVAL"), 300)),
     "db_name": os.getenv("DB_NAME", "crm_database.db").strip() or "crm_database.db",
+    "auth_required": os.getenv("AUTH_REQUIRED", "false").strip().lower() in ("1", "true", "yes", "on"),
   }
 
 

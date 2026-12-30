@@ -13,6 +13,7 @@ import time
 import urllib.parse
 import urllib.request
 from datetime import datetime
+from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -177,6 +178,36 @@ class Findix24Server:
         self._chat_sites: dict[str, dict] = {}
         self._last_route_coords: list[dict] = []
 
+    @staticmethod
+    def _extract_session_token(headers) -> str:
+        """Read findix24_session cookie or Authorization Bearer token from HTTP headers."""
+        auth_hdr = (headers.get("Authorization") or "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            return auth_hdr[7:].strip()
+        raw_cookie = headers.get("Cookie") or ""
+        if not raw_cookie:
+            return ""
+        jar = cookies.SimpleCookie()
+        try:
+            jar.load(raw_cookie)
+        except Exception:
+            return ""
+        morsel = jar.get("findix24_session")
+        return morsel.value if morsel else ""
+
+    def _auth_state(self, token: str = "") -> dict:
+        """Return safe workspace operator auth metadata."""
+        required = self.db.is_auth_required()
+        users = self.db.list_users()
+        user = self.db.validate_session(token) if token else None
+        return {
+            "auth_required": required,
+            "authenticated": bool(user) if required else True,
+            "signed_in_user": user,
+            "has_users": len(users) > 0,
+            "users": users if (not required or user) else [],
+        }
+
     def start(self, host: str = "127.0.0.1", port: int = 0) -> int:
         """Start the local HTTP server on loopback and return the bound port."""
         bind_host = (host or "127.0.0.1").strip()
@@ -205,9 +236,9 @@ class Findix24Server:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def _send_json(self, code: int, payload: dict):
+            def _send_json(self, code: int, payload: dict, extra_headers: dict | None = None):
                 raw = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
-                self._send_bytes(code, "application/json; charset=utf-8", raw)
+                self._send_bytes(code, "application/json; charset=utf-8", raw, extra_headers=extra_headers)
 
             def _serve_file(self, file_path: Path, default_type: str):
                 if not file_path.is_file():
@@ -225,6 +256,8 @@ class Findix24Server:
                 parsed = urllib.parse.urlparse(self.path)
                 path = parsed.path
                 query = urllib.parse.parse_qs(parsed.query)
+                sess_tok = server_ref._extract_session_token(self.headers)
+                auth_info = server_ref._auth_state(sess_tok)
 
                 try:
                     if path in ("/", "/index.html"):
@@ -236,12 +269,18 @@ class Findix24Server:
                     elif path == "/map-viewer":
                         viewer_path = Path(get_resource_path("assets/map_viewer/index.html"))
                         self._serve_file(viewer_path, "text/html; charset=utf-8")
+                    elif path == "/api/auth/status":
+                        self._send_json(200, auth_info)
                     elif path == "/api/bootstrap":
-                        self._send_json(200, server_ref.get_bootstrap())
+                        self._send_json(200, server_ref.get_bootstrap(token=sess_tok))
                     elif path in ("/api/company-logo", "/favicon.ico"):
                         comp = query.get("company", [None])[0]
                         data, ctype = server_ref.get_company_logo_bytes(comp)
                         self._send_bytes(200, ctype, data)
+                    elif path.startswith("/api/") and auth_info["auth_required"] and not auth_info["signed_in_user"]:
+                        self._send_json(401, {"error": "Operator authentication required.", "auth_required": True})
+                    elif path == "/api/db/health":
+                        self._send_json(200, server_ref.db.get_db_health())
                     elif path == "/api/leads":
                         self._send_json(200, {"leads": server_ref.db.get_leads()})
                     elif path == "/api/leads/timeline":
@@ -320,6 +359,50 @@ class Findix24Server:
                                 data_or_err,
                                 {"Content-Disposition": 'attachment; filename="findix24_crm_leads.xlsx"'},
                             )
+                    elif path == "/api/export/crm.csv":
+                        code, data_or_err = server_ref._export_crm_csv_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "text/csv; charset=utf-8",
+                                data_or_err,
+                                {"Content-Disposition": 'attachment; filename="findix24_crm_leads.csv"'},
+                            )
+                    elif path == "/api/export/crm.json":
+                        code, data_or_err = server_ref._export_crm_json_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "application/json; charset=utf-8",
+                                data_or_err,
+                                {"Content-Disposition": 'attachment; filename="findix24_crm_snapshot.json"'},
+                            )
+                    elif path == "/api/export/contacts.vcf":
+                        code, data_or_err = server_ref._export_contacts_vcf_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "text/vcard; charset=utf-8",
+                                data_or_err,
+                                {"Content-Disposition": 'attachment; filename="findix24_contacts.vcf"'},
+                            )
+                    elif path == "/api/export/database.db":
+                        code, data_or_err = server_ref._export_database_backup_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "application/x-sqlite3",
+                                data_or_err,
+                                {"Content-Disposition": f'attachment; filename="findix24_backup_{datetime.now().strftime("%Y%m%d")}.db"'},
+                            )
                     elif path == "/api/export/ads.csv":
                         code, data_or_err = server_ref._export_ads_csv_bytes()
                         if code != 200:
@@ -342,6 +425,7 @@ class Findix24Server:
             def do_POST(self):
                 parsed = urllib.parse.urlparse(self.path)
                 path = parsed.path
+                sess_tok = server_ref._extract_session_token(self.headers)
                 try:
                     length = int(self.headers.get("Content-Length", "0") or 0)
                     if length > 6 * 1024 * 1024:
@@ -357,7 +441,54 @@ class Findix24Server:
                     return
 
                 try:
-                    status_code, resp = server_ref.handle_post(path, body)
+                    auth_info = server_ref._auth_state(sess_tok)
+                    public_post = path in ("/api/auth/login", "/api/auth/register", "/api/auth/logout")
+                    if not public_post and auth_info["auth_required"] and not auth_info["signed_in_user"]:
+                        self._send_json(401, {"error": "Operator authentication required.", "auth_required": True})
+                        return
+                    if path == "/api/auth/login":
+                        ok, user = server_ref.db.authenticate_user(body.get("username", ""), body.get("password", ""))
+                        if not ok or not user:
+                            self._send_json(401, {"ok": False, "error": "Invalid username or password."})
+                            return
+                        new_tok = server_ref.db.create_session(user["username"])
+                        self._send_json(
+                            200,
+                            {"ok": True, "user": user, "bootstrap": server_ref.get_bootstrap(token=new_tok)},
+                            extra_headers={"Set-Cookie": f"findix24_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
+                        )
+                        return
+                    if path == "/api/auth/register":
+                        if auth_info["auth_required"] and auth_info["has_users"] and not auth_info["signed_in_user"]:
+                            self._send_json(403, {"ok": False, "error": "Sign in as an existing operator to add new users while workspace lock is enabled."})
+                            return
+                        ok, msg, usr = server_ref.db.create_user(
+                            username=body.get("username", ""),
+                            password=body.get("password", ""),
+                            display_name=body.get("display_name", ""),
+                            email=body.get("email", ""),
+                            role=body.get("role", "member"),
+                        )
+                        if not ok or not usr:
+                            self._send_json(400, {"ok": False, "error": msg})
+                            return
+                        new_tok = server_ref.db.create_session(usr["username"])
+                        self._send_json(
+                            200,
+                            {"ok": True, "message": msg, "user": usr, "bootstrap": server_ref.get_bootstrap(token=new_tok)},
+                            extra_headers={"Set-Cookie": f"findix24_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
+                        )
+                        return
+                    if path == "/api/auth/logout":
+                        server_ref.db.revoke_session(sess_tok)
+                        self._send_json(
+                            200,
+                            {"ok": True, "bootstrap": server_ref.get_bootstrap(token="")},
+                            extra_headers={"Set-Cookie": "findix24_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"},
+                        )
+                        return
+
+                    status_code, resp = server_ref.handle_post(path, body, current_user=auth_info.get("signed_in_user"))
                     self._send_json(status_code, resp)
                 except Exception as exc:
                     logger.error("POST %s failed: %s", path, exc, exc_info=True)
@@ -428,11 +559,23 @@ class Findix24Server:
             }
         return out
 
-    def get_bootstrap(self) -> dict:
-        """Build full initial state payload for the browser SPA without exposing secrets."""
+    def get_bootstrap(self, token: str = "") -> dict:
+        """Build initial state payload for the browser SPA; strips sensitive records when locked."""
+        auth = self._auth_state(token)
+        if auth["auth_required"] and not auth["signed_in_user"]:
+            return {
+                "auth": auth,
+                "active_company": app_config.ACTIVE_COMPANY,
+                "app_settings": {
+                    "default_city": app_config.APP_SETTINGS["default_city"],
+                    "default_phone_code": app_config.APP_SETTINGS["default_phone_code"],
+                },
+            }
         leads = self.db.get_leads()
         tasks = self.db.get_tasks("All")
         return {
+            "auth": auth,
+            "db_health": self.db.get_db_health(),
             "active_company": app_config.ACTIVE_COMPANY,
             "profiles": self._masked_profiles(),
             "api_keys": self._masked_api_keys(),
@@ -543,6 +686,90 @@ class Findix24Server:
         headers = [hdr for hdr, _k in col_map]
         rows = [[lead.get(key, "") for _hdr, key in col_map] for lead in leads]
         ok, msg = ExporterService.export_to_excel(str(temp_path), rows, headers)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
+    def _export_crm_csv_bytes(self) -> tuple[int, bytes | dict]:
+        leads = self.db.get_leads()
+        if not leads:
+            return 400, {"error": "No CRM leads available to export."}
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"crm_export_{int(time.time() * 1000)}.csv"
+        col_map = [
+            ("Business Name", "business_name"),
+            ("Stage", "stage"),
+            ("Score", "score"),
+            ("Email", "email"),
+            ("Phone", "phone"),
+            ("Website", "website"),
+            ("Rating", "rating"),
+            ("Address", "address"),
+            ("Group", "group_name"),
+            ("Notes", "notes"),
+            ("Assigned Company", "company"),
+            ("Owner", "owner_user"),
+            ("Tags", "tags"),
+            ("Est. Value", "estimated_value"),
+            ("Last Emailed", "last_emailed_at"),
+        ]
+        headers = [hdr for hdr, _k in col_map]
+        rows = [[lead.get(key, "") for _hdr, key in col_map] for lead in leads]
+        ok, msg = ExporterService.export_crm_csv(str(temp_path), rows, headers)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
+    def _export_crm_json_bytes(self) -> tuple[int, bytes | dict]:
+        bundle = self.db.export_snapshot_bundle()
+        if bundle.get("error"):
+            return 500, {"error": bundle["error"]}
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"crm_snapshot_{int(time.time() * 1000)}.json"
+        ok, msg = ExporterService.export_crm_json(str(temp_path), bundle)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
+    def _export_contacts_vcf_bytes(self) -> tuple[int, bytes | dict]:
+        leads = self.db.get_leads()
+        if not leads:
+            return 400, {"error": "No CRM leads available for vCard export."}
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"contacts_{int(time.time() * 1000)}.vcf"
+        ok, msg = ExporterService.export_contacts_vcf(str(temp_path), leads)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
+    def _export_database_backup_bytes(self) -> tuple[int, bytes | dict]:
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"db_backup_{int(time.time() * 1000)}.db"
+        ok, msg = self.db.create_backup(str(temp_path))
         if not ok or not temp_path.is_file():
             return 500, {"error": msg}
         data = temp_path.read_bytes()
@@ -768,7 +995,12 @@ class Findix24Server:
             mailer = MailerService()
             smtp = None
             try:
-                smtp = mailer.connect_smtp()
+                smtp, conn_err = mailer.connect_smtp()
+                if not smtp:
+                    with self._lock:
+                        self._bulk_mail_state["running"] = False
+                        self._bulk_mail_state["status"] = f"SMTP connection failed: {conn_err}"
+                    return
                 for item in targets:
                     if self._bulk_mail_stop.is_set():
                         break
@@ -873,8 +1105,25 @@ class Findix24Server:
         threading.Thread(target=worker, daemon=True, name="Findix24CompetitorAudit").start()
         return 200, {"started": True, "status": dict(self._competitor_state)}
 
-    def handle_post(self, path: str, body: dict) -> tuple[int, dict]:
+    def handle_post(self, path: str, body: dict, current_user: dict | None = None) -> tuple[int, dict]:
         """Dispatch POST API calls cleanly and return (http_status, response_dict)."""
+        op_user = (current_user or {}).get("username", "")
+
+        # --- Workspace Auth Lock & Password Change ---
+        if path == "/api/auth/lock":
+            enable = bool(body.get("enabled", False))
+            if enable and not self.db.list_users():
+                return 400, {"ok": False, "error": "Create at least one operator account before enabling workspace lock."}
+            self.db.set_auth_required(enable)
+            return 200, {"ok": True, "auth": self._auth_state()}
+
+        if path == "/api/auth/change-password":
+            uname = (body.get("username") or op_user or "").strip()
+            if not uname:
+                return 400, {"ok": False, "error": "Username is required."}
+            ok, msg = self.db.change_user_password(uname, body.get("old_password", ""), body.get("new_password", ""))
+            return (200 if ok else 400), {"ok": ok, "message": msg}
+
         # --- Leads / CRM ---
         if path == "/api/leads":
             bname = (body.get("business_name") or "").strip()
@@ -902,6 +1151,10 @@ class Findix24Server:
                     "notes": (body.get("notes") or "").strip(),
                     "stage": stage,
                     "company": body.get("company") or app_config.ACTIVE_COMPANY,
+                    "owner_user": (body.get("owner_user") or op_user).strip(),
+                    "source": (body.get("source") or "manual").strip(),
+                    "tags": (body.get("tags") or "").strip(),
+                    "estimated_value": body.get("estimated_value") or 0,
                     "lat": body.get("lat"),
                     "lng": body.get("lng"),
                 }
@@ -937,10 +1190,11 @@ class Findix24Server:
                 stage = "New"
             notes = body.get("notes", "")
             comp = body.get("company")
-            self.db.update_crm(bname, stage, notes, company=comp)
+            owner_upd = body.get("owner_user")
+            self.db.update_crm(bname, stage, notes, company=comp, owner_user=owner_upd)
             # Also update contact fields if supplied
             existing = next((l for l in self.db.get_leads() if l.get("business_name") == bname), None)
-            if existing and any(k in body for k in ("email", "phone", "website", "address", "rating")):
+            if existing and any(k in body for k in ("email", "phone", "website", "address", "rating", "tags", "estimated_value", "owner_user")):
                 email = (body.get("email") if body.get("email") is not None else existing.get("email", "")).strip()
                 phone = (body.get("phone") if body.get("phone") is not None else existing.get("phone", "")).strip()
                 website = (body.get("website") if body.get("website") is not None else existing.get("website", "")).strip()
@@ -954,6 +1208,9 @@ class Findix24Server:
                         "website": website,
                         "address": address,
                         "rating": rating,
+                        "tags": (body.get("tags") if body.get("tags") is not None else existing.get("tags", "")).strip(),
+                        "estimated_value": body.get("estimated_value") if body.get("estimated_value") is not None else existing.get("estimated_value", 0),
+                        "owner_user": (owner_upd if owner_upd is not None else existing.get("owner_user", "")).strip(),
                         "score": calculate_lead_score(rating, email, phone, website),
                         "group_name": existing.get("group_name", ""),
                         "notes": notes,
@@ -1152,6 +1409,17 @@ class Findix24Server:
                 "personalization_note": note,
             }
 
+        if path == "/api/mail/test-connection":
+            prof = app_config.active_profile()
+            sender = (body.get("smtp_email") or prof.get("smtp_email") or "").strip()
+            pw = (body.get("smtp_password") or "").strip()
+            if not pw or pw.startswith("••••") or pw.startswith("configured"):
+                pw = prof.get("smtp_password") or ""
+            host = (body.get("smtp_host") or prof.get("smtp_host") or "").strip() or None
+            port = body.get("smtp_port") or prof.get("smtp_port") or 465
+            ok, msg = MailerService().test_smtp_connection(sender=sender, password=pw, host=host, port=port)
+            return (200 if ok else 400), {"ok": ok, "message": msg}
+
         if path == "/api/mail/send-test":
             prof = app_config.active_profile()
             sender = (prof.get("smtp_email") or "").strip()
@@ -1181,7 +1449,9 @@ class Findix24Server:
             mailer = MailerService()
             smtp = None
             try:
-                smtp = mailer.connect_smtp()
+                smtp, conn_err = mailer.connect_smtp()
+                if not smtp:
+                    return 400, {"ok": False, "error": conn_err or "SMTP connection failed."}
                 msg = mailer.prepare_email(
                     business_name=bname,
                     email_addr=to_addr,
@@ -1589,6 +1859,7 @@ class Findix24Server:
                 due_date=(body.get("due_date") or "").strip(),
                 priority=(body.get("priority") or "Normal").strip(),
                 note=(body.get("note") or "").strip(),
+                owner_user=(body.get("owner_user") or op_user).strip(),
             )
             return 200, {
                 "ok": True,

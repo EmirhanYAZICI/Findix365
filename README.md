@@ -24,11 +24,11 @@ Findix24 stores every lead, timeline note, follow-up task, and campaign log loca
 
 ## Core Capabilities
 
-- **Local-First Architecture (`127.0.0.1`)**: Launches automatically as a Chromium desktop app window backed by a threaded Python HTTP server and local SQLite WAL persistence (`logs/crm_database.db`), plus an optional fallback Tkinter desktop mode (`--desktop`).
+- **Local-First Architecture (`127.0.0.1`) & Operator Auth**: Launches automatically as a Chromium desktop app window backed by a threaded Python HTTP server and local SQLite WAL persistence (`logs/crm_database.db`), plus an optional fallback Tkinter desktop mode (`--desktop`). Supports optional PBKDF2-HMAC-SHA256 operator accounts with `HttpOnly` sessions and workspace login locking (`AUTH_REQUIRED`).
 - **Lead Discovery & Contact Enrichment**: Discovers regional businesses via keyless OpenStreetMap Overpass/Nominatim queries or Selenium Google Maps automation, scoring every prospect (`Hot` / `Warm` / `Cold`) and crawling public websites for contact emails while blocking private/SSRF ranges.
-- **Pipeline CRM & Tasks**: Organizes leads across seven stages (`New`, `Interested`, `In Discussion`, `Proposal Sent`, `Follow-Up`, `Won`, `Lost`) in Kanban and sortable List views, complete with timeline logging, follow-up tasks, WhatsApp click-to-chat links, and formula-safe Excel/CSV exports.
+- **Pipeline CRM, Tasks & Multi-Format Exports**: Organizes leads across seven stages (`New`, `Interested`, `In Discussion`, `Proposal Sent`, `Follow-Up`, `Won`, `Lost`) in Kanban and sortable List views with deal values, tags, timeline logging, follow-up tasks, WhatsApp click-to-chat links, hot SQLite `.db` online backups, JSON snapshots, vCard 3.0 `.vcf` contacts, Google Ads CSV, and formula-safe Excel/CSV workbooks.
 - **OpenFreeMap 3D Territory & Route Planner**: Interactive MapLibre GL JS viewer (`Liberty`, `Positron`, `Dark`, `Bright`, `Fiord` vector styles) with background Nominatim geocoding and nearest-neighbor multi-stop field routing.
-- **B2B Mail Studio, Drip Outbox & IMAP Tracker**: Spintax-enabled sector templates (`Clean Logo`, `Plain Text`, `Newsletter`), anti-spam scoring, live Cloudflare DNS (`MX`, `SPF`, `DMARC`) checks, human-paced SMTP drip queueing with 7-day cooldown guards, `.eml` manual handoff export, and automated IMAP bounce/reply tracking.
+- **B2B Mail Studio, SMTP Diagnostics & IMAP Tracker**: Spintax-enabled sector templates (`Clean Logo`, `Plain Text`, `Newsletter`), live SMTP SSL/STARTTLS authentication checks, anti-spam scoring, live Cloudflare DNS (`MX`, `SPF`, `DMARC`) checks, human-paced SMTP drip queueing with 7-day cooldown guards, `.eml` manual handoff export, and automated IMAP bounce/reply tracking.
 - **Technical SEO, GEO & AI Research Lab**: Evaluates websites for Schema.org JSON-LD entities, `llms.txt`, AI crawler rules, domain archive age (Wayback Machine), CommonCrawl footprint, OpenPageRank backlinks, CMS stack detection, side-by-side company comparison, PDF competitor briefs, and optional OpenRouter AI chat.
 
 ---
@@ -68,7 +68,7 @@ Key environment variables supported in `.env`:
 
 | Group | Variables | Purpose |
 | --- | --- | --- |
-| Runtime | `APP_HOST`, `APP_PORT`, `LOG_LEVEL`, `DB_NAME` | Local server binding (`127.0.0.1`), port, and SQLite filename |
+| Runtime | `APP_HOST`, `APP_PORT`, `LOG_LEVEL`, `DB_NAME`, `AUTH_REQUIRED` | Local server binding (`127.0.0.1`), port, SQLite filename, and optional operator login lock |
 | Locale | `DEFAULT_CITY`, `DEFAULT_PHONE_CODE`, `SEARCH_LANG`, `SEARCH_COUNTRY` | Default city, dialing code normalization, and search localization |
 | Company 1 / 2 | `COMPANY_1_DISPLAY_NAME`, `COMPANY_1_SMTP_EMAIL`, `COMPANY_1_SMTP_PASSWORD`, `COMPANY_1_SMTP_HOST`, `COMPANY_1_SMTP_PORT`, `COMPANY_1_IMAP_HOST`, `COMPANY_1_PHONE`, `COMPANY_1_WEBSITE`, `COMPANY_1_ADDRESS`, `COMPANY_1_COLOR`, `COMPANY_1_SIGNATURE_TITLE` | Multi-company branding and mail credentials (repeat with `COMPANY_2_*`) |
 | AI (Optional) | `OPENROUTER_SEO_KEY`, `OPENROUTER_CONTENT_KEY`, `OPENROUTER_CRM_KEY`, `OPENROUTER_FALLBACK_KEY`, plus corresponding `*_MODEL` variables | Optional OpenRouter analysis and email refinement |
