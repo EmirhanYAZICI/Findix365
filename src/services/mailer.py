@@ -197,11 +197,12 @@ class MailerService:
     else:
       msg = alt_part
 
-    clean_sender = (sender or "").strip()
+    clean_sender = (sender or "").replace("\r", "").replace("\n", "").strip()
+    clean_recipient = (email_addr or "").replace("\r", "").replace("\n", "").strip()
     sender_domain = clean_sender.split("@", 1)[1].strip() if "@" in clean_sender else "local.findix24"
 
     msg["From"]         = encode_addr_safe(prof.get("display_name", ""), clean_sender)
-    msg["To"]           = (email_addr or "").strip()
+    msg["To"]           = clean_recipient
     msg["Subject"]      = encode_header_safe(raw_subject)
     msg["Date"]         = formatdate(localtime=True)
     msg["Message-ID"]   = make_msgid(domain=sender_domain)
@@ -252,8 +253,12 @@ class MailerService:
         subject_override=raw_subject,
       )
       smtp.sendmail(sender, sender, msg.as_string())
-      smtp.quit()
       return True, "Test email sent successfully."
     except Exception as exc:
       logger.error("Test email failed: %s", exc)
       return False, f"Error: {exc}"
+    finally:
+      try:
+        smtp.quit()
+      except Exception:
+        pass

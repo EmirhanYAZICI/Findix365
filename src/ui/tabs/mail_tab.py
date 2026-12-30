@@ -142,7 +142,10 @@ class MailTabMixin:
             sent = 0
             try:
                 mailer = MailerService()
-                smtp = mailer.connect_smtp()
+                smtp, conn_err = mailer.connect_smtp()
+                if not smtp:
+                    self._set_status(f"SMTP connection failed: {conn_err}")
+                    return
                 for lead in leads:
                     if self.stop_mail_flag.is_set():
                         break
