@@ -12,6 +12,7 @@ import urllib.parse
 
 from src.core import config as app_config
 from src.core.logger import get_logger
+from src.services.whatsapp import wa_service
 
 logger = get_logger("team_chat")
 
@@ -292,4 +293,63 @@ def run_channel_health_check(
       "wa_ready_operators": wa_ready_ops,
       "wa_linked_channels": wa_linked_channels,
     },
+  }
+
+
+def build_single_source_dispatch(
+  db,
+  channel: dict | None,
+  sender_name: str,
+  body: str,
+  assignee: str = "",
+  priority: str = "Normal",
+  due_date: str = "",
+  lead_name: str = "",
+  task_id: int | None = None,
+  company_name: str = "",
+) -> dict:
+  """
+  Build unified WhatsApp group + direct employee dispatch payloads from one internal command.
+  """
+  ch = channel or {}
+  users = db.list_users()
+  clean_assignee = (assignee or "").strip().lower()
+  target_user = next(
+    (u for u in users if (u.get("username") or "").lower() == clean_assignee),
+    None,
+  )
+  assignee_label = (
+    f"{target_user.get('display_name')} (@{target_user.get('username')})"
+    if target_user
+    else (assignee or "").strip()
+  )
+  announcement = wa_service.build_group_announcement(
+    channel_name=ch.get("name") or ch.get("slug") or "general",
+    sender_name=sender_name,
+    body=body,
+    assignee=assignee_label,
+    priority=priority,
+    due_date=due_date,
+    lead_name=lead_name,
+    company_name=company_name or ch.get("company") or app_config.ACTIVE_COMPANY,
+    task_id=task_id,
+  )
+  emp_url = ""
+  emp_digits = ""
+  if target_user and (target_user.get("phone") or "").strip():
+    maybe_url, emp_digits = wa_service.build_employee_dispatch(target_user["phone"], announcement)
+    emp_url = maybe_url or ""
+
+  wa_group_link = (ch.get("wa_group_link") or "").strip()
+  group_share_url = wa_service.build_share_url(announcement)
+  primary_url = emp_url or group_share_url
+
+  return {
+    "text": announcement,
+    "employee_wa_url": emp_url,
+    "employee_digits": emp_digits,
+    "wa_group_link": wa_group_link,
+    "group_share_url": group_share_url,
+    "primary_url": primary_url,
+    "assignee_label": assignee_label,
   }
