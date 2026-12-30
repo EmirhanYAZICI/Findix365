@@ -67,6 +67,46 @@ class WhatsAppService:
     """Build a WhatsApp Web click-to-chat URL."""
     return f"https://wa.me/{phone_digits}?text={urllib.parse.quote(message)}"
 
+  def build_share_url(self, message: str) -> str:
+    """Build a pre-filled WhatsApp Web compose URL ready to pick a team group."""
+    return f"https://api.whatsapp.com/send?text={urllib.parse.quote(message)}"
+
+  def build_group_announcement(
+    self,
+    channel_name: str,
+    sender_name: str,
+    body: str,
+    assignee: str = "",
+    priority: str = "Normal",
+    due_date: str = "",
+    lead_name: str = "",
+    company_name: str = "",
+    task_id: int | None = None,
+  ) -> str:
+    """Format a structured, emoji-free WhatsApp dispatch notice from an internal team chat item."""
+    comp = (company_name or active_profile().get("display_name") or "Findix 24").strip()
+    lines = [f"[{comp} | #{channel_name or 'general'}]"]
+    if task_id:
+      lines.append(f"Assignment #{task_id} ({priority or 'Normal'} Priority)")
+    if assignee:
+      lines.append(f"Assignee: {assignee}")
+    if due_date:
+      lines.append(f"Due Date: {due_date}")
+    if lead_name:
+      lines.append(f"Account: {lead_name}")
+    lines.append("")
+    lines.append((body or "").strip())
+    lines.append("")
+    lines.append(f"Issued via Findix 24 by {sender_name or 'Team Lead'}")
+    return "\n".join(lines).strip()
+
+  def build_employee_dispatch(self, phone_str: str, announcement: str) -> tuple[str | None, str]:
+    """Build a direct wa.me dispatch URL for an operator phone when valid digits exist."""
+    digits = self.clean_phone(phone_str)
+    if not digits:
+      return None, ""
+    return self.build_url(digits, announcement), digits
+
   def open_link(self, phone_digits: str, message: str) -> bool:
     """Open WhatsApp Web in the user's default browser."""
     url = self.build_url(phone_digits, message)
