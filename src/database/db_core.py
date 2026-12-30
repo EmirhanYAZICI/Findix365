@@ -1,0 +1,665 @@
+import contextlib
+import datetime
+import os
+import sqlite3
+
+from src.core.config import APP_SETTINGS
+from src.core.logger import get_logger
+from src.core.paths import get_data_path
+
+logger = get_logger("db_core")
+
+_EMPTY_VALUES = frozenset({
+  "", "-", "--", "nan", "none", "null", "n/a",
+  "not found", "not found (checked)", "unavailable", "no website",
+})
+
+
+def _is_meaningful(val: object) -> bool:
+  if val is None:
+    return False
+  s = str(val).strip()
+  return bool(s) and s.lower() not in _EMPTY_VALUES
+
+
+def _pick_non_empty(new_val: object, old_val: object, default: str = "") -> str:
+  if _is_meaningful(new_val):
+    return str(new_val).strip()
+  if _is_meaningful(old_val):
+    return str(old_val).strip()
+  return default
+
+
+def _valid_coord(val: object, min_v: float, max_v: float) -> float | None:
+  if val is None or val == "":
+    return None
+  try:
+    f = float(val)
+    if min_v <= f <= max_v and f != 0.0:
+      return f
+  except (TypeError, ValueError):
+    pass
+  return None
+
+
+class Database:
+  def __init__(self, db_name: str | None = None, db_path: str | None = None):
+    resolved_name = db_name or APP_SETTINGS.get("db_name", "crm_database.db")
+    self.db_path = db_path or get_data_path(os.path.join("logs", resolved_name))
+    parent = os.path.dirname(self.db_path)
+    if parent:
+      os.makedirs(parent, exist_ok=True)
+    self._create_tables()
+
+  @contextlib.contextmanager
+  def _get_connection(self):
+    conn = sqlite3.connect(self.db_path, timeout=15.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    try:
+      yield conn
+    finally:
+      conn.close()
+
+  def _create_tables(self) -> None:
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS leads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            business_name TEXT UNIQUE NOT NULL,
+            phone TEXT,
+            email TEXT,
+            website TEXT,
+            rating REAL,
+            address TEXT,
+            score INTEGER DEFAULT 0,
+            group_name TEXT,
+            notes TEXT,
+            stage TEXT DEFAULT 'New',
+            company TEXT DEFAULT '',
+            last_emailed_at TEXT,
+            lat REAL,
+            lng REAL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        existing_cols = {
+          row["name"] for row in cursor.execute("PRAGMA table_info(leads)").fetchall()
+        }
+        if "last_emailed_at" not in existing_cols:
+          cursor.execute("ALTER TABLE leads ADD COLUMN last_emailed_at TEXT")
+        if "company" not in existing_cols:
+          cursor.execute("ALTER TABLE leads ADD COLUMN company TEXT DEFAULT ''")
+        if "lat" not in existing_cols:
+          cursor.execute("ALTER TABLE leads ADD COLUMN lat REAL")
+        if "lng" not in existing_cols:
+          cursor.execute("ALTER TABLE leads ADD COLUMN lng REAL")
+
+        cursor.execute(
+          "UPDATE leads SET stage = TRIM(stage) "
+          "WHERE stage IS NOT NULL AND stage != TRIM(stage)"
+        )
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS campaign_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            business_name TEXT,
+            target_address TEXT,
+            action_type TEXT,
+            status TEXT,
+            sender_company TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS timeline_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            business_name TEXT NOT NULL,
+            event_type TEXT,
+            detail TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS mail_queue (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            business_name TEXT NOT NULL,
+            email TEXT NOT NULL,
+            subject TEXT DEFAULT '',
+            body_text TEXT DEFAULT '',
+            mail_format TEXT DEFAULT 'clean_logo',
+            attach_logo INTEGER DEFAULT 1,
+            personalize INTEGER DEFAULT 1,
+            company TEXT DEFAULT '',
+            status TEXT DEFAULT 'pending',
+            scheduled_at REAL DEFAULT 0,
+            sent_at TEXT DEFAULT '',
+            error_msg TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            company TEXT DEFAULT '',
+            due_date TEXT DEFAULT '',
+            priority TEXT DEFAULT 'Normal',
+            status TEXT DEFAULT 'Pending',
+            note TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, due_date)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_timeline_business ON timeline_logs(business_name)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_campaign_business ON campaign_logs(business_name)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_mail_queue_status ON mail_queue(status, scheduled_at)")
+
+        conn.commit()
+        logger.info("Database tables and indexes verified.")
+    except Exception as exc:
+      logger.error("Database initialization error: %s", exc)
+
+  def upsert_lead(self, data: dict) -> None:
+    """
+    Insert or update a lead record.
+    Never overwrites existing non-empty contact fields (email, phone, website,
+    group_name, company) with empty or placeholder values; preserves notes and stage.
+    """
+    business_name = str(data.get("business_name", "")).strip()
+    if not business_name:
+      return
+
+    stage = str(data.get("stage", "New") or "New").strip() or "New"
+
+    try:
+      new_rating = float(data.get("rating", 0.0) or 0.0)
+    except (TypeError, ValueError):
+      new_rating = 0.0
+
+    try:
+      new_score = int(data.get("score", 0) or 0)
+    except (TypeError, ValueError):
+      new_score = 0
+
+    new_lat = _valid_coord(data.get("lat"), -90.0, 90.0)
+    new_lng = _valid_coord(data.get("lng"), -180.0, 180.0)
+
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM leads WHERE business_name = ?", (business_name,))
+        existing = cursor.fetchone()
+
+        if existing:
+          phone      = _pick_non_empty(data.get("phone"),      existing["phone"],      str(existing["phone"] or ""))
+          email      = _pick_non_empty(data.get("email"),      existing["email"],      str(existing["email"] or ""))
+          website    = _pick_non_empty(data.get("website"),    existing["website"],    str(existing["website"] or ""))
+          address    = _pick_non_empty(data.get("address"),    existing["address"],    str(existing["address"] or ""))
+          group_name = _pick_non_empty(data.get("group_name"), existing["group_name"], str(existing["group_name"] or ""))
+          company    = _pick_non_empty(data.get("company"),    existing["company"],    str(existing["company"] or ""))
+          rating     = new_rating if new_rating > 0 else float(existing["rating"] or 0.0)
+          score      = max(new_score, int(existing["score"] or 0))
+          lat_val    = new_lat if new_lat is not None else _valid_coord(existing["lat"], -90.0, 90.0)
+          lng_val    = new_lng if new_lng is not None else _valid_coord(existing["lng"], -180.0, 180.0)
+
+          cursor.execute('''
+            UPDATE leads
+            SET phone=?, email=?, website=?, rating=?, address=?, score=?, group_name=?, company=?, lat=?, lng=?
+            WHERE business_name=?
+          ''', (phone, email, website, rating, address, score, group_name, company, lat_val, lng_val, business_name))
+        else:
+          cursor.execute('''
+            INSERT INTO leads (
+              business_name, phone, email, website, rating, address, score, group_name, stage, company, lat, lng
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''', (
+            business_name,
+            str(data.get("phone", "") or "").strip(),
+            str(data.get("email", "") or "").strip(),
+            str(data.get("website", "") or "").strip(),
+            new_rating,
+            str(data.get("address", "") or "").strip(),
+            new_score,
+            str(data.get("group_name", "") or "").strip(),
+            stage,
+            str(data.get("company", "") or "").strip(),
+            new_lat,
+            new_lng,
+          ))
+        conn.commit()
+    except Exception as exc:
+      logger.error("Lead upsert error: %s", exc)
+
+  def update_coordinates(self, business_name: str, lat: float, lng: float) -> None:
+    """Update geographic coordinates for an existing business."""
+    lat_f = _valid_coord(lat, -90.0, 90.0)
+    lng_f = _valid_coord(lng, -180.0, 180.0)
+    if lat_f is None or lng_f is None:
+      return
+    try:
+      with self._get_connection() as conn:
+        conn.execute(
+          "UPDATE leads SET lat=?, lng=? WHERE business_name=?",
+          (lat_f, lng_f, business_name),
+        )
+        conn.commit()
+    except Exception as exc:
+      logger.error("Coordinate update error (%s): %s", business_name, exc)
+
+  def delete_lead(self, business_name: str) -> None:
+    """Remove a business and its associated campaign/timeline logs."""
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM timeline_logs WHERE business_name=?", (business_name,))
+        cursor.execute("DELETE FROM campaign_logs WHERE business_name=?", (business_name,))
+        cursor.execute("DELETE FROM leads WHERE business_name=?", (business_name,))
+        conn.commit()
+        logger.info("Deleted lead and associated logs: %s", business_name)
+    except Exception as exc:
+      logger.error("Lead delete error: %s", exc)
+
+  def add_campaign_log(
+    self,
+    business_name: str,
+    target_address: str,
+    action_type: str,
+    status: str,
+    sender_company: str,
+  ) -> None:
+    try:
+      with self._get_connection() as conn:
+        conn.execute('''
+          INSERT INTO campaign_logs (business_name, target_address, action_type, status, sender_company)
+          VALUES (?, ?, ?, ?, ?)
+        ''', (business_name, target_address, action_type, status, sender_company))
+        conn.commit()
+    except Exception as exc:
+      logger.error("Campaign log insert error: %s", exc)
+
+  def get_leads(self) -> list[dict]:
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM leads ORDER BY score DESC, id DESC")
+        return [dict(row) for row in cursor.fetchall()]
+    except Exception as exc:
+      logger.error("Fetch leads error: %s", exc)
+      return []
+
+  def update_crm(self, business_name: str, stage: str, notes: str, company: str | None = None) -> None:
+    clean_stage = (stage or "New").strip() or "New"
+    try:
+      with self._get_connection() as conn:
+        if company is not None:
+          conn.execute(
+            "UPDATE leads SET stage=?, notes=?, company=? WHERE business_name=?",
+            (clean_stage, notes, company.strip(), business_name),
+          )
+        else:
+          conn.execute(
+            "UPDATE leads SET stage=?, notes=? WHERE business_name=?",
+            (clean_stage, notes, business_name),
+          )
+        conn.commit()
+    except Exception as exc:
+      logger.error("CRM update error: %s", exc)
+
+  def update_crm_stage(self, business_name: str, new_stage: str) -> None:
+    """Update only the pipeline stage without altering notes or company assignment."""
+    clean_stage = (new_stage or "New").strip() or "New"
+    try:
+      with self._get_connection() as conn:
+        conn.execute(
+          "UPDATE leads SET stage=? WHERE business_name=?",
+          (clean_stage, business_name),
+        )
+        conn.commit()
+    except Exception as exc:
+      logger.error("CRM stage update error: %s", exc)
+
+  def log_timeline(self, business_name: str, event_type: str, detail: str) -> None:
+    """Append an activity entry to the customer timeline."""
+    try:
+      with self._get_connection() as conn:
+        conn.execute('''
+          INSERT INTO timeline_logs (business_name, event_type, detail)
+          VALUES (?, ?, ?)
+        ''', (business_name, event_type, detail))
+        conn.commit()
+    except Exception as exc:
+      logger.error("Timeline log error: %s", exc)
+
+  def get_timeline(self, business_name: str) -> list[dict]:
+    """Return chronological activity events for a business."""
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+          "SELECT * FROM timeline_logs WHERE business_name=? ORDER BY id DESC",
+          (business_name,),
+        )
+        return [dict(row) for row in cursor.fetchall()]
+    except Exception as exc:
+      logger.error("Fetch timeline error: %s", exc)
+      return []
+
+  def mark_email_sent(self, business_name: str) -> None:
+    """Record the latest outreach timestamp on the lead record."""
+    ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    try:
+      with self._get_connection() as conn:
+        conn.execute(
+          "UPDATE leads SET last_emailed_at=? WHERE business_name=?",
+          (ts, business_name),
+        )
+        conn.commit()
+    except Exception as exc:
+      logger.error("Update last_emailed_at error: %s", exc)
+
+  def sent_today_count(self) -> int:
+    """Return the count of emails sent today."""
+    today = datetime.datetime.now().strftime("%Y-%m-%d")
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+          "SELECT COUNT(*) FROM leads WHERE last_emailed_at LIKE ?",
+          (today + "%",),
+        )
+        lead_cnt = int(cursor.fetchone()[0])
+        cursor.execute(
+          "SELECT COUNT(*) FROM campaign_logs WHERE action_type='MAIL' AND status='SENT' "
+          "AND date(created_at, 'localtime') = date('now', 'localtime')"
+        )
+        log_cnt = int(cursor.fetchone()[0])
+        return max(lead_cnt, log_cnt)
+    except Exception as exc:
+      logger.error("Sent today count error: %s", exc)
+      return 0
+
+  def sent_last_hour_count(self) -> int:
+    """Return the count of successful emails sent in the past 60 minutes."""
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+          "SELECT COUNT(*) FROM campaign_logs WHERE action_type='MAIL' AND status='SENT' "
+          "AND created_at >= datetime('now', '-1 hour')"
+        )
+        return int(cursor.fetchone()[0])
+    except Exception as exc:
+      logger.error("Sent last hour count error: %s", exc)
+      return 0
+
+  # ── Persistent Anti-Spam Mail Queue ───────────────────────────────────────
+  def enqueue_mail_batch(
+    self,
+    items: list[dict],
+    subject: str = "",
+    body_text: str = "",
+    mail_format: str = "clean_logo",
+    attach_logo: bool = True,
+    personalize: bool = True,
+    company: str = "",
+    cooldown_days: int = 7,
+    force: bool = False,
+  ) -> dict:
+    """Enqueue recipients with duplicate, bounce, and cooldown deduplication."""
+    added = 0
+    skipped_cooldown = 0
+    skipped_duplicate = 0
+    skipped_bounced = 0
+    skipped_invalid = 0
+
+    cutoff_dt = (datetime.datetime.now() - datetime.timedelta(days=max(0, cooldown_days))).strftime("%Y-%m-%d")
+
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        pending_mails = {
+          str(r["email"]).strip().lower()
+          for r in cursor.execute("SELECT email FROM mail_queue WHERE status='pending'").fetchall()
+        }
+        bounced_mails = {
+          str(r["target_address"]).strip().lower()
+          for r in cursor.execute("SELECT target_address FROM campaign_logs WHERE status='BOUNCE'").fetchall()
+          if r["target_address"]
+        }
+        recent_mails: set[str] = set()
+        if cooldown_days > 0 and not force:
+          for r in cursor.execute(
+            "SELECT email, last_emailed_at FROM leads WHERE last_emailed_at IS NOT NULL AND last_emailed_at != ''"
+          ).fetchall():
+            if str(r["last_emailed_at"])[:10] >= cutoff_dt and r["email"]:
+              recent_mails.add(str(r["email"]).strip().lower())
+          for r in cursor.execute(
+            "SELECT target_address FROM campaign_logs WHERE action_type='MAIL' AND status='SENT' "
+            "AND date(created_at) >= date(?)",
+            (cutoff_dt,),
+          ).fetchall():
+            if r["target_address"]:
+              recent_mails.add(str(r["target_address"]).strip().lower())
+
+        for it in items:
+          raw_mail = str(it.get("email") or "").strip()
+          mail_low = raw_mail.lower()
+          bname = str(it.get("business_name") or "").strip() or (raw_mail.split("@")[0] if "@" in raw_mail else "Contact")
+          if not raw_mail or "@" not in raw_mail or "." not in raw_mail.split("@")[-1]:
+            skipped_invalid += 1
+            continue
+          if mail_low in bounced_mails and not force:
+            skipped_bounced += 1
+            continue
+          if mail_low in pending_mails:
+            skipped_duplicate += 1
+            continue
+          if mail_low in recent_mails and not force:
+            skipped_cooldown += 1
+            continue
+
+          cursor.execute(
+            '''
+            INSERT INTO mail_queue (
+              business_name, email, subject, body_text, mail_format, attach_logo, personalize, company, status, scheduled_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0)
+            ''',
+            (
+              bname,
+              raw_mail,
+              subject,
+              body_text,
+              mail_format or "clean_logo",
+              1 if attach_logo else 0,
+              1 if personalize else 0,
+              company,
+            ),
+          )
+          pending_mails.add(mail_low)
+          added += 1
+        conn.commit()
+    except Exception as exc:
+      logger.error("Queue batch enqueue error: %s", exc)
+
+    return {
+      "added": added,
+      "skipped_cooldown": skipped_cooldown,
+      "skipped_duplicate": skipped_duplicate,
+      "skipped_bounced": skipped_bounced,
+      "skipped_invalid": skipped_invalid,
+    }
+
+  def get_next_queued_mail(self, item_id: int | None = None) -> dict | None:
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        if item_id is not None:
+          cursor.execute("SELECT * FROM mail_queue WHERE id=?", (int(item_id),))
+        else:
+          cursor.execute(
+            "SELECT * FROM mail_queue WHERE status='pending' ORDER BY scheduled_at ASC, id ASC LIMIT 1"
+          )
+        row = cursor.fetchone()
+        return dict(row) if row else None
+    except Exception as exc:
+      logger.error("Fetch next queued mail error: %s", exc)
+      return None
+
+  def list_queued_mail(self, limit: int = 80) -> list[dict]:
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+          "SELECT * FROM mail_queue ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'failed' THEN 1 ELSE 2 END, id ASC LIMIT ?",
+          (int(limit),),
+        )
+        return [dict(r) for r in cursor.fetchall()]
+    except Exception as exc:
+      logger.error("List queued mail error: %s", exc)
+      return []
+
+  def queue_summary(self) -> dict:
+    counts = {"pending": 0, "sent": 0, "failed": 0, "bounced": 0, "skipped": 0}
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        for r in cursor.execute("SELECT status, COUNT(*) AS cnt FROM mail_queue GROUP BY status").fetchall():
+          st = str(r["status"] or "pending")
+          counts[st] = int(r["cnt"])
+    except Exception as exc:
+      logger.error("Queue summary error: %s", exc)
+    counts["sent_today"] = self.sent_today_count()
+    counts["sent_last_hour"] = self.sent_last_hour_count()
+    return counts
+
+  def update_queue_status(
+    self, item_id: int, status: str, error_msg: str = "", sent_at: str = ""
+  ) -> None:
+    try:
+      with self._get_connection() as conn:
+        conn.execute(
+          "UPDATE mail_queue SET status=?, error_msg=?, sent_at=? WHERE id=?",
+          (status, error_msg[:400], sent_at, int(item_id)),
+        )
+        conn.commit()
+    except Exception as exc:
+      logger.error("Queue status update error: %s", exc)
+
+  def mark_queue_bounced(self, email_addr: str, reason: str = "Bounce / Undeliverable") -> int:
+    clean = (email_addr or "").strip().lower()
+    if not clean:
+      return 0
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute(
+          "UPDATE mail_queue SET status='bounced', error_msg=? WHERE lower(email)=? AND status='pending'",
+          (reason[:300], clean),
+        )
+        conn.commit()
+        return int(cur.rowcount or 0)
+    except Exception as exc:
+      logger.error("Queue bounce update error: %s", exc)
+      return 0
+
+  def clear_queue(self, only_completed: bool = False) -> int:
+    try:
+      with self._get_connection() as conn:
+        if only_completed:
+          cur = conn.execute("DELETE FROM mail_queue WHERE status IN ('sent', 'skipped', 'bounced')")
+        else:
+          cur = conn.execute("DELETE FROM mail_queue")
+        conn.commit()
+        return int(cur.rowcount or 0)
+    except Exception as exc:
+      logger.error("Queue clear error: %s", exc)
+      return 0
+
+  # ── Tasks & Follow-Ups CRUD ───────────────────────────────────────────────
+  def add_task(
+    self,
+    title: str,
+    company: str = "",
+    due_date: str = "",
+    priority: str = "Normal",
+    note: str = "",
+  ) -> int | None:
+    clean_title = (title or "").strip()
+    if not clean_title:
+      return None
+    prio = priority if priority in ("Low", "Normal", "High") else "Normal"
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute(
+          '''
+          INSERT INTO tasks (title, company, due_date, priority, status, note)
+          VALUES (?, ?, ?, ?, 'Pending', ?)
+          ''',
+          (clean_title, (company or "").strip(), (due_date or "").strip(), prio, (note or "").strip()),
+        )
+        conn.commit()
+        return int(cur.lastrowid) if cur.lastrowid is not None else None
+    except Exception as exc:
+      logger.error("Task insert error: %s", exc)
+      return None
+
+  def get_tasks(self, status_filter: str = "") -> list[dict]:
+    try:
+      with self._get_connection() as conn:
+        if status_filter and status_filter != "All":
+          rows = conn.execute(
+            "SELECT * FROM tasks WHERE status=? ORDER BY CASE priority WHEN 'High' THEN 0 WHEN 'Normal' THEN 1 ELSE 2 END, due_date ASC, id DESC",
+            (status_filter,),
+          ).fetchall()
+        else:
+          rows = conn.execute(
+            "SELECT * FROM tasks ORDER BY CASE status WHEN 'Completed' THEN 1 ELSE 0 END, CASE priority WHEN 'High' THEN 0 WHEN 'Normal' THEN 1 ELSE 2 END, id DESC"
+          ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as exc:
+      logger.error("Task list error: %s", exc)
+      return []
+
+  def update_task_status(self, task_id: int, status: str) -> bool:
+    clean_st = status if status in ("Pending", "In Progress", "Completed") else "Pending"
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute("UPDATE tasks SET status=? WHERE id=?", (clean_st, int(task_id)))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Task status update error: %s", exc)
+      return False
+
+  def delete_task(self, task_id: int) -> bool:
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute("DELETE FROM tasks WHERE id=?", (int(task_id),))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Task delete error: %s", exc)
+      return False
+
+  def open_task_count(self) -> int:
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT COUNT(*) FROM tasks WHERE status != 'Completed'").fetchone()
+        return int(row[0]) if row else 0
+    except Exception:
+      return 0
+
+
+db = Database()
