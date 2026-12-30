@@ -1550,11 +1550,205 @@ table.bx-table tr:hover td { background: #f8fbff; }
   border: 1px solid var(--bx-border);
 }
 
+/* ── Team Chat & Single-Source WhatsApp Dispatch ─ */
+.team-shell {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 16px;
+  min-height: calc(100vh - 180px);
+  align-items: stretch;
+}
+.team-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.team-channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.team-ch-btn {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 7px;
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--bx-text);
+  font-family: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.team-ch-btn:hover {
+  background: var(--bx-subtle);
+  border-color: var(--bx-border);
+}
+.team-ch-btn.active {
+  background: #edf3fc;
+  border-color: #c4d7f2;
+}
+.team-ch-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.team-ch-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bx-text);
+}
+.team-ch-kind {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6b7d96;
+}
+.team-ch-prev {
+  font-size: 11.5px;
+  color: var(--bx-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 540px;
+}
+.team-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #edf1f6;
+}
+.team-wa-bar {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f4f8fc;
+  border: 1px solid #dbe6f3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.team-stream {
+  flex: 1;
+  min-height: 260px;
+  max-height: 410px;
+  overflow-y: auto;
+  padding: 12px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.team-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #e6edf5;
+  background: #ffffff;
+}
+.team-msg.is-assignment {
+  border-color: #d0def2;
+  background: #fafcff;
+}
+.team-msg-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #edf3fc;
+  color: #2f548a;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.team-msg-content {
+  flex: 1;
+  min-width: 0;
+}
+.team-msg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.team-msg-sender {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bx-text);
+}
+.team-msg-time {
+  font-size: 11px;
+  color: var(--bx-muted);
+  font-variant-numeric: tabular-nums;
+}
+.team-msg-body {
+  font-size: 13px;
+  color: var(--bx-text-2);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.team-dispatch-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e9f2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.team-composer {
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bx-subtle);
+  border: 1px solid var(--bx-border);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.team-assign-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.team-diag-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.team-diag-item {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #e3eaf2;
+  background: #ffffff;
+  font-size: 12px;
+}
+
 @media (max-width: 1080px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-2, .grid-split, .grid-3 { grid-template-columns: 1fr; }
   .stat-mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .hub-shell { grid-template-columns: 1fr; }
+  .hub-shell, .team-shell { grid-template-columns: 1fr; }
+  .team-assign-grid, .team-diag-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hub-cats { border-right: 0; border-bottom: 1px solid #eef2f6; }
   .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
