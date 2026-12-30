@@ -1,7 +1,6 @@
 import csv
 import json
 import re
-import pandas as pd
 
 from src.core.logger import get_logger
 
@@ -61,6 +60,7 @@ class ExporterService:
   def export_to_excel(path: str, data: list, columns: list) -> tuple[bool, str]:
     """Export table rows to Excel while neutralizing spreadsheet formula injection."""
     try:
+      import pandas as pd
       processed_data = [
         [_sanitize_excel_cell(val) for val in row]
         for row in data
@@ -75,6 +75,7 @@ class ExporterService:
   def import_from_excel(path: str):
     """Read an Excel workbook into a DataFrame with empty strings for NaN cells."""
     try:
+      import pandas as pd
       df = pd.read_excel(path).fillna("")
       return True, df
     except Exception as exc:

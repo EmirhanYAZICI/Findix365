@@ -18,19 +18,44 @@ import urllib.parse
 
 import requests
 from bs4 import BeautifulSoup
-from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.support.ui import WebDriverWait
-from webdriver_manager.chrome import ChromeDriverManager
 
 from src.core.config import APP_SETTINGS
 from src.core.logger import get_logger
 from src.services.cache import maps_cache
 
 logger = get_logger("scraper")
+
+_SELENIUM_LOADED = False
+webdriver = None
+Service = None
+By = None
+Keys = None
+EC = None
+WebDriverWait = None
+ChromeDriverManager = None
+
+
+def _ensure_selenium() -> None:
+  """Load Selenium and webdriver_manager lazily on first browser launch."""
+  global _SELENIUM_LOADED, webdriver, Service, By, Keys, EC, WebDriverWait, ChromeDriverManager
+  if _SELENIUM_LOADED:
+    return
+  from selenium import webdriver as _webdriver
+  from selenium.webdriver.chrome.service import Service as _Service
+  from selenium.webdriver.common.by import By as _By
+  from selenium.webdriver.common.keys import Keys as _Keys
+  from selenium.webdriver.support import expected_conditions as _EC
+  from selenium.webdriver.support.ui import WebDriverWait as _WebDriverWait
+  from webdriver_manager.chrome import ChromeDriverManager as _ChromeDriverManager
+
+  webdriver = _webdriver
+  Service = _Service
+  By = _By
+  Keys = _Keys
+  EC = _EC
+  WebDriverWait = _WebDriverWait
+  ChromeDriverManager = _ChromeDriverManager
+  _SELENIUM_LOADED = True
 
 _MAIL_FILTER: frozenset = frozenset({
   "example", "sentry", "wix", "schema", "webpack",
@@ -216,6 +241,7 @@ class GoogleMapsScraper:
   """Selenium-based Google Maps business lead scraper."""
 
   def __init__(self, headless: bool = False, global_search: bool = True) -> None:
+    _ensure_selenium()
     self._stop = threading.Event()
     self.global_search = global_search
 
@@ -269,7 +295,7 @@ class GoogleMapsScraper:
 
       for idx, (query, quota) in enumerate(zip(queries, quotas)):
         if self._stop.is_set():
-          cb("Stopped.", "orange")
+          cb("Stopped.", "muted")
           break
         cb(
           f"Search {idx+1}/{len(queries)}: '{query}' ({quota} businesses)...",
@@ -409,7 +435,7 @@ class GoogleMapsScraper:
         EC.presence_of_element_located((By.CSS_SELECTOR, "a.hfpxzc"))
       )
     except Exception:
-      cb(f"No results found for: {query}", "orange")
+      cb(f"No results found for: {query}", "muted")
       return urls
 
     self._wait(0.8)

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -146,6 +148,51 @@ class RepositoryHygieneTests(unittest.TestCase):
                 for bw in banned_words:
                     self.assertNotIn(bw, low, f"Disallowed literal '{bw}' found in {p}")
         self.assertGreater(scanned, 10)
+
+    def test_ui_contains_no_orange_hues_or_kpi_square_dots(self):
+        root = Path(__file__).resolve().parent.parent
+        orange_tokens = (
+            "d97706", "b45309", "fde68a", "fffbeb", "fff7ed", "9a3412",
+            "92400e", "fef3c7", "f59e0b", "ea580c", "f97316", "fb923c",
+            "ffedd5", "fed7aa", '"orange"', "'orange'",
+        )
+        for sub in ("src", "assets"):
+            base = root / sub
+            if not base.exists():
+                continue
+            for p in base.rglob("*"):
+                if p.suffix.lower() not in (".py", ".js", ".html", ".css"):
+                    continue
+                low = p.read_text(encoding="utf-8", errors="replace").lower()
+                for tok in orange_tokens:
+                    self.assertNotIn(tok, low, f"Disallowed orange hue '{tok}' found in {p}")
+
+        styles_css = (root / "src" / "web" / "static" / "styles.css").read_text(encoding="utf-8")
+        app_js = (root / "src" / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("kpi-dot", styles_css)
+        self.assertNotIn("kpi-dot", app_js)
+        self.assertIn("background: transparent;", styles_css)
+        self.assertIn("border: 0;", styles_css)
+
+    def test_lightweight_lazy_imports_and_batch_db(self):
+        root = Path(__file__).resolve().parent.parent
+        probe = (
+            "import sys; "
+            "import src.services.exporter, src.services.scraper, src.services.seo_engine, src.web.server; "
+            "heavy = [m for m in ('pandas', 'selenium', 'webdriver_manager', 'pytrends', 'openpyxl') if m in sys.modules]; "
+            "print(','.join(heavy)); "
+            "assert not heavy, f'Eager heavy imports loaded: {heavy}'"
+        )
+        res = subprocess.run([sys.executable, "-c", probe], cwd=str(root), capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr or res.stdout)
+
+        from src.database.db_core import Database
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(db_path=os.path.join(tmp, "batch.db"))
+            rows = [{"business_name": f"Batch Firm {i}", "email": f"team{i}@batch.example", "score": 78, "stage": "New"} for i in range(50)]
+            self.assertEqual(db.upsert_leads_batch(rows), 50)
+            self.assertEqual(len(db.get_leads()), 50)
+            self.assertEqual(db.get_db_health().get("journal_mode"), "wal")
 
 
 if __name__ == "__main__":
