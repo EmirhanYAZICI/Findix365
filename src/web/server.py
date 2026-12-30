@@ -75,13 +75,13 @@ CRM_STAGES = [
 ]
 
 STAGE_COLORS = {
-    "New": "#64748b",
-    "Interested": "#2563eb",
-    "In Discussion": "#0891b2",
-    "Proposal Sent": "#d97706",
-    "Follow-Up": "#7c3aed",
-    "Won": "#16a34a",
-    "Lost": "#dc2626",
+    "New": "#6b7d96",
+    "Interested": "#4a73ab",
+    "In Discussion": "#3a8796",
+    "Proposal Sent": "#6c67ab",
+    "Follow-Up": "#89649e",
+    "Won": "#38876d",
+    "Lost": "#a35b6d",
 }
 
 SECTOR_LABELS = {
@@ -1235,7 +1235,7 @@ class Findix24Server:
             items = body.get("items") or []
             if not items:
                 return 400, {"error": "No scraped leads provided."}
-            saved = 0
+            batch: list[dict] = []
             for item in items:
                 bname = (item.get("business_name") or item.get("name") or "").strip()
                 if not bname:
@@ -1245,7 +1245,7 @@ class Findix24Server:
                 web = (item.get("website") or "").strip()
                 rating = float(item.get("rating") or 0)
                 score = calculate_lead_score(rating, email, phone, web)
-                self.db.upsert_lead(
+                batch.append(
                     {
                         "business_name": bname,
                         "phone": phone,
@@ -1262,7 +1262,7 @@ class Findix24Server:
                         "lng": item.get("lng"),
                     }
                 )
-                saved += 1
+            saved = self.db.upsert_leads_batch(batch)
             return 200, {"ok": True, "saved": saved, "leads": self.db.get_leads()}
 
         # --- OpenFreeMap Bridge ---
