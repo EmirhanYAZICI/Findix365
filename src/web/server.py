@@ -60,6 +60,14 @@ from src.services.templates import (
     save_template_json,
 )
 from src.services.traffic_engine import traffic_engine
+from src.services.team_chat import (
+    build_single_source_dispatch,
+    parse_chat_command,
+    provision_auto_groups,
+    run_channel_health_check,
+    slugify_channel,
+    validate_wa_group_link,
+)
 from src.services.whatsapp import wa_service
 
 logger = get_logger("WebServer")
@@ -416,6 +424,17 @@ class Findix24Server:
                             )
                     elif path == "/api/cache/stats":
                         self._send_json(200, maps_cache.stats())
+                    elif path == "/api/team/state":
+                        ch = query.get("channel", ["general"])[0]
+                        ensure = not server_ref.db.get_team_channels()
+                        self._send_json(200, server_ref._team_state(channel_slug=ch, ensure_groups=ensure))
+                    elif path == "/api/team/messages":
+                        ch = query.get("channel", ["general"])[0]
+                        lim = app_config._safe_int(query.get("limit", [120])[0], 120)
+                        self._send_json(200, {"channel": ch, "messages": server_ref.db.get_team_messages(ch, limit=lim)})
+                    elif path == "/api/team/health":
+                        rep = run_channel_health_check(server_ref.db)
+                        self._send_json(200, {"ok": rep["ok"], "report": rep, "team": server_ref._team_state()})
                     else:
                         self._send_json(404, {"error": f"Unknown GET endpoint: {path}"})
                 except Exception as exc:
@@ -468,10 +487,13 @@ class Findix24Server:
                             display_name=body.get("display_name", ""),
                             email=body.get("email", ""),
                             role=body.get("role", "member"),
+                            phone=body.get("phone", ""),
+                            department=body.get("department", "General"),
                         )
                         if not ok or not usr:
                             self._send_json(400, {"ok": False, "error": msg})
                             return
+                        provision_auto_groups(server_ref.db)
                         new_tok = server_ref.db.create_session(usr["username"])
                         self._send_json(
                             200,
@@ -559,6 +581,22 @@ class Findix24Server:
             }
         return out
 
+    def _team_state(self, channel_slug: str = "general", ensure_groups: bool = False) -> dict:
+        """Build internal team channels, active messages, and sanitized operator directory."""
+        if ensure_groups or not self.db.get_team_channels():
+            provision_auto_groups(self.db)
+        channels = self.db.get_team_channels()
+        slugs = {c["slug"] for c in channels}
+        active_slug = (channel_slug or "general").strip().lower()
+        if active_slug not in slugs:
+            active_slug = channels[0]["slug"] if channels else "general"
+        return {
+            "channels": channels,
+            "active_channel": active_slug,
+            "messages": self.db.get_team_messages(active_slug, limit=150),
+            "operators": self.db.list_users(),
+        }
+
     def get_bootstrap(self, token: str = "") -> dict:
         """Build initial state payload for the browser SPA; strips sensitive records when locked."""
         auth = self._auth_state(token)
@@ -573,6 +611,7 @@ class Findix24Server:
             }
         leads = self.db.get_leads()
         tasks = self.db.get_tasks("All")
+        team_state = self._team_state(channel_slug="general", ensure_groups=True)
         return {
             "auth": auth,
             "db_health": self.db.get_db_health(),
@@ -591,6 +630,7 @@ class Findix24Server:
             },
             "leads": leads,
             "tasks": tasks,
+            "team": team_state,
             "open_task_count": self.db.open_task_count(),
             "sent_today": self.db.sent_today_count(),
             "sent_last_hour": self.db.sent_last_hour_count(),
@@ -1755,6 +1795,7 @@ class Findix24Server:
             }
             app_config.set_active_company(cname)
             app_config.save_profiles()
+            provision_auto_groups(self.db)
             return 200, {"ok": True, "bootstrap": self.get_bootstrap()}
 
         if path == "/api/profiles/save":
@@ -1889,6 +1930,172 @@ class Findix24Server:
                 "ok": True,
                 "tasks": self.db.get_tasks("All"),
                 "open_count": self.db.open_task_count(),
+            }
+
+        # --- Internal Team Chat, Auto-Grouping & WhatsApp Single-Source Dispatch ---
+        if path == "/api/team/auto-group":
+            sync = provision_auto_groups(self.db)
+            active_ch = (body.get("channel") or "general").strip().lower()
+            return 200, {
+                "ok": True,
+                "sync": sync,
+                "team": self._team_state(channel_slug=active_ch),
+            }
+
+        if path == "/api/team/channels":
+            raw_slug = (body.get("slug") or "").strip().lower()
+            name = (body.get("name") or "").strip()
+            slug = raw_slug or slugify_channel(name)
+            if not slug:
+                return 400, {"error": "Channel name or slug is required."}
+            if "wa_group_link" in body:
+                ok_wa, clean_wa_or_err = validate_wa_group_link(body.get("wa_group_link") or "")
+                if not ok_wa:
+                    return 400, {"error": clean_wa_or_err}
+                wa_val = clean_wa_or_err
+            else:
+                wa_val = None
+            existing = self.db.get_team_channel(slug)
+            if existing and not name:
+                name = existing.get("name", slug)
+            ch = self.db.upsert_team_channel(
+                slug=slug,
+                name=name or slug.title(),
+                kind=(body.get("kind") or (existing.get("kind") if existing else "custom") or "custom"),
+                description=body.get("description") if "description" in body else (existing.get("description", "") if existing else ""),
+                company=body.get("company") if "company" in body else (existing.get("company", app_config.ACTIVE_COMPANY) if existing else app_config.ACTIVE_COMPANY),
+                department=body.get("department") if "department" in body else (existing.get("department", "General") if existing else "General"),
+                wa_group_link=wa_val,
+                members=body.get("members") if isinstance(body.get("members"), list) else None,
+                auto_created=bool(existing.get("auto_created")) if existing else False,
+            )
+            if not ch:
+                return 500, {"error": "Failed to save team channel."}
+            return 200, {"ok": True, "channel": ch, "team": self._team_state(channel_slug=ch["slug"])}
+
+        if path == "/api/team/channels/delete":
+            slug = (body.get("slug") or "").strip().lower()
+            if not slug or slug == "general":
+                return 400, {"error": "Core '#general' channel cannot be removed."}
+            deleted = self.db.delete_team_channel(slug)
+            if not deleted:
+                return 404, {"error": f"Channel '{slug}' not found."}
+            return 200, {"ok": True, "team": self._team_state(channel_slug="general")}
+
+        if path == "/api/team/send":
+            ch_slug = (body.get("channel_slug") or body.get("channel") or "general").strip().lower() or "general"
+            raw_body = (body.get("body") or body.get("message") or "").strip()
+            if not raw_body:
+                return 400, {"error": "Message body is required."}
+            if not self.db.get_team_channel(ch_slug):
+                provision_auto_groups(self.db)
+            ch = self.db.get_team_channel(ch_slug) or {"slug": ch_slug, "name": ch_slug.title(), "company": app_config.ACTIVE_COMPANY, "wa_group_link": ""}
+
+            parsed = parse_chat_command(raw_body)
+            assignee = (body.get("assignee") or parsed["assignee"] or "").strip().lower()
+            priority = (body.get("priority") or parsed["priority"] or "Normal").strip()
+            if priority not in ("High", "Normal", "Low"):
+                priority = "Normal"
+            due_date = (body.get("due_date") or parsed["due_date"] or "").strip()
+            lead_name = (body.get("lead_name") or "").strip()
+            create_task = bool(body.get("create_task") or parsed["is_task_cmd"] or (body.get("assign_mode") == "task"))
+
+            sender_name = (current_user or {}).get("display_name") or (body.get("sender_name") or "").strip() or op_user or "Team Lead"
+            sender_user = op_user or (body.get("sender_user") or "operator").strip() or "operator"
+
+            task_id = None
+            msg_type = "chat"
+            if create_task:
+                task_title = (body.get("task_title") or parsed["clean_title"] or raw_body)[:220]
+                task_note = f"Channel #{ch.get('name', ch_slug)}" + (f" | Lead: {lead_name}" if lead_name else "")
+                task_comp = (body.get("company") or lead_name or ch.get("company") or app_config.ACTIVE_COMPANY).strip()
+                task_id = self.db.add_task(
+                    title=task_title,
+                    company=task_comp,
+                    due_date=due_date,
+                    priority=priority,
+                    note=task_note,
+                    owner_user=assignee or sender_user,
+                )
+                msg_type = "assignment"
+                if lead_name:
+                    self.db.log_timeline(lead_name, "TEAM_ASSIGNMENT", f"Assigned to @{assignee or sender_user}: {task_title}")
+
+            dispatch = build_single_source_dispatch(
+                self.db,
+                channel=ch,
+                sender_name=sender_name,
+                body=parsed["clean_title"] if create_task else raw_body,
+                assignee=assignee,
+                priority=priority,
+                due_date=due_date,
+                lead_name=lead_name,
+                task_id=task_id,
+                company_name=ch.get("company") or app_config.ACTIVE_COMPANY,
+            )
+
+            saved_msg = self.db.add_team_message(
+                channel_slug=ch_slug,
+                sender_user=sender_user,
+                sender_name=sender_name,
+                body=parsed["clean_title"] if parsed["is_task_cmd"] else raw_body,
+                message_type=msg_type,
+                assignee=assignee,
+                task_id=task_id,
+                lead_name=lead_name,
+                priority=priority,
+                due_date=due_date,
+                wa_dispatch_text=dispatch["text"] if (create_task or body.get("include_whatsapp") or ch.get("wa_group_link")) else "",
+                wa_dispatch_url=dispatch["primary_url"] if (create_task or body.get("include_whatsapp") or ch.get("wa_group_link")) else "",
+            )
+            return 200, {
+                "ok": True,
+                "message": saved_msg,
+                "task_id": task_id,
+                "dispatch": dispatch,
+                "team": self._team_state(channel_slug=ch_slug),
+                "tasks": self.db.get_tasks("All"),
+                "open_count": self.db.open_task_count(),
+            }
+
+        if path == "/api/team/messages/delete":
+            mid = body.get("id")
+            if mid is None:
+                return 400, {"error": "Message id is required."}
+            ch_slug = (body.get("channel_slug") or "general").strip().lower()
+            self.db.delete_team_message(int(mid))
+            return 200, {"ok": True, "team": self._team_state(channel_slug=ch_slug)}
+
+        if path == "/api/team/operators/update":
+            uname = (body.get("username") or "").strip().lower()
+            if not uname:
+                return 400, {"error": "Operator username is required."}
+            ok, msg, usr = self.db.update_user_profile(
+                username=uname,
+                display_name=body.get("display_name"),
+                email=body.get("email"),
+                phone=body.get("phone"),
+                department=body.get("department"),
+                role=body.get("role"),
+            )
+            if not ok:
+                return 404, {"ok": False, "error": msg}
+            provision_auto_groups(self.db)
+            return 200, {
+                "ok": True,
+                "message": msg,
+                "user": usr,
+                "auth": self._auth_state(),
+                "team": self._team_state(channel_slug=(body.get("channel_slug") or "general")),
+            }
+
+        if path == "/api/team/health-check":
+            rep = run_channel_health_check(self.db)
+            ch_slug = (body.get("channel_slug") or "general").strip().lower()
+            return 200, {
+                "ok": rep["ok"],
+                "report": rep,
+                "team": self._team_state(channel_slug=ch_slug),
             }
 
         return 404, {"error": f"Unknown POST endpoint: {path}"}
