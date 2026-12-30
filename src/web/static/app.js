@@ -19,6 +19,7 @@
     chatHistory: [],
     loadedChatUrl: "",
     mailPreviewHtml: "",
+    authMode: "login",
     lastCompareData: null,
     lastSeoData: null,
     lastGeoData: null,
@@ -121,7 +122,7 @@
         { title: "Executive Overview", desc: "Review pipeline counts, score tiers, and recent outbound activity.", view: "dashboard" },
         { title: "3D OpenFreeMap Territory", desc: "Inspect lead clusters on vector terrain and build shortest field routes.", view: "map" },
         { title: "Multi-Company Profiles", desc: "Switch sender brand, SMTP server, and signature via .env config.", view: "settings" },
-        { title: "Excel & Ads Export", desc: "Download formula-safe XLSX CRM reports or custom audience CSV files.", action: () => window.open("/api/export/crm.xlsx", "_blank") },
+        { title: "Exports & SQLite Backup", desc: "Download XLSX, CSV, vCard .vcf, JSON snapshots, and WAL .db backups.", view: "crm" },
       ],
     },
     {
@@ -195,15 +196,37 @@
     return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${map[id] || map.dashboard}</svg>`;
   }
 
-  function showToast(msg, isErr) {
-    const box = $("toastBox");
-    box.textContent = msg;
-    box.style.background = isErr ? "#b91c1c" : "#14263e";
-    box.style.display = "block";
-    clearTimeout(box._timer);
-    box._timer = setTimeout(() => {
-      box.style.display = "none";
-    }, 3400);
+  function showToast(msg, variant) {
+    const stack = $("toastStack");
+    if (!stack) return;
+    let level = "info";
+    if (variant === true || variant === "error") level = "error";
+    else if (variant === "success") level = "success";
+
+    const iconMap = {
+      success: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+      error: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
+      info: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>',
+    };
+
+    const toast = document.createElement("div");
+    toast.className = `bx-toast toast-${level}`;
+    toast.setAttribute("role", level === "error" ? "alert" : "status");
+    toast.innerHTML = `
+      <span class="toast-badge" aria-hidden="true">${iconMap[level]}</span>
+      <span class="toast-msg">${esc(msg)}</span>
+      <button type="button" class="toast-close" aria-label="Dismiss notification">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    `;
+    toast.querySelector(".toast-close").onclick = () => toast.remove();
+    stack.appendChild(toast);
+    while (stack.children.length > 4) {
+      stack.firstElementChild.remove();
+    }
+    setTimeout(() => {
+      if (toast.parentNode) toast.remove();
+    }, 4200);
   }
 
   async function apiGet(url) {
@@ -266,6 +289,23 @@
   function updateChrome() {
     const bs = state.bootstrap;
     if (!bs) return;
+    const auth = bs.auth || {};
+    const opBtn = $("btnOperator");
+    if (opBtn) {
+      if (auth.signed_in_user) {
+        opBtn.textContent = auth.signed_in_user.display_name || auth.signed_in_user.username;
+      } else {
+        opBtn.textContent = auth.auth_required ? "Sign In" : "Operators";
+      }
+    }
+    if (auth.auth_required && !auth.authenticated) {
+      $("sbCompany").textContent = "Locked Workspace";
+      $("sbLeads").textContent = "Sign in required";
+      $("sbQueue").textContent = "Local Auth";
+      $("sbImap").textContent = "Protected";
+      return;
+    }
+
     const comp = bs.active_company || "Acme Group";
     const prof = activeProfile();
     const logoVer = encodeURIComponent(comp) + "&t=" + Date.now();
@@ -373,6 +413,18 @@
     const root = $("viewRoot");
     if (!state.bootstrap) {
       root.innerHTML = `<div class="card"><p>Loading workstation...</p></div>`;
+      return;
+    }
+    const auth = state.bootstrap.auth || {};
+    if (auth.auth_required && !auth.authenticated) {
+      root.innerHTML = `
+        <div class="card" style="max-width:460px;margin:48px auto;text-align:center">
+          <h2 class="card-title">Workspace Login Required</h2>
+          <p class="status-note">Local operator authentication is enabled for this Findix 24 database. Sign in to view leads, pipelines, and mail tools.</p>
+          <button id="lockedSignInBtn" class="btn btn-primary" type="button" style="margin-top:12px">Open Operator Sign In</button>
+        </div>
+      `;
+      $("lockedSignInBtn").onclick = () => openAuthModal("login", true);
       return;
     }
     const views = {
@@ -603,13 +655,19 @@
           <button type="button" class="${state.crmMode === "table" ? "active" : ""}" id="crmModeTable">List</button>
         </div>
         <div class="toolbar-row">
-          <select id="crmStageFilterSel">
+          <select id="crmStageFilterSel" aria-label="Filter leads by stage">
             <option value="All">All Stages</option>
             ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.crmStageFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
           </select>
           <button id="crmAddBtn" class="btn btn-primary btn-sm" type="button">+ New Lead</button>
-          <button id="crmExportXlsx" class="btn btn-secondary btn-sm" type="button">Export XLSX</button>
-          <button id="crmExportCsv" class="btn btn-secondary btn-sm" type="button">Ads CSV</button>
+          <div class="export-group" role="group" aria-label="Export options">
+            <button id="crmExportXlsx" class="btn btn-secondary btn-sm" type="button">XLSX</button>
+            <button id="crmExportCsv" class="btn btn-secondary btn-sm" type="button">CSV</button>
+            <button id="crmExportVcf" class="btn btn-secondary btn-sm" type="button">vCard</button>
+            <button id="crmExportJson" class="btn btn-secondary btn-sm" type="button">JSON</button>
+            <button id="crmExportAds" class="btn btn-secondary btn-sm" type="button">Ads CSV</button>
+            <button id="crmExportDb" class="btn btn-secondary btn-sm" type="button">DB Backup</button>
+          </div>
         </div>
       </div>
       ${
@@ -767,7 +825,11 @@
     };
     $("crmAddBtn").onclick = () => $("btnQuickNewLead").click();
     $("crmExportXlsx").onclick = () => window.open("/api/export/crm.xlsx", "_blank");
-    $("crmExportCsv").onclick = () => window.open("/api/export/ads.csv", "_blank");
+    $("crmExportCsv").onclick = () => window.open("/api/export/crm.csv", "_blank");
+    $("crmExportVcf").onclick = () => window.open("/api/export/contacts.vcf", "_blank");
+    $("crmExportJson").onclick = () => window.open("/api/export/crm.json", "_blank");
+    $("crmExportAds").onclick = () => window.open("/api/export/ads.csv", "_blank");
+    $("crmExportDb").onclick = () => window.open("/api/export/database.db", "_blank");
 
     if (selCount > 0) {
       $("bulkClearSelBtn").onclick = () => {
@@ -859,6 +921,8 @@
         <label>Phone<input id="drPhone" type="text" value="${esc(lead.phone || "")}" /></label>
         <label>Website<input id="drWeb" type="text" value="${esc(lead.website || "")}" /></label>
         <label>Address<input id="drAddr" type="text" value="${esc(lead.address || "")}" /></label>
+        <label>Est. Value (USD)<input id="drValue" type="number" min="0" step="100" value="${esc(lead.estimated_value || 0)}" /></label>
+        <label>Tags<input id="drTags" type="text" value="${esc(lead.tags || "")}" placeholder="vip, commercial" /></label>
       </div>
       <label class="full-label">
         Account Notes
@@ -896,10 +960,12 @@
           phone: $("drPhone").value,
           website: $("drWeb").value,
           address: $("drAddr").value,
+          estimated_value: Number($("drValue").value || 0),
+          tags: $("drTags").value,
           notes: $("drNotes").value,
         });
         state.bootstrap.leads = res.leads;
-        showToast("Lead record updated.");
+        showToast("Lead record updated.", "success");
         updateChrome();
         renderView();
       } catch (e) {
@@ -1207,6 +1273,7 @@
             <button id="mlPreviewBtn" class="btn btn-primary btn-sm" type="button">Render Preview</button>
             <button id="mlSpamBtn" class="btn btn-secondary btn-sm" type="button">Spam Risk Check</button>
             <button id="mlReviseBtn" class="btn btn-secondary btn-sm" type="button">Polish Draft</button>
+            <button id="mlSmtpCheckBtn" class="btn btn-secondary btn-sm" type="button">Test SMTP</button>
             <button id="mlTestBtn" class="btn btn-teal btn-sm" type="button">Send Test Email</button>
             <button id="mlEnqueueAllBtn" class="btn btn-success btn-sm" type="button">Enqueue Eligible Leads</button>
           </div>
@@ -1275,8 +1342,20 @@
           attach_logo: $("mlLogo").checked,
           body_text: $("mlBody").value,
         });
-        showToast(res.message || "Test email sent.");
+        showToast(res.message || "Test email sent.", "success");
       } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    $("mlSmtpCheckBtn").onclick = async () => {
+      try {
+        showToast("Testing SMTP connection & authentication...");
+        const res = await apiPost("/api/mail/test-connection", {});
+        $("mlDiagnostics").textContent = res.message;
+        showToast(res.message, "success");
+      } catch (e) {
+        $("mlDiagnostics").textContent = `SMTP Error: ${e.message}`;
         showToast(e.message, true);
       }
     };
@@ -1737,6 +1816,9 @@
     const comp = bs.active_company;
     const prof = activeProfile();
     const keys = bs.api_keys || {};
+    const health = bs.db_health || {};
+    const auth = bs.auth || {};
+    const tblCounts = health.tables || {};
 
     root.innerHTML = `
       <div class="grid-2">
@@ -1747,7 +1829,7 @@
           </div>
           <div class="form-grid">
             <label>Display Name<input id="stName" type="text" value="${esc(prof.display_name || "")}" /></label>
-            <label>Brand Color<input id="stColor" type="text" value="${esc(prof.color || "#0f4fb8")}" /></label>
+            <label>Brand Color<input id="stColor" type="text" value="${esc(prof.color || "#0e4a9e")}" /></label>
             <label>SMTP Email<input id="stMail" type="email" value="${esc(prof.smtp_email || "")}" /></label>
             <label>SMTP Password (${esc(prof.smtp_password_hint || "unset")})
               <input id="stPass" type="password" placeholder="Leave blank to keep existing" />
@@ -1762,6 +1844,7 @@
           <label class="full-label">Signature Title<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
           <div class="toolbar-row" style="margin-top:12px">
             <button id="stSaveProfBtn" class="btn btn-primary" type="button">Save Profile to .env</button>
+            <button id="stSmtpTestBtn" class="btn btn-teal btn-sm" type="button">Test SMTP Login</button>
             <label class="btn btn-secondary btn-sm" style="cursor:pointer">
               Upload Logo
               <input id="stLogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" style="display:none" />
@@ -1791,6 +1874,42 @@
           <div class="toolbar-row" style="margin-top:10px">
             <button id="stSaveKeysBtn" class="btn btn-primary" type="button">Save AI Keys to .env</button>
             <button id="stTestKeyBtn" class="btn btn-teal" type="button">Verify SEO Key</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:16px">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">SQLite WAL Health &amp; Portable Exports</h3>
+            <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${esc(health.quick_check || "ok").toUpperCase()} (${esc(health.journal_mode || "wal")})</span>
+          </div>
+          <div class="kv-list" style="margin-bottom:12px">
+            <div class="kv-key">Database File</div><div class="kv-val">${esc(health.db_path || "crm_database.db")} (${health.size_kb || 0} KB)</div>
+            <div class="kv-key">Stored Records</div><div class="kv-val">Leads: ${tblCounts.leads || 0} | Tasks: ${tblCounts.tasks || 0} | Queue: ${tblCounts.mail_queue || 0} | Logs: ${tblCounts.campaign_logs || 0}</div>
+          </div>
+          <div class="export-group">
+            <a href="/api/export/database.db" class="btn btn-primary btn-sm">Hot Backup (.db)</a>
+            <a href="/api/export/crm.json" class="btn btn-secondary btn-sm">JSON Snapshot</a>
+            <a href="/api/export/crm.csv" class="btn btn-secondary btn-sm">CRM CSV</a>
+            <a href="/api/export/crm.xlsx" class="btn btn-secondary btn-sm">CRM XLSX</a>
+            <a href="/api/export/contacts.vcf" class="btn btn-secondary btn-sm">vCard (.vcf)</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Local Operators &amp; Workspace Lock</h3>
+            <span class="badge ${auth.auth_required ? "badge-hot" : "badge-ok"}">${auth.auth_required ? "Login Locked" : "Local Open Mode"}</span>
+          </div>
+          <p class="status-note">Add local operator accounts with salted PBKDF2-HMAC-SHA256 credentials stored in SQLite. Keep unlocked for fast single-user launch, or enable login lock for shared machines.</p>
+          <div class="toolbar-row" style="margin:10px 0">
+            <button id="stManageOpsBtn" class="btn btn-primary btn-sm" type="button">Sign In / Add Operator</button>
+            <button id="stToggleLockBtn" class="btn ${auth.auth_required ? "btn-secondary" : "btn-teal"} btn-sm" type="button">${auth.auth_required ? "Disable Login Lock" : "Enable Login Lock"}</button>
+            ${auth.signed_in_user ? `<button id="stSignOutBtn" class="btn btn-danger btn-sm" type="button">Sign Out (${esc(auth.signed_in_user.username)})</button>` : ""}
+          </div>
+          <div class="chip-list">
+            ${(auth.users || []).map((u) => `<span class="data-chip">${esc(u.username)} (${esc(u.role)})</span>`).join("") || `<span class="approval-meta">No operator accounts created yet.</span>`}
           </div>
         </div>
       </div>
@@ -1870,6 +1989,45 @@
       }
     };
 
+    $("stSmtpTestBtn").onclick = async () => {
+      try {
+        showToast("Testing SMTP connection...");
+        const res = await apiPost("/api/mail/test-connection", {
+          smtp_email: $("stMail").value,
+          smtp_password: $("stPass").value,
+          smtp_host: $("stSmtpHost").value,
+          smtp_port: Number($("stSmtpPort").value || 465),
+        });
+        showToast(res.message || "SMTP connection passed.", "success");
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    $("stManageOpsBtn").onclick = () => openAuthModal("login", false);
+
+    $("stToggleLockBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/auth/lock", { enabled: !auth.auth_required });
+        state.bootstrap.auth = res.auth;
+        showToast(res.auth.auth_required ? "Workspace login lock enabled." : "Workspace returned to local open mode.", "success");
+        updateChrome();
+        renderSettings(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    if ($("stSignOutBtn")) {
+      $("stSignOutBtn").onclick = async () => {
+        const res = await apiPost("/api/auth/logout", {});
+        state.bootstrap = res.bootstrap;
+        showToast("Signed out.");
+        updateChrome();
+        renderView();
+      };
+    }
+
     $("stClearCacheBtn").onclick = async () => {
       const res = await apiPost("/api/cache/clear", {});
       state.bootstrap.cache_stats = res.stats;
@@ -1892,14 +2050,58 @@
     $("fxClock").textContent = `${hh}:${mm}`;
   }
 
+  function openAuthModal(mode, locked) {
+    state.authMode = mode === "register" ? "register" : "login";
+    const isReg = state.authMode === "register";
+    $("authTabLogin").classList.toggle("active", !isReg);
+    $("authTabRegister").classList.toggle("active", isReg);
+    $("auDispWrap").style.display = isReg ? "flex" : "none";
+    $("auMailWrap").style.display = isReg ? "flex" : "none";
+    $("authSubmitBtn").textContent = isReg ? "Create Operator" : "Sign In";
+    $("btnCloseAuth").style.display = locked ? "none" : "inline-flex";
+    $("authErrorMsg").style.display = "none";
+    if (!$("authDialog").open) {
+      $("authDialog").showModal();
+    }
+    $("auUsername").focus();
+  }
+
   function wireGlobalEvents() {
     $("btnCollapseNav").onclick = () => $("appShell").classList.toggle("nav-collapsed");
     $("btnWordmarkHome").onclick = () => navigate("dashboard");
     $("btnOpenHub").onclick = () => navigate("hub");
+    $("btnOperator").onclick = () => openAuthModal("login", false);
     $("btnOpenSettings").onclick = () => navigate("settings");
     $("btnNavOpenMap").onclick = () => navigate("map");
     $("btnCloseDrawer").onclick = closeDrawer;
     $("drawerBackdrop").onclick = closeDrawer;
+
+    $("authTabLogin").onclick = () => openAuthModal("login", $("btnCloseAuth").style.display === "none");
+    $("authTabRegister").onclick = () => openAuthModal("register", $("btnCloseAuth").style.display === "none");
+    $("btnCloseAuth").onclick = () => $("authDialog").close();
+    $("authForm").onsubmit = async (ev) => {
+      ev.preventDefault();
+      $("authErrorMsg").style.display = "none";
+      const isReg = state.authMode === "register";
+      const endpoint = isReg ? "/api/auth/register" : "/api/auth/login";
+      try {
+        const res = await apiPost(endpoint, {
+          username: $("auUsername").value,
+          password: $("auPassword").value,
+          display_name: $("auDisplay").value,
+          email: $("auEmail").value,
+        });
+        state.bootstrap = res.bootstrap;
+        $("authForm").reset();
+        $("authDialog").close();
+        showToast(res.message || `Signed in as ${res.user.username}.`, "success");
+        updateChrome();
+        renderView();
+      } catch (err) {
+        $("authErrorMsg").textContent = err.message;
+        $("authErrorMsg").style.display = "block";
+      }
+    };
 
     $("sbBtnRefresh").onclick = () => refreshBootstrap().then(() => showToast("Workspace synced."));
     $("sbBtnQueue").onclick = () => navigate("queue");
@@ -1935,11 +2137,13 @@
           phone: $("nlPhone").value,
           website: $("nlWeb").value,
           address: $("nlAddress").value,
+          estimated_value: Number($("nlValue").value || 0),
+          tags: $("nlTags").value,
           notes: $("nlNote").value,
         });
         state.bootstrap.leads = res.leads;
         $("newLeadDialog").close();
-        showToast("Lead added to CRM.");
+        showToast("Lead added to CRM.", "success");
         updateChrome();
         renderView();
       } catch (err) {
