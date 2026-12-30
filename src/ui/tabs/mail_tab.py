@@ -104,15 +104,17 @@ class MailTabMixin:
             return
         res = outbox_manager.enqueue_targets(
             {
-                "items": leads,
+                "targets": leads,
                 "subject": self._mail_subject_var.get().strip(),
-                "body_text": self._mail_body.get("1.0", "end").strip(),
-                "mail_format": self._mail_format_var.get(),
+                "text": self._mail_body.get("1.0", "end").strip(),
+                "format": self._mail_format_var.get(),
                 "attach_logo": self._mail_attach_logo.get(),
                 "personalize": True,
             }
         )
-        messagebox.showinfo("Outbox Queue", f"Enqueued {res.get('added', 0)} messages (skipped {res.get('skipped', 0)}).")
+        added_cnt = (res.get("added_report") or {}).get("added", 0)
+        skipped_cnt = sum((res.get("added_report") or {}).get(k, 0) for k in ("skipped_cooldown", "skipped_duplicate", "skipped_bounced", "skipped_invalid"))
+        messagebox.showinfo("Outbox Queue", f"Enqueued {added_cnt} messages (skipped {skipped_cnt}).")
         self._refresh_dashboard()
 
     def _start_bulk_mail(self) -> None:

@@ -526,7 +526,7 @@ class Findix24Server:
         out_dir = Path(get_data_path("exports"))
         out_dir.mkdir(parents=True, exist_ok=True)
         temp_path = out_dir / f"crm_export_{int(time.time() * 1000)}.xlsx"
-        columns = [
+        col_map = [
             ("Business Name", "business_name"),
             ("Stage", "stage"),
             ("Score", "score"),
@@ -540,7 +540,9 @@ class Findix24Server:
             ("Assigned Company", "company"),
             ("Last Emailed", "last_emailed_at"),
         ]
-        ok, msg = ExporterService.export_to_excel(str(temp_path), leads, columns)
+        headers = [hdr for hdr, _k in col_map]
+        rows = [[lead.get(key, "") for _hdr, key in col_map] for lead in leads]
+        ok, msg = ExporterService.export_to_excel(str(temp_path), rows, headers)
         if not ok or not temp_path.is_file():
             return 500, {"error": msg}
         data = temp_path.read_bytes()
@@ -552,7 +554,7 @@ class Findix24Server:
 
     def _export_ads_csv_bytes(self) -> tuple[int, bytes | dict]:
         leads = self.db.get_leads()
-        emails = [row for row in leads if (row.get("email") or "").strip()]
+        emails = [{"Email": (row.get("email") or "").strip()} for row in leads if (row.get("email") or "").strip()]
         if not emails:
             return 400, {"error": "No leads with email addresses found for CSV export."}
         out_dir = Path(get_data_path("exports"))
@@ -1030,9 +1032,9 @@ class Findix24Server:
                 if row.get("lat") is not None and row.get("lng") is not None
                 and (not names or row.get("business_name") in names)
             ]
-            ordered = compute_nearest_route(pts)
+            ordered, total_km = compute_nearest_route(pts)
             self._last_route_coords = ordered
-            return 200, {"ok": True, "route": ordered, "count": len(ordered)}
+            return 200, {"ok": True, "route": ordered, "total_km": total_km, "count": len(ordered)}
 
         if path in ("/api/map/geocode-missing", "/api/geocode-missing"):
             if self.db is not default_db:
@@ -1219,17 +1221,26 @@ class Findix24Server:
             prof = app_config.active_profile()
             domain = (body.get("domain") or prof.get("website") or prof.get("smtp_email") or "").strip()
             dns_res = check_domain_deliverability_dns(domain)
+            q_cfg = self.outbox.config
+            pending_cnt = int(body.get("total_targets") or len(self.db.get_leads()))
             plan = calculate_delivery_plan(
-                total_targets=int(body.get("total_targets") or len(self.db.get_leads())),
-                daily_limit=int(body.get("daily_limit") or self.outbox.daily_limit),
-                min_delay=int(body.get("min_delay_sec") or self.outbox.min_delay_sec),
-                max_delay=int(body.get("max_delay_sec") or self.outbox.max_delay_sec),
+                pending_count=pending_cnt,
+                min_delay_sec=int(body.get("min_delay_sec") or q_cfg.get("min_delay_sec", 55)),
+                max_delay_sec=int(body.get("max_delay_sec") or q_cfg.get("max_delay_sec", 125)),
+                hourly_limit=int(body.get("hourly_limit") or q_cfg.get("hourly_limit", 20)),
+                daily_limit=int(body.get("daily_limit") or q_cfg.get("daily_limit", 80)),
             )
             return 200, {"ok": True, "dns": dns_res, "plan": plan}
 
         # --- Outbox Queue ---
         if path == "/api/mail/queue/enqueue":
-            return 200, self.outbox.enqueue_targets(body)
+            payload = dict(body)
+            payload["targets"] = payload.get("targets") or payload.get("items") or []
+            if "body_text" in payload and not payload.get("text"):
+                payload["text"] = payload["body_text"]
+            if "mail_format" in payload and not payload.get("format"):
+                payload["format"] = payload["mail_format"]
+            return 200, self.outbox.enqueue_targets(payload)
 
         if path == "/api/mail/queue/config":
             return 200, self.outbox.update_config(body)
@@ -1261,7 +1272,7 @@ class Findix24Server:
 
         if path == "/api/mail/queue/clear":
             only_done = bool(body.get("only_completed", False))
-            removed = self.outbox.clear_queue(only_completed=only_done)
+            removed = self.db.clear_queue(only_completed=only_done)
             return 200, {"ok": True, "removed": removed, "queue_status": self.outbox.get_status()}
 
         if path == "/api/mail/queue/retry-failed":
