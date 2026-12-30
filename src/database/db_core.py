@@ -258,6 +258,80 @@ class Database:
           )
         ''')
 
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS inventory_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sku TEXT UNIQUE NOT NULL,
+            barcode TEXT DEFAULT '',
+            name TEXT NOT NULL,
+            category TEXT DEFAULT 'General',
+            warehouse TEXT DEFAULT 'Main Warehouse',
+            quantity INTEGER DEFAULT 0,
+            reserved_qty INTEGER DEFAULT 0,
+            min_stock INTEGER DEFAULT 5,
+            unit TEXT DEFAULT 'PCS',
+            cost_price REAL DEFAULT 0.0,
+            sale_price REAL DEFAULT 0.0,
+            list_price REAL DEFAULT 0.0,
+            logo_code TEXT DEFAULT '',
+            logo_spec_code TEXT DEFAULT '',
+            attributes_json TEXT DEFAULT '{}',
+            updated_at TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS sales_channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            slug TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            channel_type TEXT DEFAULT 'website',
+            base_url TEXT DEFAULT '',
+            webhook_token TEXT DEFAULT '',
+            seller_id TEXT DEFAULT '',
+            warehouse TEXT DEFAULT 'Main Warehouse',
+            sync_mode TEXT DEFAULT 'shared',
+            safety_buffer INTEGER DEFAULT 0,
+            auto_deduct INTEGER DEFAULT 1,
+            is_active INTEGER DEFAULT 1,
+            last_sync_at TEXT DEFAULT '',
+            last_status TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS channel_stock_links (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sku TEXT NOT NULL,
+            channel_slug TEXT NOT NULL,
+            remote_sku TEXT DEFAULT '',
+            channel_qty INTEGER DEFAULT 0,
+            channel_price REAL DEFAULT 0.0,
+            last_pushed_qty INTEGER DEFAULT -1,
+            sync_status TEXT DEFAULT 'pending',
+            updated_at TEXT DEFAULT '',
+            UNIQUE(sku, channel_slug)
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS stock_movements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sku TEXT NOT NULL,
+            channel_slug TEXT DEFAULT '',
+            movement_type TEXT NOT NULL,
+            delta_qty INTEGER NOT NULL,
+            balance_before INTEGER NOT NULL,
+            balance_after INTEGER NOT NULL,
+            order_ref TEXT DEFAULT '',
+            operator TEXT DEFAULT '',
+            note TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, due_date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_user)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage)")
@@ -271,6 +345,11 @@ class Database:
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_team_channels_slug ON team_channels(slug)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_team_messages_channel ON team_messages(channel_slug, id DESC)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_team_messages_task ON team_messages(task_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_inventory_sku ON inventory_items(sku)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_inventory_barcode ON inventory_items(barcode)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_channel_stock_sku ON channel_stock_links(sku, channel_slug)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stock_movements_sku ON stock_movements(sku, id DESC)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stock_movements_channel ON stock_movements(channel_slug, id DESC)")
 
         conn.commit()
         logger.info("Database tables and indexes verified.")
@@ -1343,7 +1422,7 @@ class Database:
         check_row = conn.execute("PRAGMA quick_check").fetchone()
         mode_row = conn.execute("PRAGMA journal_mode").fetchone()
         tables = {}
-        for tbl in ("leads", "tasks", "mail_queue", "campaign_logs", "timeline_logs", "users", "team_channels", "team_messages"):
+        for tbl in ("leads", "tasks", "mail_queue", "campaign_logs", "timeline_logs", "users", "team_channels", "team_messages", "inventory_items", "sales_channels", "stock_movements"):
           row = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()
           tables[tbl] = int(row[0]) if row else 0
       size_bytes = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
@@ -1369,6 +1448,9 @@ class Database:
         timeline = [dict(r) for r in conn.execute("SELECT * FROM timeline_logs ORDER BY id DESC LIMIT 1000").fetchall()]
         channels = [self._decode_channel_row(r) for r in conn.execute("SELECT * FROM team_channels ORDER BY id ASC").fetchall()]
         messages = [dict(r) for r in conn.execute("SELECT * FROM team_messages ORDER BY id DESC LIMIT 1000").fetchall()]
+        inventory = [dict(r) for r in conn.execute("SELECT * FROM inventory_items ORDER BY sku ASC").fetchall()]
+        sales_channels = [dict(r) for r in conn.execute("SELECT * FROM sales_channels ORDER BY id ASC").fetchall()]
+        movements = [dict(r) for r in conn.execute("SELECT * FROM stock_movements ORDER BY id DESC LIMIT 1000").fetchall()]
       return {
         "exported_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "health": self.get_db_health(),
@@ -1378,6 +1460,9 @@ class Database:
         "timeline_logs": timeline,
         "team_channels": channels,
         "team_messages": messages,
+        "inventory_items": inventory,
+        "sales_channels": sales_channels,
+        "stock_movements": movements,
       }
     except Exception as exc:
       logger.error("Snapshot export error: %s", exc)
