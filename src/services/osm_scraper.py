@@ -67,7 +67,7 @@ class OsmScraper:
 
     for idx, (query, quota) in enumerate(zip(queries, quotas)):
       if self._stop.is_set():
-        cb("Stopped.", "orange")
+        cb("Stopped.", "muted")
         break
 
       cb(f"OSM search {idx+1}/{len(queries)}: '{query}' ({quota} businesses)...", "blue")
