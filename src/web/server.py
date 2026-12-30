@@ -1,0 +1,1612 @@
+"""Local HTTP server and REST API for the Findix24 ERP/CRM workstation."""
+
+from __future__ import annotations
+
+import base64
+import html as html_lib
+import json
+import mimetypes
+import os
+import re
+import threading
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from src.core import config as app_config
+from src.core.logger import get_logger
+from src.core.paths import get_data_path, get_resource_path
+from src.database.db_core import Database, db as default_db
+from src.services.ai_orchestrator import ai_orchestrator
+from src.services.cache import maps_cache
+from src.services.exporter import ExporterService
+from src.services.imap_service import imap_service
+from src.services.lead_scoring import calculate_lead_score, lead_label
+from src.services.mailer import MailerService
+from src.services.map_server import (
+    OPENFREEMAP_STYLES,
+    compute_nearest_route,
+    geocode_address_cached,
+    map_server,
+)
+from src.services.osm_scraper import OsmScraper
+from src.services.outbox_queue import (
+    OutboxQueueManager,
+    analyze_spam_risk,
+    calculate_delivery_plan,
+    check_domain_deliverability_dns,
+    outbox_manager as default_outbox_manager,
+)
+from src.services.pdf_factory import generate_competitor_pdf
+from src.services.scraper import (
+    GoogleMapsScraper,
+    fetch_html_limited,
+    normalize_and_validate_url,
+)
+from src.services.seo_engine import seo_engine
+from src.services.templates import (
+    MAIL_FORMATS,
+    MAIL_TEMPLATE,
+    SECTOR_TEMPLATES,
+    build_plain_text_template,
+    generate_subject,
+    personalize_template,
+    render_html_template,
+    reset_template_default,
+    save_template_json,
+)
+from src.services.traffic_engine import traffic_engine
+from src.services.whatsapp import wa_service
+
+logger = get_logger("WebServer")
+
+CRM_STAGES = [
+    "New",
+    "Interested",
+    "In Discussion",
+    "Proposal Sent",
+    "Follow-Up",
+    "Won",
+    "Lost",
+]
+
+STAGE_COLORS = {
+    "New": "#64748b",
+    "Interested": "#2563eb",
+    "In Discussion": "#0891b2",
+    "Proposal Sent": "#d97706",
+    "Follow-Up": "#7c3aed",
+    "Won": "#16a34a",
+    "Lost": "#dc2626",
+}
+
+SECTOR_LABELS = {
+    "architecture": "Architecture & Interior Design",
+    "construction": "Construction & Contracting",
+    "hospitality": "Hotels & Hospitality",
+    "restaurant": "Restaurants & Cafes",
+    "real_estate": "Real Estate & Property",
+    "general": "General B2B Introduction",
+    "followup": "Gentle Follow-Up",
+    "competitor_switch": "Alternative Supplier Proposal",
+}
+
+
+def _svg_monogram_logo(company_name: str, color: str = "#0f4fb8") -> bytes:
+    """Generate a clean vector SVG monogram fallback for a company profile."""
+    clean_name = (company_name or "F24").strip()
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", clean_name) if w]
+    if len(words) >= 2:
+        initials = (words[0][0] + words[1][0]).upper()
+    elif words:
+        initials = words[0][:2].upper()
+    else:
+        initials = "F2"
+    safe_color = color if re.match(r"^#[0-9A-Fa-f]{6}$", str(color or "")) else "#0f4fb8"
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">'
+        f'<rect width="96" height="96" rx="18" fill="{safe_color}"/>'
+        f'<text x="48" y="61" text-anchor="middle" '
+        f'font-family="Segoe UI, Arial, sans-serif" font-size="36" font-weight="700" '
+        f'fill="#ffffff">{html_lib.escape(initials)}</text>'
+        f"</svg>"
+    )
+    return svg.encode("utf-8")
+
+
+def _mask_secret(value: str) -> str:
+    """Return a non-reversible hint for UI display without leaking secret values."""
+    val = (value or "").strip()
+    if not val:
+        return ""
+    if len(val) <= 6:
+        return "configured"
+    return f"configured (...{val[-4:]})"
+
+
+class Findix24Server:
+    """Threaded local HTTP server backing the Findix24 browser workstation."""
+
+    def __init__(self, target_db: Database | None = None):
+        self.db = target_db or default_db
+        self.outbox = (
+            OutboxQueueManager(target_db=self.db)
+            if target_db is not None
+            else default_outbox_manager
+        )
+        self.host = app_config.APP_SETTINGS["host"]
+        self.port = 0
+        self.url = ""
+        self._httpd: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self._active_scraper = None
+
+        self._scrape_state = {
+            "running": False,
+            "engine": "maps",
+            "status": "Idle",
+            "progress": 0,
+            "total": 0,
+            "items": [],
+            "error": "",
+            "started_at": "",
+        }
+        self._bulk_mail_stop = threading.Event()
+        self._bulk_mail_state = {
+            "running": False,
+            "sent": 0,
+            "failed": 0,
+            "skipped": 0,
+            "total": 0,
+            "current": "",
+            "status": "Idle",
+        }
+        self._competitor_state = {
+            "running": False,
+            "query": "",
+            "city": "",
+            "status": "Idle",
+            "items": [],
+            "last_pdf": "",
+            "error": "",
+        }
+        self._chat_sites: dict[str, dict] = {}
+        self._last_route_coords: list[dict] = []
+
+    def start(self, host: str = "127.0.0.1", port: int = 0) -> int:
+        """Start the local HTTP server on loopback and return the bound port."""
+        bind_host = (host or "127.0.0.1").strip()
+        if bind_host not in ("127.0.0.1", "localhost", "::1"):
+            logger.warning("Restricting server bind host %s to 127.0.0.1 for local-first safety.", bind_host)
+            bind_host = "127.0.0.1"
+
+        static_dir = Path(get_resource_path("src/web/static"))
+        server_ref = self
+
+        class RequestHandler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, format, *args):
+                return
+
+            def _send_bytes(self, code: int, content_type: str, data: bytes, extra_headers: dict | None = None):
+                self.send_response(code)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                if extra_headers:
+                    for hk, hv in extra_headers.items():
+                        self.send_header(hk, hv)
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _send_json(self, code: int, payload: dict):
+                raw = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+                self._send_bytes(code, "application/json; charset=utf-8", raw)
+
+            def _serve_file(self, file_path: Path, default_type: str):
+                if not file_path.is_file():
+                    self._send_json(404, {"error": f"Static asset not found: {file_path.name}"})
+                    return
+                mime, _ = mimetypes.guess_type(str(file_path))
+                self._send_bytes(200, mime or default_type, file_path.read_bytes())
+
+            def do_OPTIONS(self):
+                self.send_response(204)
+                self.send_header("Allow", "GET, POST, OPTIONS")
+                self.end_headers()
+
+            def do_GET(self):
+                parsed = urllib.parse.urlparse(self.path)
+                path = parsed.path
+                query = urllib.parse.parse_qs(parsed.query)
+
+                try:
+                    if path in ("/", "/index.html"):
+                        self._serve_file(static_dir / "index.html", "text/html; charset=utf-8")
+                    elif path == "/styles.css":
+                        self._serve_file(static_dir / "styles.css", "text/css; charset=utf-8")
+                    elif path == "/app.js":
+                        self._serve_file(static_dir / "app.js", "application/javascript; charset=utf-8")
+                    elif path == "/map-viewer":
+                        viewer_path = Path(get_resource_path("assets/map_viewer/index.html"))
+                        self._serve_file(viewer_path, "text/html; charset=utf-8")
+                    elif path == "/api/bootstrap":
+                        self._send_json(200, server_ref.get_bootstrap())
+                    elif path in ("/api/company-logo", "/favicon.ico"):
+                        comp = query.get("company", [None])[0]
+                        data, ctype = server_ref.get_company_logo_bytes(comp)
+                        self._send_bytes(200, ctype, data)
+                    elif path == "/api/leads":
+                        self._send_json(200, {"leads": server_ref.db.get_leads()})
+                    elif path == "/api/leads/timeline":
+                        bname = query.get("business_name", [""])[0]
+                        self._send_json(200, {"timeline": server_ref.db.get_timeline(bname)})
+                    elif path == "/api/tasks":
+                        status_f = query.get("status", ["All"])[0]
+                        self._send_json(
+                            200,
+                            {
+                                "tasks": server_ref.db.get_tasks(status_f),
+                                "open_count": server_ref.db.open_task_count(),
+                            },
+                        )
+                    elif path == "/api/scrape/status":
+                        self._send_json(200, server_ref.get_scrape_status())
+                    elif path == "/api/mail/bulk-status":
+                        with server_ref._lock:
+                            self._send_json(200, dict(server_ref._bulk_mail_state))
+                    elif path == "/api/mail/queue/status":
+                        self._send_json(200, server_ref.outbox.get_status())
+                    elif path == "/api/mail/queue/next-manual":
+                        raw_id = query.get("item_id", [None])[0]
+                        item_id = int(raw_id) if raw_id and raw_id.isdigit() else None
+                        prof = app_config.active_profile()
+                        preview = server_ref.outbox.prepare_item_preview(
+                            item_id=item_id,
+                            logo_data_uri=server_ref._preview_logo_data_uri(prof),
+                        )
+                        if not preview:
+                            self._send_json(200, {"item": None})
+                        else:
+                            self._send_json(200, {"item": preview})
+                    elif path == "/api/mail/queue/eml":
+                        raw_id = query.get("item_id", [None])[0]
+                        item_id = int(raw_id) if raw_id and raw_id.isdigit() else None
+                        res = server_ref.outbox.build_eml_draft_bytes(item_id=item_id)
+                        if not res:
+                            self._send_json(404, {"error": "No pending queue item found for .eml export."})
+                            return
+                        fname, eml_bytes = res
+                        self._send_bytes(
+                            200,
+                            "message/rfc822",
+                            eml_bytes,
+                            {"Content-Disposition": f'attachment; filename="{fname}"'},
+                        )
+                    elif path == "/api/imap/status":
+                        self._send_json(200, imap_service.get_status())
+                    elif path == "/api/competitors/status":
+                        with server_ref._lock:
+                            self._send_json(200, dict(server_ref._competitor_state))
+                    elif path == "/api/competitors/pdf-download":
+                        code, payload_or_bytes, fname = server_ref._build_competitor_pdf_download()
+                        if code != 200:
+                            self._send_json(code, payload_or_bytes)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "application/pdf",
+                                payload_or_bytes,
+                                {"Content-Disposition": f'attachment; filename="{fname}"'},
+                            )
+                    elif path in ("/api/map/state.geojson", "/api/state.geojson"):
+                        mode = query.get("mode", [None])[0]
+                        payload = server_ref._build_map_state(mode=mode)
+                        self._send_json(200, payload)
+                    elif path == "/api/export/crm.xlsx":
+                        code, data_or_err = server_ref._export_crm_excel_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                data_or_err,
+                                {"Content-Disposition": 'attachment; filename="findix24_crm_leads.xlsx"'},
+                            )
+                    elif path == "/api/export/ads.csv":
+                        code, data_or_err = server_ref._export_ads_csv_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "text/csv; charset=utf-8",
+                                data_or_err,
+                                {"Content-Disposition": 'attachment; filename="findix24_audience_emails.csv"'},
+                            )
+                    elif path == "/api/cache/stats":
+                        self._send_json(200, maps_cache.stats())
+                    else:
+                        self._send_json(404, {"error": f"Unknown GET endpoint: {path}"})
+                except Exception as exc:
+                    logger.error("GET %s failed: %s", path, exc, exc_info=True)
+                    self._send_json(500, {"error": str(exc)})
+
+            def do_POST(self):
+                parsed = urllib.parse.urlparse(self.path)
+                path = parsed.path
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or 0)
+                    if length > 6 * 1024 * 1024:
+                        self._send_json(413, {"error": "Request body exceeds 6 MB limit."})
+                        return
+                    raw_body = self.rfile.read(length) if length > 0 else b"{}"
+                    body = json.loads(raw_body.decode("utf-8")) if raw_body.strip() else {}
+                    if not isinstance(body, dict):
+                        self._send_json(400, {"error": "JSON body must be an object."})
+                        return
+                except Exception as exc:
+                    self._send_json(400, {"error": f"Invalid JSON payload: {exc}"})
+                    return
+
+                try:
+                    status_code, resp = server_ref.handle_post(path, body)
+                    self._send_json(status_code, resp)
+                except Exception as exc:
+                    logger.error("POST %s failed: %s", path, exc, exc_info=True)
+                    self._send_json(500, {"error": str(exc)})
+
+        self._httpd = ThreadingHTTPServer((bind_host, int(port)), RequestHandler)
+        self.host = bind_host
+        self.port = int(self._httpd.server_address[1])
+        self.url = f"http://{self.host}:{self.port}/"
+        self._thread = threading.Thread(
+            target=self._httpd.serve_forever,
+            name="Findix24WebServer",
+            daemon=True,
+        )
+        self._thread.start()
+        logger.info("Findix24 HTTP server started on %s", self.url)
+        return self.port
+
+    def stop(self) -> None:
+        """Stop any running background scraper/workers and shut down the HTTP server."""
+        self._bulk_mail_stop.set()
+        if self._active_scraper is not None:
+            try:
+                self._active_scraper.stop()
+            except Exception:
+                pass
+        if self._httpd is not None:
+            try:
+                self._httpd.shutdown()
+                self._httpd.server_close()
+            except Exception:
+                pass
+            self._httpd = None
+
+    def _masked_profiles(self) -> dict[str, dict]:
+        masked = {}
+        for cname, p in app_config.COMPANY_PROFILES.items():
+            copy_p = dict(p)
+            has_pw = bool(copy_p.get("smtp_password"))
+            copy_p["has_smtp_password"] = has_pw
+            copy_p["smtp_password"] = ""
+            copy_p["smtp_password_hint"] = _mask_secret(p.get("smtp_password", ""))
+            masked[cname] = copy_p
+        return masked
+
+    def _masked_api_keys(self) -> dict[str, dict]:
+        masked = {}
+        for role, info in app_config.API_KEYS.items():
+            raw_key = (info.get("key") or "").strip()
+            masked[role] = {
+                "model": info.get("model", ""),
+                "key": "",
+                "has_key": bool(raw_key),
+                "key_hint": _mask_secret(raw_key),
+            }
+        return masked
+
+    def _sector_templates_payload(self) -> dict[str, dict]:
+        out = {}
+        for skey, tpl in SECTOR_TEMPLATES.items():
+            out[skey] = {
+                "key": skey,
+                "label": SECTOR_LABELS.get(skey, skey.replace("_", " ").title()),
+                "title": tpl.get("title", ""),
+                "intro": tpl.get("intro", ""),
+                "bullets": list(tpl.get("bullets", [])),
+                "closing": tpl.get("closing", ""),
+            }
+        return out
+
+    def get_bootstrap(self) -> dict:
+        """Build full initial state payload for the browser SPA without exposing secrets."""
+        leads = self.db.get_leads()
+        tasks = self.db.get_tasks("All")
+        return {
+            "active_company": app_config.ACTIVE_COMPANY,
+            "profiles": self._masked_profiles(),
+            "api_keys": self._masked_api_keys(),
+            "stages": list(CRM_STAGES),
+            "stage_colors": dict(STAGE_COLORS),
+            "mail_formats": list(MAIL_FORMATS),
+            "sector_templates": self._sector_templates_payload(),
+            "current_template": {
+                "title": MAIL_TEMPLATE.get("title", ""),
+                "intro": MAIL_TEMPLATE.get("intro", ""),
+                "bullets": list(MAIL_TEMPLATE.get("bullets", [])),
+                "closing": MAIL_TEMPLATE.get("closing", ""),
+            },
+            "leads": leads,
+            "tasks": tasks,
+            "open_task_count": self.db.open_task_count(),
+            "sent_today": self.db.sent_today_count(),
+            "sent_last_hour": self.db.sent_last_hour_count(),
+            "scrape_status": self.get_scrape_status(),
+            "bulk_mail_status": dict(self._bulk_mail_state),
+            "queue_status": self.outbox.get_status(),
+            "imap_status": imap_service.get_status(),
+            "competitor_status": dict(self._competitor_state),
+            "openfreemap_styles": list(OPENFREEMAP_STYLES.keys()),
+            "cache_stats": maps_cache.stats(),
+            "app_settings": {
+                "default_city": app_config.APP_SETTINGS["default_city"],
+                "default_phone_code": app_config.APP_SETTINGS["default_phone_code"],
+                "search_lang": app_config.APP_SETTINGS["search_lang"],
+                "search_country": app_config.APP_SETTINGS["search_country"],
+            },
+        }
+
+    def get_company_logo_bytes(self, company: str | None = None) -> tuple[bytes, str]:
+        """Return safe image bytes and MIME type for a company profile logo."""
+        prof = app_config.COMPANY_PROFILES.get(company or "") or app_config.active_profile()
+        logo_local = (prof.get("logo_local") or "").strip()
+        if logo_local:
+            candidate = Path(logo_local)
+            if not candidate.is_absolute():
+                candidate = Path(get_data_path(logo_local))
+            if candidate.is_file() and candidate.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+                mime, _ = mimetypes.guess_type(str(candidate))
+                return candidate.read_bytes(), mime or "image/png"
+
+        comp_name = prof.get("display_name") or company or app_config.ACTIVE_COMPANY
+        return _svg_monogram_logo(comp_name, prof.get("color", "#0f4fb8")), "image/svg+xml"
+
+    def _preview_logo_data_uri(self, profile: dict) -> str:
+        comp_name = profile.get("display_name") or app_config.ACTIVE_COMPANY
+        raw_bytes, mime = self.get_company_logo_bytes(comp_name)
+        b64 = base64.b64encode(raw_bytes).decode("ascii")
+        return f"data:{mime};base64,{b64}"
+
+    def get_scrape_status(self) -> dict:
+        with self._lock:
+            return dict(self._scrape_state)
+
+    def _build_map_state(self, mode: str | None = None) -> dict:
+        """Build OpenFreeMap GeoJSON + route payload synced with this server's database."""
+        if self.db is not default_db:
+            leads = self.db.get_leads()
+            map_server.set_scrape_points(
+                [
+                    {
+                        "name": row.get("business_name", ""),
+                        "lat": row.get("lat"),
+                        "lng": row.get("lng"),
+                        "address": row.get("address", ""),
+                        "phone": row.get("phone", ""),
+                        "email": row.get("email", ""),
+                        "rating": row.get("rating", 0),
+                        "stage": row.get("stage", "New"),
+                        "score": row.get("score", 0),
+                    }
+                    for row in leads
+                    if row.get("lat") is not None and row.get("lng") is not None
+                ]
+            )
+            payload = map_server.build_state_payload(mode="scrape" if mode is None else mode)
+        else:
+            payload = map_server.build_state_payload(mode=mode)
+        if self._last_route_coords:
+            payload["route"] = list(self._last_route_coords)
+        return payload
+
+    def _export_crm_excel_bytes(self) -> tuple[int, bytes | dict]:
+        leads = self.db.get_leads()
+        if not leads:
+            return 400, {"error": "No CRM leads available to export."}
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"crm_export_{int(time.time() * 1000)}.xlsx"
+        columns = [
+            ("Business Name", "business_name"),
+            ("Stage", "stage"),
+            ("Score", "score"),
+            ("Email", "email"),
+            ("Phone", "phone"),
+            ("Website", "website"),
+            ("Rating", "rating"),
+            ("Address", "address"),
+            ("Group", "group_name"),
+            ("Notes", "notes"),
+            ("Assigned Company", "company"),
+            ("Last Emailed", "last_emailed_at"),
+        ]
+        ok, msg = ExporterService.export_to_excel(str(temp_path), leads, columns)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
+    def _export_ads_csv_bytes(self) -> tuple[int, bytes | dict]:
+        leads = self.db.get_leads()
+        emails = [row for row in leads if (row.get("email") or "").strip()]
+        if not emails:
+            return 400, {"error": "No leads with email addresses found for CSV export."}
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"ads_audience_{int(time.time() * 1000)}.csv"
+        ok, msg = ExporterService.export_ads_csv(str(temp_path), emails)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
+    def _build_competitor_pdf_download(self) -> tuple[int, bytes | dict, str]:
+        with self._lock:
+            items = list(self._competitor_state.get("items") or [])
+            city = self._competitor_state.get("city") or app_config.APP_SETTINGS["default_city"]
+            last_pdf = self._competitor_state.get("last_pdf") or ""
+        if last_pdf and Path(last_pdf).is_file():
+            p = Path(last_pdf)
+            return 200, p.read_bytes(), p.name
+        if not items:
+            return 400, {"error": "Run a regional competitor analysis before downloading the PDF."}, ""
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        fname = f"findix24_competitors_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        out_path = out_dir / fname
+        ok = generate_competitor_pdf(items, city, app_config.active_profile(), str(out_path))
+        if not ok or not out_path.is_file():
+            return 500, {"error": "Failed to generate competitor PDF report."}, ""
+        with self._lock:
+            self._competitor_state["last_pdf"] = str(out_path)
+        return 200, out_path.read_bytes(), fname
+
+    def _start_scrape_job(
+        self,
+        queries: list[str],
+        quotas: list[int],
+        engine: str = "maps",
+        viewbox: list | tuple | None = None,
+        auto_save: bool = True,
+    ) -> tuple[int, dict]:
+        with self._lock:
+            if self._scrape_state["running"]:
+                return 409, {"error": "A discovery job is already running. Stop it before starting a new one."}
+            self._scrape_state = {
+                "running": True,
+                "engine": engine,
+                "status": "Initializing discovery engine...",
+                "progress": 0,
+                "total": sum(quotas),
+                "items": [],
+                "error": "",
+                "started_at": datetime.now().strftime("%H:%M:%S"),
+            }
+
+        def worker():
+            scraper = None
+            try:
+                if engine == "osm":
+                    scraper = OsmScraper(headless=True)
+                else:
+                    scraper = GoogleMapsScraper(headless=True)
+                self._active_scraper = scraper
+
+                def _cb(msg):
+                    with self._lock:
+                        self._scrape_state["status"] = str(msg)
+
+                if engine == "osm" and viewbox and len(viewbox) == 4:
+                    targets = scraper.collect_search_urls(queries, quotas, ui_callback_status=_cb, viewbox=tuple(viewbox))
+                else:
+                    targets = scraper.collect_search_urls(queries, quotas, ui_callback_status=_cb)
+
+                with self._lock:
+                    self._scrape_state["total"] = max(len(targets), 1)
+                    self._scrape_state["status"] = f"Collected {len(targets)} candidate records. Extracting details..."
+
+                collected = []
+                for idx, target in enumerate(targets, 1):
+                    if scraper._stop.is_set():
+                        break
+                    details = scraper.fetch_place_details(target)
+                    if not details or not (details.get("name") or "").strip():
+                        continue
+                    score = calculate_lead_score(
+                        details.get("rating", 0),
+                        details.get("email", ""),
+                        details.get("phone", ""),
+                        details.get("website", ""),
+                    )
+                    item = {
+                        "business_name": details.get("name", ""),
+                        "phone": details.get("phone", ""),
+                        "email": details.get("email", ""),
+                        "website": details.get("website", ""),
+                        "rating": float(details.get("rating") or 0),
+                        "address": details.get("address", ""),
+                        "score": score,
+                        "label": lead_label(score),
+                        "group_name": queries[0] if queries else "Discovery",
+                        "lat": details.get("lat"),
+                        "lng": details.get("lng"),
+                    }
+                    collected.append(item)
+                    if auto_save:
+                        self.db.upsert_lead(
+                            {
+                                "business_name": item["business_name"],
+                                "phone": item["phone"],
+                                "email": item["email"],
+                                "website": item["website"],
+                                "rating": item["rating"],
+                                "address": item["address"],
+                                "score": item["score"],
+                                "group_name": item["group_name"],
+                                "notes": "",
+                                "stage": "New",
+                                "company": app_config.ACTIVE_COMPANY,
+                                "lat": item["lat"],
+                                "lng": item["lng"],
+                            }
+                        )
+                    with self._lock:
+                        self._scrape_state["progress"] = idx
+                        self._scrape_state["items"] = list(collected)
+                        self._scrape_state["status"] = f"Processed {idx}/{len(targets)}: {item['business_name']}"
+
+                map_server.set_scrape_points(
+                    [
+                        {
+                            "name": it["business_name"],
+                            "lat": it["lat"],
+                            "lng": it["lng"],
+                            "address": it["address"],
+                            "phone": it["phone"],
+                            "email": it["email"],
+                            "rating": it["rating"],
+                            "score": it["score"],
+                            "stage": "New",
+                        }
+                        for it in collected
+                        if it.get("lat") is not None and it.get("lng") is not None
+                    ]
+                )
+                with self._lock:
+                    self._scrape_state["running"] = False
+                    self._scrape_state["status"] = f"Completed: {len(collected)} leads extracted."
+            except Exception as exc:
+                logger.error("Discovery worker error: %s", exc, exc_info=True)
+                with self._lock:
+                    self._scrape_state["running"] = False
+                    self._scrape_state["error"] = str(exc)
+                    self._scrape_state["status"] = f"Failed: {exc}"
+            finally:
+                self._active_scraper = None
+                if scraper is not None:
+                    try:
+                        scraper.close()
+                    except Exception:
+                        pass
+
+        threading.Thread(target=worker, daemon=True, name="Findix24Scrape").start()
+        return 200, {"started": True, "status": self.get_scrape_status()}
+
+    def _start_bulk_mail_job(self, body: dict) -> tuple[int, dict]:
+        with self._lock:
+            if self._bulk_mail_state["running"]:
+                return 409, {"error": "A bulk mailing job is already running."}
+
+        prof = app_config.active_profile()
+        if not prof.get("smtp_email") or not prof.get("smtp_password"):
+            return 400, {"error": "SMTP credentials are incomplete for the active company profile."}
+
+        targets = body.get("items") or []
+        if not targets:
+            filter_mode = body.get("filter", "all")
+            for lead in self.db.get_leads():
+                em = (lead.get("email") or "").strip()
+                if not em:
+                    continue
+                if filter_mode == "hot" and int(lead.get("score") or 0) < 70:
+                    continue
+                targets.append(lead)
+
+        if not targets:
+            return 400, {"error": "No recipients with valid email addresses matched the selection."}
+
+        subject_Tpl = (body.get("subject") or "").strip()
+        custom_text = body.get("body_text") or ""
+        mail_format = body.get("mail_format") or prof.get("default_mail_format") or "clean_logo"
+        attach_logo = bool(body.get("attach_logo", True))
+        personalize = bool(body.get("personalize", True))
+        delay_sec = max(2, min(int(body.get("delay_sec") or 8), 120))
+
+        self._bulk_mail_stop.clear()
+        with self._lock:
+            self._bulk_mail_state = {
+                "running": True,
+                "sent": 0,
+                "failed": 0,
+                "skipped": 0,
+                "total": len(targets),
+                "current": "",
+                "status": "Starting SMTP bulk delivery...",
+            }
+
+        def runner():
+            mailer = MailerService()
+            smtp = None
+            try:
+                smtp = mailer.connect_smtp()
+                for item in targets:
+                    if self._bulk_mail_stop.is_set():
+                        break
+                    bname = item.get("business_name") or item.get("name") or "Partner"
+                    to_addr = (item.get("email") or "").strip()
+                    with self._lock:
+                        self._bulk_mail_state["current"] = bname
+                    try:
+                        msg = mailer.prepare_email(
+                            business_name=bname,
+                            email_addr=to_addr,
+                            query=item.get("group_name") or "general",
+                            custom_plain_text=custom_text or None,
+                            mail_format=mail_format,
+                            attach_logo=attach_logo,
+                            personalize=personalize,
+                            subject_override=subject_Tpl or None,
+                        )
+                        smtp.sendmail(prof["smtp_email"], [to_addr], msg.as_string())
+                        self.db.mark_email_sent(bname)
+                        self.db.add_campaign_log(bname, to_addr, "MAIL", "SENT", app_config.ACTIVE_COMPANY)
+                        with self._lock:
+                            self._bulk_mail_state["sent"] += 1
+                            self._bulk_mail_state["status"] = f"Sent to {bname} ({to_addr})"
+                    except Exception as exc:
+                        self.db.add_campaign_log(bname, to_addr, "MAIL", "BOUNCE", app_config.ACTIVE_COMPANY)
+                        with self._lock:
+                            self._bulk_mail_state["failed"] += 1
+                            self._bulk_mail_state["status"] = f"Failed for {bname}: {exc}"
+                    if self._bulk_mail_stop.wait(timeout=delay_sec):
+                        break
+                with self._lock:
+                    self._bulk_mail_state["running"] = False
+                    self._bulk_mail_state["status"] = (
+                        "Stopped by user."
+                        if self._bulk_mail_stop.is_set()
+                        else f"Finished: {self._bulk_mail_state['sent']} sent."
+                    )
+            except Exception as exc:
+                with self._lock:
+                    self._bulk_mail_state["running"] = False
+                    self._bulk_mail_state["status"] = f"SMTP connection failed: {exc}"
+            finally:
+                if smtp is not None:
+                    try:
+                        smtp.quit()
+                    except Exception:
+                        pass
+
+        threading.Thread(target=runner, daemon=True, name="Findix24BulkMail").start()
+        return 200, {"started": True, "status": dict(self._bulk_mail_state)}
+
+    def _start_competitor_job(self, query: str, city: str, limit: int = 6) -> tuple[int, dict]:
+        with self._lock:
+            if self._competitor_state["running"]:
+                return 409, {"error": "A regional competitor audit is already in progress."}
+            self._competitor_state = {
+                "running": True,
+                "query": query,
+                "city": city,
+                "status": f"Auditing competitors for '{query}' in {city}...",
+                "items": [],
+                "last_pdf": "",
+                "error": "",
+            }
+
+        def worker():
+            try:
+                res = seo_engine.discover_and_audit_competitors(query, city=city, limit=limit)
+                items = res.get("items") or []
+                center = res.get("center")
+                points = []
+                for idx, it in enumerate(items):
+                    lat = it.get("lat")
+                    lng = it.get("lng")
+                    if lat is not None and lng is not None:
+                        points.append(
+                            {
+                                "name": it.get("company") or f"Competitor {idx + 1}",
+                                "lat": lat,
+                                "lng": lng,
+                                "address": it.get("address", ""),
+                                "rating": it.get("rating", 0),
+                                "website": it.get("website", ""),
+                                "is_competitor": True,
+                            }
+                        )
+                if points:
+                    map_server.set_competitor_data(center, points)
+
+                with self._lock:
+                    self._competitor_state["running"] = False
+                    self._competitor_state["items"] = items
+                    self._competitor_state["status"] = f"Audited {len(items)} regional competitors in {city}."
+            except Exception as exc:
+                logger.error("Competitor audit error: %s", exc, exc_info=True)
+                with self._lock:
+                    self._competitor_state["running"] = False
+                    self._competitor_state["error"] = str(exc)
+                    self._competitor_state["status"] = f"Audit failed: {exc}"
+
+        threading.Thread(target=worker, daemon=True, name="Findix24CompetitorAudit").start()
+        return 200, {"started": True, "status": dict(self._competitor_state)}
+
+    def handle_post(self, path: str, body: dict) -> tuple[int, dict]:
+        """Dispatch POST API calls cleanly and return (http_status, response_dict)."""
+        # --- Leads / CRM ---
+        if path == "/api/leads":
+            bname = (body.get("business_name") or "").strip()
+            if not bname:
+                return 400, {"error": "Business name is required."}
+            score = calculate_lead_score(
+                body.get("rating", 0),
+                body.get("email", ""),
+                body.get("phone", ""),
+                body.get("website", ""),
+            )
+            stage = body.get("stage") or "New"
+            if stage not in CRM_STAGES:
+                stage = "New"
+            self.db.upsert_lead(
+                {
+                    "business_name": bname,
+                    "phone": (body.get("phone") or "").strip(),
+                    "email": (body.get("email") or "").strip(),
+                    "website": (body.get("website") or "").strip(),
+                    "rating": float(body.get("rating") or 0),
+                    "address": (body.get("address") or "").strip(),
+                    "score": score,
+                    "group_name": (body.get("group_name") or "Manual Entry").strip(),
+                    "notes": (body.get("notes") or "").strip(),
+                    "stage": stage,
+                    "company": body.get("company") or app_config.ACTIVE_COMPANY,
+                    "lat": body.get("lat"),
+                    "lng": body.get("lng"),
+                }
+            )
+            self.db.log_timeline(bname, "CRM_ADDED", f"Created with stage: {stage}")
+            return 200, {"ok": True, "leads": self.db.get_leads()}
+
+        if path == "/api/leads/stage":
+            bname = (body.get("business_name") or "").strip()
+            stage = (body.get("stage") or "").strip()
+            if not bname or stage not in CRM_STAGES:
+                return 400, {"error": "Valid business_name and CRM stage are required."}
+            self.db.update_crm_stage(bname, stage)
+            self.db.log_timeline(bname, "STAGE_CHANGE", f"Moved to {stage}")
+            return 200, {"ok": True, "leads": self.db.get_leads()}
+
+        if path == "/api/leads/bulk-stage":
+            names = body.get("names") or []
+            stage = (body.get("stage") or "").strip()
+            if not names or stage not in CRM_STAGES:
+                return 400, {"error": "Select leads and a valid target stage."}
+            for bname in names:
+                self.db.update_crm_stage(bname, stage)
+                self.db.log_timeline(bname, "STAGE_CHANGE", f"Bulk updated to {stage}")
+            return 200, {"ok": True, "updated": len(names), "leads": self.db.get_leads()}
+
+        if path == "/api/leads/update":
+            bname = (body.get("business_name") or "").strip()
+            if not bname:
+                return 400, {"error": "business_name is required."}
+            stage = body.get("stage") or "New"
+            if stage not in CRM_STAGES:
+                stage = "New"
+            notes = body.get("notes", "")
+            comp = body.get("company")
+            self.db.update_crm(bname, stage, notes, company=comp)
+            # Also update contact fields if supplied
+            existing = next((l for l in self.db.get_leads() if l.get("business_name") == bname), None)
+            if existing and any(k in body for k in ("email", "phone", "website", "address", "rating")):
+                email = (body.get("email") if body.get("email") is not None else existing.get("email", "")).strip()
+                phone = (body.get("phone") if body.get("phone") is not None else existing.get("phone", "")).strip()
+                website = (body.get("website") if body.get("website") is not None else existing.get("website", "")).strip()
+                address = (body.get("address") if body.get("address") is not None else existing.get("address", "")).strip()
+                rating = float(body.get("rating") if body.get("rating") is not None else existing.get("rating", 0))
+                self.db.upsert_lead(
+                    {
+                        "business_name": bname,
+                        "email": email,
+                        "phone": phone,
+                        "website": website,
+                        "address": address,
+                        "rating": rating,
+                        "score": calculate_lead_score(rating, email, phone, website),
+                        "group_name": existing.get("group_name", ""),
+                        "notes": notes,
+                        "stage": stage,
+                        "company": comp or existing.get("company") or app_config.ACTIVE_COMPANY,
+                        "lat": existing.get("lat"),
+                        "lng": existing.get("lng"),
+                    }
+                )
+            self.db.log_timeline(bname, "CRM_UPDATE", f"Updated stage to {stage}")
+            return 200, {"ok": True, "leads": self.db.get_leads()}
+
+        if path == "/api/leads/delete":
+            names = body.get("names") or ([body["business_name"]] if body.get("business_name") else [])
+            if not names:
+                return 400, {"error": "No lead selected for deletion."}
+            for bname in names:
+                self.db.delete_lead(bname)
+            return 200, {"ok": True, "deleted": len(names), "leads": self.db.get_leads()}
+
+        if path == "/api/leads/save-scraped":
+            items = body.get("items") or []
+            if not items:
+                return 400, {"error": "No scraped leads provided."}
+            saved = 0
+            for item in items:
+                bname = (item.get("business_name") or item.get("name") or "").strip()
+                if not bname:
+                    continue
+                email = (item.get("email") or "").strip()
+                phone = (item.get("phone") or "").strip()
+                web = (item.get("website") or "").strip()
+                rating = float(item.get("rating") or 0)
+                score = calculate_lead_score(rating, email, phone, web)
+                self.db.upsert_lead(
+                    {
+                        "business_name": bname,
+                        "phone": phone,
+                        "email": email,
+                        "website": web,
+                        "rating": rating,
+                        "address": (item.get("address") or "").strip(),
+                        "score": score,
+                        "group_name": (item.get("group_name") or "Discovery").strip(),
+                        "notes": "",
+                        "stage": "New",
+                        "company": app_config.ACTIVE_COMPANY,
+                        "lat": item.get("lat"),
+                        "lng": item.get("lng"),
+                    }
+                )
+                saved += 1
+            return 200, {"ok": True, "saved": saved, "leads": self.db.get_leads()}
+
+        # --- OpenFreeMap Bridge ---
+        if path == "/api/map/focus":
+            name = (body.get("name") or "").strip()
+            lat = body.get("lat")
+            lng = body.get("lng")
+            map_server.set_focus(name, lat=lat, lng=lng)
+            return 200, {"ok": True, "state": self._build_map_state()}
+
+        if path == "/api/map/route":
+            names = body.get("names") or []
+            if names:
+                map_server.set_route_names(names)
+            leads = self.db.get_leads()
+            pts = [
+                {
+                    "name": row.get("business_name", ""),
+                    "lat": row.get("lat"),
+                    "lng": row.get("lng"),
+                    "address": row.get("address", ""),
+                }
+                for row in leads
+                if row.get("lat") is not None and row.get("lng") is not None
+                and (not names or row.get("business_name") in names)
+            ]
+            ordered = compute_nearest_route(pts)
+            self._last_route_coords = ordered
+            return 200, {"ok": True, "route": ordered, "count": len(ordered)}
+
+        if path in ("/api/map/geocode-missing", "/api/geocode-missing"):
+            if self.db is not default_db:
+                updated = 0
+                for row in self.db.get_leads():
+                    if (row.get("lat") is None or row.get("lng") is None) and (row.get("address") or "").strip():
+                        coords = geocode_address_cached(row["address"])
+                        if coords:
+                            self.db.update_coordinates(row["business_name"], coords[0], coords[1])
+                            updated += 1
+                return 200, {"ok": True, "geocoded": updated, "state": self._build_map_state()}
+            map_server.trigger_background_geocode(limit=int(body.get("limit") or 25))
+            return 200, {"ok": True, "started": True}
+
+        if path in ("/api/map/search-area", "/api/search-area"):
+            query = (body.get("query") or body.get("keyword") or "Architecture Studio").strip()
+            count = max(1, min(int(body.get("count") or 15), 80))
+            engine = (body.get("engine") or "osm").strip().lower()
+            bbox = body.get("bbox") or body.get("viewbox")
+            return self._start_scrape_job([query], [count], engine=engine, viewbox=bbox, auto_save=bool(body.get("auto_save", True)))
+
+        # --- Lead Discovery ---
+        if path == "/api/scrape/start":
+            raw_queries = body.get("queries")
+            if isinstance(raw_queries, str):
+                queries = [q.strip() for q in raw_queries.splitlines() if q.strip()]
+            elif isinstance(raw_queries, list):
+                queries = [str(q).strip() for q in raw_queries if str(q).strip()]
+            else:
+                q_single = (body.get("query") or "").strip()
+                queries = [q_single] if q_single else []
+            if not queries:
+                return 400, {"error": "Provide at least one search query."}
+            per_query = max(1, min(int(body.get("count") or 15), 100))
+            quotas = body.get("quotas") or [per_query] * len(queries)
+            engine = (body.get("engine") or "maps").strip().lower()
+            auto_save = bool(body.get("auto_save", True))
+            return self._start_scrape_job(queries, [int(q) for q in quotas], engine=engine, auto_save=auto_save)
+
+        if path == "/api/scrape/stop":
+            if self._active_scraper is not None:
+                self._active_scraper.stop()
+            with self._lock:
+                self._scrape_state["status"] = "Stopping after current record..."
+            return 200, {"ok": True}
+
+        # --- Templates & Mail Studio ---
+        if path == "/api/templates/save":
+            sector = (body.get("sector") or "general").strip()
+            tpl_dict = {
+                "title": (body.get("title") or "").strip(),
+                "intro": (body.get("intro") or "").strip(),
+                "bullets": body.get("bullets") or [],
+                "closing": (body.get("closing") or "").strip(),
+            }
+            if isinstance(tpl_dict["bullets"], str):
+                tpl_dict["bullets"] = [line.strip() for line in tpl_dict["bullets"].splitlines() if line.strip()]
+            ok = save_template_json(sector, tpl_dict)
+            return (200 if ok else 500), {"ok": ok, "sector_templates": self._sector_templates_payload()}
+
+        if path == "/api/templates/reset":
+            sector = (body.get("sector") or "general").strip()
+            restored = reset_template_default(sector)
+            return 200, {"ok": True, "template": restored, "sector_templates": self._sector_templates_payload()}
+
+        if path == "/api/mail/revise":
+            text = (body.get("text") or body.get("body_text") or "").strip()
+            instruction = (body.get("instruction") or "Make this B2B outreach concise, natural, and conversational.").strip()
+            bname = (body.get("business_name") or "Partner Company").strip()
+            if not text:
+                return 400, {"error": "Draft text is empty."}
+            # Try OpenRouter AI revision if configured; fallback cleanly if offline
+            ai_res = ai_orchestrator.chat_with_domain(
+                f"Original Email Draft for {bname}:\n{text}",
+                [{"role": "user", "content": f"Rewrite this outreach email following this instruction: {instruction}. Return only the revised email body without extra chatter."}],
+            )
+            if ai_res.get("result"):
+                return 200, {"ok": True, "revised_text": ai_res["result"].strip(), "source": "ai"}
+            # Deterministic local polish fallback
+            lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+            polished = "\n\n".join(lines)
+            return 200, {"ok": True, "revised_text": polished, "source": "local_polish"}
+
+        if path == "/api/mail/preview":
+            prof = app_config.active_profile()
+            bname = (body.get("business_name") or "Acme Studio").strip()
+            email_addr = (body.get("email") or "contact@acme.example").strip()
+            sector = (body.get("sector") or "general").strip()
+            mail_format = (body.get("mail_format") or prof.get("default_mail_format") or "clean_logo").strip()
+            attach_logo = bool(body.get("attach_logo", True))
+            personalize = bool(body.get("personalize", True))
+            tpl_dict = SECTOR_TEMPLATES.get(sector, MAIL_TEMPLATE)
+            plain_raw = (body.get("body_text") or "").strip() or build_plain_text_template(bname, tpl_dict, prof)
+            plain_final = plain_raw.replace("{business_name}", bname)
+            note = ""
+            if personalize:
+                plain_final, note = personalize_template(
+                    plain_final, email_addr, business_name=bname, query=sector, use_ai=False, profile=prof
+                )
+            html_out = render_html_template(
+                business_name=bname,
+                template_dict=tpl_dict,
+                profile=prof,
+                mail_format=mail_format,
+                attach_logo=attach_logo,
+                plain_text_override=plain_final,
+                logo_src=self._preview_logo_data_uri(prof),
+            )
+            subj = (body.get("subject") or "").strip() or generate_subject(prof)
+            return 200, {
+                "ok": True,
+                "subject": subj,
+                "plain_text": plain_final,
+                "html": html_out or "",
+                "personalization_note": note,
+            }
+
+        if path == "/api/mail/send-test":
+            prof = app_config.active_profile()
+            sender = (prof.get("smtp_email") or "").strip()
+            pw = prof.get("smtp_password") or ""
+            if not sender or not pw:
+                return 400, {"error": "Configure SMTP email and password in Settings before sending."}
+            mailer = MailerService()
+            ok, msg = mailer.send_test_email(
+                sender=sender,
+                password=pw,
+                mail_format=body.get("mail_format") or prof.get("default_mail_format") or "clean_logo",
+                attach_logo=bool(body.get("attach_logo", True)),
+                custom_plain_text=body.get("body_text") or None,
+            )
+            return (200 if ok else 400), {"ok": ok, "message": msg}
+
+        if path == "/api/mail/send-single":
+            prof = app_config.active_profile()
+            sender = (prof.get("smtp_email") or "").strip()
+            pw = prof.get("smtp_password") or ""
+            to_addr = (body.get("email") or "").strip()
+            bname = (body.get("business_name") or "Partner").strip()
+            if not to_addr:
+                return 400, {"error": "Recipient email is required."}
+            if not sender or not pw:
+                return 400, {"error": "Configure SMTP credentials for the active company first."}
+            mailer = MailerService()
+            smtp = None
+            try:
+                smtp = mailer.connect_smtp()
+                msg = mailer.prepare_email(
+                    business_name=bname,
+                    email_addr=to_addr,
+                    query=body.get("sector") or "general",
+                    custom_plain_text=body.get("body_text") or None,
+                    mail_format=body.get("mail_format") or prof.get("default_mail_format") or "clean_logo",
+                    attach_logo=bool(body.get("attach_logo", True)),
+                    personalize=bool(body.get("personalize", True)),
+                    subject_override=(body.get("subject") or "").strip() or None,
+                )
+                smtp.sendmail(sender, [to_addr], msg.as_string())
+                self.db.mark_email_sent(bname)
+                self.db.add_campaign_log(bname, to_addr, "MAIL", "SENT", app_config.ACTIVE_COMPANY)
+                return 200, {"ok": True, "message": f"Email sent to {bname} ({to_addr})."}
+            except Exception as exc:
+                self.db.add_campaign_log(bname, to_addr, "MAIL", "BOUNCE", app_config.ACTIVE_COMPANY)
+                return 400, {"ok": False, "error": str(exc)}
+            finally:
+                if smtp is not None:
+                    try:
+                        smtp.quit()
+                    except Exception:
+                        pass
+
+        if path == "/api/mail/bulk-start":
+            return self._start_bulk_mail_job(body)
+
+        if path == "/api/mail/bulk-stop":
+            self._bulk_mail_stop.set()
+            return 200, {"ok": True}
+
+        if path == "/api/mail/spam-check":
+            res = analyze_spam_risk(body.get("subject", ""), body.get("body_text", ""))
+            return 200, {"ok": True, "analysis": res}
+
+        if path == "/api/mail/health-check":
+            prof = app_config.active_profile()
+            domain = (body.get("domain") or prof.get("website") or prof.get("smtp_email") or "").strip()
+            dns_res = check_domain_deliverability_dns(domain)
+            plan = calculate_delivery_plan(
+                total_targets=int(body.get("total_targets") or len(self.db.get_leads())),
+                daily_limit=int(body.get("daily_limit") or self.outbox.daily_limit),
+                min_delay=int(body.get("min_delay_sec") or self.outbox.min_delay_sec),
+                max_delay=int(body.get("max_delay_sec") or self.outbox.max_delay_sec),
+            )
+            return 200, {"ok": True, "dns": dns_res, "plan": plan}
+
+        # --- Outbox Queue ---
+        if path == "/api/mail/queue/enqueue":
+            return 200, self.outbox.enqueue_targets(body)
+
+        if path == "/api/mail/queue/config":
+            return 200, self.outbox.update_config(body)
+
+        if path == "/api/mail/queue/send-one":
+            item_id = body.get("item_id")
+            ok, msg = self.outbox.send_one_now(
+                item_id=int(item_id) if item_id is not None else None,
+                override_subject=body.get("subject") or None,
+                override_text=body.get("body_text") or None,
+            )
+            return (200 if ok else 400), {"ok": ok, "message": msg, "queue_status": self.outbox.get_status()}
+
+        if path == "/api/mail/queue/mark-manual":
+            item_id = body.get("item_id")
+            if item_id is None:
+                return 400, {"error": "item_id is required."}
+            action = (body.get("action") or "sent").strip()
+            return 200, self.outbox.mark_item_manual_done(int(item_id), action=action)
+
+        if path == "/api/mail/queue/start":
+            mode = (body.get("mode") or "auto").strip()
+            batch_size = int(body.get("batch_size") or 10)
+            code, res = self.outbox.start_worker(mode=mode, batch_size=batch_size)
+            return code, res
+
+        if path == "/api/mail/queue/pause":
+            return 200, self.outbox.pause()
+
+        if path == "/api/mail/queue/clear":
+            only_done = bool(body.get("only_completed", False))
+            removed = self.outbox.clear_queue(only_completed=only_done)
+            return 200, {"ok": True, "removed": removed, "queue_status": self.outbox.get_status()}
+
+        if path == "/api/mail/queue/retry-failed":
+            return 200, self.outbox.requeue_failed()
+
+        # --- IMAP Tracker ---
+        if path == "/api/imap/test":
+            ok, msg, diag = imap_service.test_connection(
+                email_addr=body.get("email") or None,
+                password=body.get("password") or None,
+                host=body.get("host") or None,
+                port=int(body.get("port") or 993),
+            )
+            return (200 if ok else 400), {"ok": ok, "message": msg, "diagnostics": diag}
+
+        if path == "/api/imap/check-now":
+            res = imap_service.check_inbox_once(target_db=self.db)
+            return 200, {"ok": True, "result": res, "imap_status": imap_service.get_status()}
+
+        if path == "/api/imap/toggle-auto":
+            enabled = bool(body.get("enabled", False))
+            interval = body.get("interval_sec")
+            res = imap_service.set_auto_polling(enabled, interval_sec=int(interval) if interval else None)
+            return 200, {"ok": True, "imap_status": res}
+
+        # --- WhatsApp Helper ---
+        if path == "/api/whatsapp/link":
+            bname = (body.get("business_name") or "").strip()
+            phone = (body.get("phone") or "").strip()
+            sector = (body.get("sector") or "general").strip()
+            custom_tpl = body.get("template")
+            if custom_tpl:
+                wa_service.set_template(custom_tpl)
+            digits = wa_service.clean_phone(phone)
+            if not digits:
+                return 400, {"error": "Invalid phone number for WhatsApp link."}
+            msg = wa_service.build_message(bname, sector=sector)
+            url = wa_service.build_url(digits, msg)
+            if bname:
+                self.db.add_campaign_log(bname, digits, "WHATSAPP", "SENT", app_config.ACTIVE_COMPANY)
+            return 200, {"ok": True, "url": url, "message": msg, "phone_digits": digits}
+
+        # --- SEO, GEO, Compare, Traffic, Domain, AI Chat, Regional Competitors ---
+        if path == "/api/seo/competitor":
+            url = normalize_and_validate_url(body.get("url") or "")
+            if not url:
+                return 400, {"error": "Provide a valid public HTTP(S) website URL."}
+            res = seo_engine.analyze_competitor_website(url, use_ai=bool(body.get("use_ai", False)))
+            return 200, {"ok": True, "data": res}
+
+        if path == "/api/seo/geo":
+            url = normalize_and_validate_url(body.get("url") or "")
+            if not url:
+                return 400, {"error": "Provide a valid public HTTP(S) website URL."}
+            res = seo_engine.analyze_geo_readiness(url)
+            return 200, {"ok": True, "data": res}
+
+        if path == "/api/compare/companies":
+            url_a = normalize_and_validate_url(body.get("url_a") or "")
+            url_b = normalize_and_validate_url(body.get("url_b") or "")
+            kw = (body.get("keyword") or "").strip()
+            if not url_a or not url_b:
+                return 400, {"error": "Provide two valid public URLs to compare."}
+            res = seo_engine.compare_companies(url_a, url_b, keyword=kw)
+            return 200, {"ok": True, "data": res}
+
+        if path == "/api/seo/trends":
+            raw_kw = body.get("keywords") or body.get("keyword") or "commercial interiors"
+            kw_list = [k.strip() for k in raw_kw.split(",") if k.strip()] if isinstance(raw_kw, str) else list(raw_kw)
+            timeframe = (body.get("timeframe") or "today 3-m").strip()
+            res = seo_engine.get_trends(kw_list[:5], timeframe=timeframe)
+            return 200, {"ok": True, "data": res}
+
+        if path == "/api/traffic/analyze":
+            url = normalize_and_validate_url(body.get("url") or "")
+            if not url:
+                return 400, {"error": "Provide a valid public HTTP(S) website URL."}
+            res = traffic_engine.analyze_traffic(url)
+            return 200, {"ok": True, "data": res}
+
+        if path == "/api/domain/analyze":
+            url = normalize_and_validate_url(body.get("url") or "")
+            kw = (body.get("keyword") or "").strip()
+            if not url:
+                return 400, {"error": "Provide a valid public domain or URL."}
+            domain = traffic_engine.clean_domain(url)
+            age_info = seo_engine.get_domain_age(domain)
+            da_info = seo_engine.get_domain_authority_score(url, domain_age_years=int(age_info.get("age_years") or 0))
+            backlinks = seo_engine.estimate_backlinks(domain, da_score=int(da_info.get("da_score") or 0), age_info=age_info)
+            traffic = traffic_engine.analyze_traffic(url)
+            site_audit = seo_engine.analyze_competitor_website(url)
+            serp = seo_engine.get_serp_position(domain, kw, da_score=int(da_info.get("da_score") or 0)) if kw else {}
+            benchmark = seo_engine.analyze_industry_benchmark(kw) if kw and body.get("include_benchmark") else {}
+            ai_strategy = None
+            if kw and body.get("include_ai") and benchmark:
+                ai_strategy = ai_orchestrator.generate_macro_market_strategy(
+                    {"domain": domain, "da": da_info.get("da_score"), "age": age_info.get("age_years")},
+                    benchmark,
+                    kw,
+                )
+            return 200, {
+                "ok": True,
+                "data": {
+                    "domain": domain,
+                    "age": age_info,
+                    "authority": da_info,
+                    "backlinks": backlinks,
+                    "traffic": traffic,
+                    "audit": site_audit,
+                    "serp": serp,
+                    "benchmark": benchmark,
+                    "ai_strategy": ai_strategy,
+                },
+            }
+
+        if path == "/api/chat/load-site":
+            url = normalize_and_validate_url(body.get("url") or "")
+            if not url:
+                return 400, {"error": "Provide a valid public URL to load."}
+            resp = fetch_html_limited(url, max_bytes=1_500_000, timeout=12)
+            if not resp:
+                return 400, {"error": f"Could not fetch website content from {url}."}
+            from bs4 import BeautifulSoup
+            soup = BeautifulSoup(resp.text, "html.parser")
+            for tag in soup(["script", "style", "noscript"]):
+                tag.decompose()
+            title = soup.title.string.strip() if soup.title and soup.title.string else url
+            clean_text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))[:12000]
+            self._chat_sites[url] = {"url": url, "title": title, "text": clean_text}
+            return 200, {
+                "ok": True,
+                "url": url,
+                "title": title,
+                "char_count": len(clean_text),
+                "preview": clean_text[:360],
+            }
+
+        if path == "/api/chat/ask":
+            url = normalize_and_validate_url(body.get("url") or "")
+            history = body.get("history") or []
+            question = (body.get("question") or "").strip()
+            if not question:
+                return 400, {"error": "Question text is required."}
+            site_ctx = self._chat_sites.get(url or "", {})
+            context_text = site_ctx.get("text") or body.get("context_text") or ""
+            if not context_text:
+                return 400, {"error": "Load a target website first before asking questions."}
+            full_history = list(history) + [{"role": "user", "content": question}]
+            res = ai_orchestrator.chat_with_domain(context_text, full_history)
+            if res.get("error"):
+                return 400, {"ok": False, "error": res["error"]}
+            return 200, {"ok": True, "answer": res.get("result", "")}
+
+        if path == "/api/competitors/start":
+            query = (body.get("query") or "").strip()
+            city = (body.get("city") or app_config.APP_SETTINGS["default_city"]).strip()
+            limit = max(1, min(int(body.get("limit") or 6), 15))
+            if not query:
+                return 400, {"error": "Search query is required for competitor discovery."}
+            return self._start_competitor_job(query, city, limit=limit)
+
+        if path == "/api/competitors/pdf":
+            with self._lock:
+                items = list(self._competitor_state.get("items") or [])
+                city = self._competitor_state.get("city") or app_config.APP_SETTINGS["default_city"]
+            if not items:
+                return 400, {"error": "Run a regional competitor analysis first."}
+            out_dir = Path(get_data_path("exports"))
+            out_dir.mkdir(parents=True, exist_ok=True)
+            fname = f"findix24_competitors_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+            out_path = out_dir / fname
+            ok = generate_competitor_pdf(items, city, app_config.active_profile(), str(out_path))
+            if not ok:
+                return 500, {"error": "Failed to generate competitor PDF."}
+            with self._lock:
+                self._competitor_state["last_pdf"] = str(out_path)
+            return 200, {"ok": True, "filename": fname, "download_url": "/api/competitors/pdf-download"}
+
+        # --- Profiles & API Keys (.env persisted) ---
+        if path == "/api/profiles/select":
+            cname = (body.get("company") or "").strip()
+            if cname not in app_config.COMPANY_PROFILES:
+                return 404, {"error": f"Company profile not found: {cname}"}
+            app_config.set_active_company(cname)
+            return 200, {"ok": True, "bootstrap": self.get_bootstrap()}
+
+        if path == "/api/profiles/create":
+            cname = (body.get("company") or body.get("display_name") or "").strip()
+            if not cname:
+                return 400, {"error": "Company profile name is required."}
+            if cname in app_config.COMPANY_PROFILES:
+                return 409, {"error": f"Profile '{cname}' already exists."}
+            app_config.COMPANY_PROFILES[cname] = {
+                "smtp_email": (body.get("smtp_email") or "").strip(),
+                "smtp_password": (body.get("smtp_password") or "").strip(),
+                "smtp_host": (body.get("smtp_host") or "smtp.gmail.com").strip(),
+                "smtp_port": app_config._safe_int(body.get("smtp_port"), 465),
+                "imap_host": (body.get("imap_host") or "imap.gmail.com").strip(),
+                "display_name": cname,
+                "phone": (body.get("phone") or "").strip(),
+                "website": (body.get("website") or "").strip(),
+                "address": (body.get("address") or "").strip(),
+                "logo_url": (body.get("logo_url") or "").strip(),
+                "logo_local": "",
+                "instagram": (body.get("instagram") or "").strip(),
+                "color": (body.get("color") or "#0f4fb8").strip(),
+                "signature_title": (body.get("signature_title") or f"{cname} Business Team").strip(),
+                "default_mail_format": "clean_logo",
+                "signature_text": f"Best regards,\n{cname}",
+            }
+            app_config.set_active_company(cname)
+            app_config.save_profiles()
+            return 200, {"ok": True, "bootstrap": self.get_bootstrap()}
+
+        if path == "/api/profiles/save":
+            cname = (body.get("company") or app_config.ACTIVE_COMPANY).strip()
+            if cname not in app_config.COMPANY_PROFILES:
+                return 404, {"error": f"Profile '{cname}' not found."}
+            target = app_config.COMPANY_PROFILES[cname]
+            editable = [
+                "display_name", "smtp_email", "smtp_host", "imap_host",
+                "phone", "website", "address", "logo_url", "instagram",
+                "color", "signature_title", "default_mail_format", "signature_text",
+            ]
+            for fld in editable:
+                if fld in body and body[fld] is not None:
+                    target[fld] = str(body[fld]).strip()
+            if "smtp_port" in body and body["smtp_port"] is not None:
+                target["smtp_port"] = app_config._safe_int(body["smtp_port"], target.get("smtp_port", 465))
+            new_pw = (body.get("smtp_password") or "").strip()
+            if new_pw and not new_pw.startswith("••••") and not new_pw.startswith("configured"):
+                target["smtp_password"] = new_pw
+            app_config.save_profiles()
+            return 200, {"ok": True, "bootstrap": self.get_bootstrap()}
+
+        if path == "/api/profiles/upload-logo":
+            cname = (body.get("company") or app_config.ACTIVE_COMPANY).strip()
+            if cname not in app_config.COMPANY_PROFILES:
+                return 404, {"error": "Active profile not found."}
+            filename = os.path.basename((body.get("filename") or "logo.png").strip())
+            ext = Path(filename).suffix.lower()
+            if ext not in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+                return 400, {"error": "Logo must be PNG, JPG, WEBP, or SVG."}
+            raw_b64 = (body.get("data_url") or body.get("content_b64") or "").strip()
+            if "," in raw_b64 and raw_b64.startswith("data:"):
+                raw_b64 = raw_b64.split(",", 1)[1]
+            if not raw_b64:
+                return 400, {"error": "Logo payload is empty."}
+            try:
+                img_bytes = base64.b64decode(raw_b64, validate=True)
+            except Exception:
+                return 400, {"error": "Invalid base64 image payload."}
+            if len(img_bytes) > 2 * 1024 * 1024:
+                return 400, {"error": "Logo image exceeds 2 MB limit."}
+            logos_dir = Path(get_data_path("logos"))
+            logos_dir.mkdir(parents=True, exist_ok=True)
+            safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", cname).strip("_").lower() or "company"
+            out_file = logos_dir / f"{safe_slug}{ext}"
+            out_file.write_bytes(img_bytes)
+            app_config.COMPANY_PROFILES[cname]["logo_local"] = str(out_file)
+            app_config.save_profiles()
+            return 200, {"ok": True, "bootstrap": self.get_bootstrap()}
+
+        if path == "/api/api-keys/save":
+            updates = body.get("api_keys") or body
+            for role, info in app_config.API_KEYS.items():
+                if role in updates and isinstance(updates[role], dict):
+                    item = updates[role]
+                    if item.get("model"):
+                        info["model"] = str(item["model"]).strip()
+                    new_key = (item.get("key") or "").strip()
+                    if new_key and not new_key.startswith("••") and not new_key.startswith("configured"):
+                        info["key"] = new_key
+            app_config.save_api_keys()
+            return 200, {"ok": True, "api_keys": self._masked_api_keys()}
+
+        if path == "/api/api-keys/test":
+            role = (body.get("role") or "seo").strip()
+            info = app_config.API_KEYS.get(role)
+            if not info:
+                return 404, {"error": f"Unknown API key role: {role}"}
+            key = (info.get("key") or "").strip()
+            if not key:
+                return 400, {"ok": False, "error": f"No OpenRouter API key configured for '{role}'."}
+            req = urllib.request.Request(
+                "https://openrouter.ai/api/v1/auth/key",
+                headers={"Authorization": f"Bearer {key}", "User-Agent": "Findix24/3.2"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    status_ok = resp.status == 200
+                return 200, {"ok": status_ok, "message": f"OpenRouter '{role}' key verified successfully."}
+            except Exception as exc:
+                return 400, {"ok": False, "error": f"Verification failed: {exc}"}
+
+        if path == "/api/cache/clear":
+            try:
+                cache_file = Path(maps_cache.cache_file)
+                if cache_file.is_file():
+                    cache_file.unlink()
+                maps_cache.data = {}
+            except Exception as exc:
+                return 500, {"error": str(exc)}
+            return 200, {"ok": True, "stats": maps_cache.stats()}
+
+        # --- Tasks ---
+        if path == "/api/tasks":
+            title = (body.get("title") or "").strip()
+            if not title:
+                return 400, {"error": "Task title is required."}
+            tid = self.db.add_task(
+                title=title,
+                company=(body.get("company") or "").strip(),
+                due_date=(body.get("due_date") or "").strip(),
+                priority=(body.get("priority") or "Normal").strip(),
+                note=(body.get("note") or "").strip(),
+            )
+            return 200, {
+                "ok": True,
+                "task_id": tid,
+                "tasks": self.db.get_tasks("All"),
+                "open_count": self.db.open_task_count(),
+            }
+
+        if path == "/api/tasks/status":
+            tid = body.get("id")
+            status = (body.get("status") or "").strip()
+            if tid is None or status not in ("Pending", "In Progress", "Completed"):
+                return 400, {"error": "Valid task id and status are required."}
+            self.db.update_task_status(int(tid), status)
+            return 200, {
+                "ok": True,
+                "tasks": self.db.get_tasks("All"),
+                "open_count": self.db.open_task_count(),
+            }
+
+        if path == "/api/tasks/delete":
+            tid = body.get("id")
+            if tid is None:
+                return 400, {"error": "Task id is required."}
+            self.db.delete_task(int(tid))
+            return 200, {
+                "ok": True,
+                "tasks": self.db.get_tasks("All"),
+                "open_count": self.db.open_task_count(),
+            }
+
+        return 404, {"error": f"Unknown POST endpoint: {path}"}

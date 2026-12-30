@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Findix24 — Local ERP &amp; CRM Workstation</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <header class="fx-topbar">
+      <div class="fx-topbar-left">
+        <button id="btnCollapseNav" class="fx-burger" type="button" title="Toggle navigation" aria-label="Toggle navigation">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <div id="btnWordmarkHome" class="fx-wordmark" role="button" tabindex="0" title="Go to Workspace Overview">
+          <span class="fx-wordmark-text">FINDIX</span><span class="fx-wordmark-num">24</span>
+        </div>
+        <div class="bx-company-pill">
+          <img id="topbarLogo" class="bx-mini-logo" src="/api/company-logo" alt="Company Logo" />
+          <select id="companySwitch" aria-label="Active company profile"></select>
+        </div>
+        <span id="topPageTitle" class="fx-page-title-chip">Workspace Overview</span>
+      </div>
+
+      <div class="bx-search-wrap">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input id="globalSearch" type="search" placeholder="Search leads, emails, domains..." autocomplete="off" />
+      </div>
+
+      <div class="fx-topbar-right">
+        <span id="fxWorkStatus" class="fx-work-status">LOCAL</span>
+        <button id="btnOpenHub" class="btn btn-glass btn-sm" type="button">Tool Hub</button>
+        <button id="btnQuickNewLead" class="btn btn-teal btn-sm" type="button">+ New Lead</button>
+        <button id="btnOpenSettings" class="btn btn-glass btn-sm" type="button">Settings</button>
+        <div class="fx-clock-group">
+          <span id="fxClock" class="fx-clock">00:00</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="fx-body">
+      <aside class="bx-sidebar">
+        <div class="bx-brand">
+          <div class="bx-brand-logo-wrap">
+            <img id="sidebarLogo" src="/api/company-logo" alt="Workspace Logo" />
+          </div>
+          <div class="bx-brand-text">
+            <div id="sidebarCompanyName" class="bx-brand-name">Acme Group</div>
+            <div class="bx-brand-sub">Local B2B Workstation</div>
+          </div>
+        </div>
+
+        <nav id="sidebarNav" class="bx-nav" aria-label="Primary sections"></nav>
+
+        <div class="bx-sidebar-foot">
+          <button id="btnNavOpenMap" class="bx-map-shortcut" type="button" title="Open OpenFreeMap Territory View">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+              <line x1="8" y1="2" x2="8" y2="18"></line>
+              <line x1="16" y1="6" x2="16" y2="22"></line>
+            </svg>
+            <span>OpenFreeMap 3D</span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="bx-main">
+        <nav id="fxSubNav" class="fx-subnav" aria-label="Section tabs">
+          <div id="fxSubNavTabs" class="fx-subnav-tabs"></div>
+        </nav>
+
+        <div id="viewRoot" class="bx-content"></div>
+
+        <footer id="bxStatusBar" class="bx-statusbar">
+          <div class="sb-left">
+            <span class="sb-item"><span id="sbBrandDot" class="sb-dot"></span><strong id="sbCompany">Acme Group</strong></span>
+            <span class="sb-sep">|</span>
+            <span id="sbLeads" class="sb-item">0 leads</span>
+            <span class="sb-sep">|</span>
+            <span id="sbQueue" class="sb-item">Queue: 0 pending</span>
+            <span class="sb-sep">|</span>
+            <span id="sbImap" class="sb-item">IMAP: Idle</span>
+          </div>
+          <div class="sb-right">
+            <button id="sbBtnRefresh" class="sb-link" type="button">Sync</button>
+            <button id="sbBtnQueue" class="sb-link" type="button">Outbox Queue</button>
+            <button id="sbBtnCompare" class="sb-link" type="button">Compare Sites</button>
+            <button id="sbBtnMap" class="sb-link" type="button">3D Map</button>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+  <aside id="crmDrawer" class="bx-drawer" hidden aria-label="Lead details drawer">
+    <div class="drawer-head">
+      <div>
+        <div id="drawerCompanyTag" class="drawer-kicker">CRM RECORD</div>
+        <h2 id="drawerTitle" class="drawer-title">Lead Details</h2>
+      </div>
+      <button id="btnCloseDrawer" class="btn btn-secondary btn-sm" type="button">Close</button>
+    </div>
+    <div id="drawerStageBar" class="drawer-stage-bar"></div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+
+  <dialog id="newLeadDialog" class="bx-dialog">
+    <form id="newLeadForm" method="dialog">
+      <div class="dialog-head">
+        <h3 id="newLeadTitle">Add CRM Lead</h3>
+      </div>
+      <div class="dialog-body">
+        <div class="form-grid">
+          <label>
+            Business Name *
+            <input id="nlName" type="text" required placeholder="e.g. Acme Architecture LLC" />
+          </label>
+          <label>
+            Pipeline Stage
+            <select id="nlStage"></select>
+          </label>
+          <label>
+            Email Address
+            <input id="nlMail" type="email" placeholder="hello@acme.example" />
+          </label>
+          <label>
+            Phone Number
+            <input id="nlPhone" type="text" placeholder="+1 555 0100" />
+          </label>
+          <label>
+            Website URL
+            <input id="nlWeb" type="text" placeholder="https://acme.example" />
+          </label>
+          <label>
+            City / Street Address
+            <input id="nlAddress" type="text" placeholder="120 Market St, Downtown" />
+          </label>
+        </div>
+        <label class="full-label">
+          Notes
+          <textarea id="nlNote" rows="3" placeholder="Decision maker context, project requirements, or next follow-up..."></textarea>
+        </label>
+      </div>
+      <div class="dialog-foot">
+        <button id="btnCancelNewLead" class="btn btn-secondary" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Save Lead</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toastBox" class="bx-toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

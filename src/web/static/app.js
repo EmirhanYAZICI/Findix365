@@ -1,0 +1,1935 @@
+/* Findix24 Local ERP & CRM Workstation SPA — Clean English UI */
+(function () {
+  "use strict";
+
+  const state = {
+    view: "dashboard",
+    subTab: "",
+    hubCat: "crm",
+    crmMode: "kanban",
+    crmStageFilter: "All",
+    crmSortKey: "score",
+    crmSortDir: -1,
+    selectedLeads: new Set(),
+    drawerLead: null,
+    bootstrap: null,
+    scrapePollTimer: null,
+    queuePollTimer: null,
+    competitorPollTimer: null,
+    chatHistory: [],
+    loadedChatUrl: "",
+    mailPreviewHtml: "",
+    lastCompareData: null,
+    lastSeoData: null,
+    lastGeoData: null,
+    lastDomainData: null,
+    lastTrafficData: null,
+    lastTrendsData: null,
+  };
+
+  const NAV_GROUPS = [
+    {
+      label: "WORKSPACE",
+      items: [
+        { id: "dashboard", title: "Overview", badgeKey: "" },
+        { id: "hub", title: "Tool Hub", badgeKey: "" },
+        { id: "crm", title: "CRM Pipeline", badgeKey: "leads" },
+        { id: "tasks", title: "Tasks", badgeKey: "tasks" },
+      ],
+    },
+    {
+      label: "DISCOVERY & MAP",
+      items: [
+        { id: "scrape", title: "Lead Discovery", badgeKey: "" },
+        { id: "map", title: "3D Territory Map", badgeKey: "" },
+      ],
+    },
+    {
+      label: "OUTREACH",
+      items: [
+        { id: "mail", title: "Mail Studio", badgeKey: "" },
+        { id: "queue", title: "Outbox & IMAP", badgeKey: "queue" },
+      ],
+    },
+    {
+      label: "INTELLIGENCE",
+      items: [
+        { id: "seo", title: "SEO & GEO Lab", badgeKey: "" },
+        { id: "compare", title: "Company Compare", badgeKey: "" },
+        { id: "domain", title: "Domain & Traffic", badgeKey: "" },
+        { id: "competitors", title: "Regional Audit", badgeKey: "" },
+        { id: "chat", title: "AI Site Chat", badgeKey: "" },
+      ],
+    },
+    {
+      label: "SYSTEM",
+      items: [{ id: "settings", title: "Settings & .env", badgeKey: "" }],
+    },
+  ];
+
+  const VIEW_SUBTABS = {
+    dashboard: [
+      { id: "overview", label: "Executive Summary", target: "dashboard" },
+      { id: "crm", label: "CRM Pipeline", target: "crm" },
+      { id: "tasks", label: "Follow-Up Tasks", target: "tasks" },
+    ],
+    crm: [
+      { id: "kanban", label: "Kanban Board", action: () => setCrmMode("kanban") },
+      { id: "table", label: "List View", action: () => setCrmMode("table") },
+      { id: "queue", label: "Outbox Queue", target: "queue" },
+    ],
+    mail: [
+      { id: "composer", label: "Campaign Studio", target: "mail" },
+      { id: "queue", label: "Drip Queue & IMAP", target: "queue" },
+    ],
+    seo: [
+      { id: "seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "compare", label: "Company Compare", target: "compare" },
+      { id: "domain", label: "Domain & Traffic", target: "domain" },
+      { id: "competitors", label: "Regional Competitors", target: "competitors" },
+      { id: "chat", label: "AI Site Chat", target: "chat" },
+    ],
+    compare: [
+      { id: "seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "compare", label: "Company Compare", target: "compare" },
+      { id: "domain", label: "Domain & Traffic", target: "domain" },
+      { id: "competitors", label: "Regional Competitors", target: "competitors" },
+    ],
+    domain: [
+      { id: "seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "compare", label: "Company Compare", target: "compare" },
+      { id: "domain", label: "Domain & Traffic", target: "domain" },
+      { id: "competitors", label: "Regional Competitors", target: "competitors" },
+    ],
+    competitors: [
+      { id: "seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "compare", label: "Company Compare", target: "compare" },
+      { id: "domain", label: "Domain & Traffic", target: "domain" },
+      { id: "competitors", label: "Regional Competitors", target: "competitors" },
+    ],
+  };
+
+  const HUB_CATEGORIES = [
+    {
+      id: "crm",
+      title: "CRM & Pipeline",
+      desc: "Organize prospects, qualify scores, track timelines, and manage follow-up tasks locally.",
+      color: "#2563eb",
+      tools: [
+        { title: "Kanban & Pipeline Board", desc: "Move accounts smoothly from New to Won with instant SQLite persistence.", view: "crm" },
+        { title: "Follow-Up Task Manager", desc: "Track scheduled calls, deadlines, and priority outreach actions.", view: "tasks" },
+        { title: "Executive Overview", desc: "Review pipeline counts, score tiers, and recent outbound activity.", view: "dashboard" },
+        { title: "3D OpenFreeMap Territory", desc: "Inspect lead clusters on vector terrain and build shortest field routes.", view: "map" },
+        { title: "Multi-Company Profiles", desc: "Switch sender brand, SMTP server, and signature via .env config.", view: "settings" },
+        { title: "Excel & Ads Export", desc: "Download formula-safe XLSX CRM reports or custom audience CSV files.", action: () => window.open("/api/export/crm.xlsx", "_blank") },
+      ],
+    },
+    {
+      id: "discovery",
+      title: "Discovery & Mapping",
+      desc: "Collect verified local business prospects and inspect geographic territories without paid map keys.",
+      color: "#0891b2",
+      tools: [
+        { title: "Google Maps Scraper", desc: "Discover prospects by niche and city with website email crawling.", view: "scrape" },
+        { title: "OpenStreetMap Discovery", desc: "Run zero-key Overpass & Nominatim area queries by bounding box.", view: "scrape" },
+        { title: "OpenFreeMap 3D Viewer", desc: "Switch Liberty, Positron, Dark, Bright, and Fiord styles cleanly.", view: "map" },
+        { title: "Regional Competitor Map", desc: "Audit nearby businesses in the target city and export a PDF brief.", view: "competitors" },
+      ],
+    },
+    {
+      id: "outreach",
+      title: "Email & Deliverability",
+      desc: "Compose spintax B2B proposals, check DNS SPF/DMARC health, and monitor IMAP bounces.",
+      color: "#16a34a",
+      tools: [
+        { title: "Mail Studio", desc: "Preview Clean Logo, Plain Text, and Newsletter HTML layouts live.", view: "mail" },
+        { title: "Anti-Spam Outbox Queue", desc: "Human-paced SMTP drip queue with daily limits and 7-day cooldown.", view: "queue" },
+        { title: "Manual Handoff & .EML", desc: "Inspect and export RFC-822 drafts for your local mail client.", view: "queue" },
+        { title: "IMAP Reply & Bounce Sync", desc: "Auto-detect bounced domains and incoming prospect replies.", view: "queue" },
+      ],
+    },
+    {
+      id: "intelligence",
+      title: "SEO, GEO & AI Lab",
+      desc: "Benchmark domain authority, AI-citation readiness, traffic sources, and market strategy.",
+      color: "#7c3aed",
+      tools: [
+        { title: "SEO & GEO Readiness Audit", desc: "Score Schema markup, llms.txt, structure, and trust signals.", view: "seo" },
+        { title: "Side-by-Side Compare", desc: "Benchmark two websites head-to-head for speed, GEO, and SERP.", view: "compare" },
+        { title: "Domain Age & Authority", desc: "Inspect Wayback age, CommonCrawl footprint, OpenPageRank, and CMS.", view: "domain" },
+        { title: "AI Site Assistant", desc: "Load any public landing page and interrogate its offer with OpenRouter.", view: "chat" },
+      ],
+    },
+  ];
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function esc(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function navSvg(id) {
+    const map = {
+      dashboard: '<rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect>',
+      hub: '<circle cx="12" cy="12" r="3"></circle><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"></path>',
+      crm: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
+      tasks: '<polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>',
+      scrape: '<circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>',
+      map: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>',
+      mail: '<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline>',
+      queue: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>',
+      seo: '<path d="M12 20V10M18 20V4M6 20v-4"></path>',
+      compare: '<rect x="3" y="3" width="8" height="18"></rect><rect x="13" y="3" width="8" height="18"></rect>',
+      domain: '<circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line>',
+      competitors: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle>',
+      chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
+      settings: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
+    };
+    return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${map[id] || map.dashboard}</svg>`;
+  }
+
+  function showToast(msg, isErr) {
+    const box = $("toastBox");
+    box.textContent = msg;
+    box.style.background = isErr ? "#b91c1c" : "#14263e";
+    box.style.display = "block";
+    clearTimeout(box._timer);
+    box._timer = setTimeout(() => {
+      box.style.display = "none";
+    }, 3400);
+  }
+
+  async function apiGet(url) {
+    const res = await fetch(url, { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function apiPost(url, body) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function activeProfile() {
+    const bs = state.bootstrap || {};
+    return (bs.profiles || {})[bs.active_company] || {};
+  }
+
+  function defaultSiteDomain() {
+    const raw = (activeProfile().website || "").trim();
+    if (!raw) return "https://example.com";
+    return raw.startsWith("http") ? raw : `https://${raw}`;
+  }
+
+  function scoreBadge(score) {
+    const n = Number(score || 0);
+    if (n >= 70) return `<span class="badge badge-hot">Hot (${n})</span>`;
+    if (n >= 40) return `<span class="badge badge-info">Warm (${n})</span>`;
+    return `<span class="badge">Cold (${n})</span>`;
+  }
+
+  function stageBadge(stage) {
+    const colors = (state.bootstrap && state.bootstrap.stage_colors) || {};
+    const color = colors[stage] || "#64748b";
+    return `<span class="badge" style="background:${color}18;color:${color};border:1px solid ${color}40">${esc(stage || "New")}</span>`;
+  }
+
+  function filteredLeads() {
+    const q = ($("globalSearch").value || "").trim().toLowerCase();
+    const leads = (state.bootstrap && state.bootstrap.leads) || [];
+    return leads.filter((l) => {
+      if (!q) return true;
+      return (
+        (l.business_name || "").toLowerCase().includes(q) ||
+        (l.email || "").toLowerCase().includes(q) ||
+        (l.website || "").toLowerCase().includes(q) ||
+        (l.address || "").toLowerCase().includes(q) ||
+        (l.stage || "").toLowerCase().includes(q)
+      );
+    });
+  }
+
+  function updateChrome() {
+    const bs = state.bootstrap;
+    if (!bs) return;
+    const comp = bs.active_company || "Acme Group";
+    const prof = activeProfile();
+    const logoVer = encodeURIComponent(comp) + "&t=" + Date.now();
+    $("topbarLogo").src = "/api/company-logo?company=" + logoVer;
+    $("sidebarLogo").src = "/api/company-logo?company=" + logoVer;
+    $("sidebarCompanyName").textContent = prof.display_name || comp;
+    $("sbCompany").textContent = prof.display_name || comp;
+    $("sbBrandDot").style.background = prof.color || "#22c55e";
+
+    const sel = $("companySwitch");
+    sel.innerHTML = Object.keys(bs.profiles || {})
+      .map((name) => `<option value="${esc(name)}" ${name === comp ? "selected" : ""}>${esc(name)}</option>`)
+      .join("");
+
+    const stageSel = $("nlStage");
+    stageSel.innerHTML = (bs.stages || [])
+      .map((s) => `<option value="${esc(s)}">${esc(s)}</option>`)
+      .join("");
+
+    const qs = bs.queue_status || {};
+    $("sbLeads").textContent = `${(bs.leads || []).length} leads`;
+    $("sbQueue").textContent = `Queue: ${qs.queued || 0} pending`;
+    const im = bs.imap_status || {};
+    $("sbImap").textContent = im.auto_polling ? "IMAP: Auto" : `IMAP: ${im.bounces_marked || 0} bounces`;
+
+    renderSidebar();
+    renderSubnav();
+  }
+
+  function renderSidebar() {
+    const bs = state.bootstrap || {};
+    const counts = {
+      leads: (bs.leads || []).length,
+      tasks: bs.open_task_count || 0,
+      queue: (bs.queue_status && bs.queue_status.queued) || 0,
+    };
+    const html = NAV_GROUPS.map((g) => {
+      const itemsHtml = g.items
+        .map((it) => {
+          const active = state.view === it.id ? "active" : "";
+          const badgeVal = it.badgeKey ? counts[it.badgeKey] || 0 : 0;
+          const badgeHtml = it.badgeKey && badgeVal > 0 ? `<span class="bx-nav-badge">${badgeVal}</span>` : "";
+          return `<button type="button" class="bx-nav-item ${active}" data-nav="${it.id}">
+            <span class="nav-ic">${navSvg(it.id)}</span>
+            <span>${esc(it.title)}</span>
+            ${badgeHtml}
+          </button>`;
+        })
+        .join("");
+      return `<div class="bx-nav-group-label">${esc(g.label)}</div>${itemsHtml}`;
+    }).join("");
+
+    const nav = $("sidebarNav");
+    nav.innerHTML = html;
+    nav.querySelectorAll("[data-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => navigate(btn.dataset.nav));
+    });
+  }
+
+  function renderSubnav() {
+    const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === state.view);
+    $("topPageTitle").textContent = item ? item.title : "Workspace";
+
+    const tabs = VIEW_SUBTABS[state.view] || [];
+    const subNav = $("fxSubNav");
+    if (!tabs.length) {
+      subNav.style.display = "none";
+      return;
+    }
+    subNav.style.display = "flex";
+    const tabsBox = $("fxSubNavTabs");
+    tabsBox.innerHTML = tabs
+      .map((t, idx) => {
+        const isActive =
+          (state.view === "crm" && t.id === state.crmMode) ||
+          (t.target && t.target === state.view) ||
+          (!t.target && !t.action && idx === 0);
+        return `<button type="button" class="fx-subtab ${isActive ? "active" : ""}" data-tab-idx="${idx}">${esc(t.label)}</button>`;
+      })
+      .join("");
+    tabsBox.querySelectorAll(".fx-subtab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const t = tabs[Number(btn.dataset.tabIdx)];
+        if (t.action) t.action();
+        else if (t.target) navigate(t.target);
+      });
+    });
+  }
+
+  function setCrmMode(mode) {
+    state.crmMode = mode;
+    renderSubnav();
+    renderView();
+  }
+
+  function navigate(viewId) {
+    state.view = viewId;
+    renderSidebar();
+    renderSubnav();
+    renderView();
+  }
+
+  function renderView() {
+    const root = $("viewRoot");
+    if (!state.bootstrap) {
+      root.innerHTML = `<div class="card"><p>Loading workstation...</p></div>`;
+      return;
+    }
+    const views = {
+      dashboard: renderDashboard,
+      hub: renderHub,
+      crm: renderCrm,
+      tasks: renderTasks,
+      scrape: renderScrape,
+      map: renderMap,
+      mail: renderMail,
+      queue: renderQueue,
+      seo: renderSeo,
+      compare: renderCompare,
+      domain: renderDomain,
+      competitors: renderCompetitors,
+      chat: renderChat,
+      settings: renderSettings,
+    };
+    (views[state.view] || renderDashboard)(root);
+  }
+
+  // ── 1. Dashboard ────────────────────────────────────────────
+  function renderDashboard(root) {
+    const bs = state.bootstrap;
+    const leads = filteredLeads();
+    const hotCount = leads.filter((l) => Number(l.score || 0) >= 70).length;
+    const emailReady = leads.filter((l) => (l.email || "").trim()).length;
+    const qs = bs.queue_status || {};
+    const openTasks = (bs.tasks || []).filter((t) => t.status !== "Completed");
+
+    const stageCounts = (bs.stages || []).map((st) => ({
+      stage: st,
+      count: leads.filter((l) => (l.stage || "New") === st).length,
+      color: (bs.stage_colors || {})[st] || "#64748b",
+    }));
+    const maxCount = Math.max(1, ...stageCounts.map((s) => s.count));
+
+    root.innerHTML = `
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-dot" style="background:#2563eb"></span>Total Leads</div>
+          <div class="kpi-value">${leads.length}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-dot" style="background:#ef4444"></span>Hot Leads (70+)</div>
+          <div class="kpi-value">${hotCount}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-dot" style="background:#0891b2"></span>With Verified Email</div>
+          <div class="kpi-value">${emailReady}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-dot" style="background:#16a34a"></span>Sent Today</div>
+          <div class="kpi-value">${bs.sent_today || 0}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-dot" style="background:#d97706"></span>Queued Outbox</div>
+          <div class="kpi-value">${qs.queued || 0}</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Pipeline Stage Distribution</h3>
+            <button id="dashGoCrm" class="btn btn-secondary btn-sm" type="button">Open CRM Board</button>
+          </div>
+          <div>
+            ${stageCounts
+              .map((s) => {
+                const pct = Math.round((s.count / maxCount) * 100);
+                return `<div class="meter-row">
+                  <div class="meter-head"><span>${esc(s.stage)}</span><strong>${s.count}</strong></div>
+                  <div class="meter-track"><div class="meter-fill" style="width:${pct}%;background:${s.color}"></div></div>
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Priority Follow-Up Tasks</h3>
+            <button id="dashGoTasks" class="btn btn-secondary btn-sm" type="button">Manage Tasks (${openTasks.length})</button>
+          </div>
+          ${
+            openTasks.length
+              ? `<div class="rec-list">${openTasks
+                  .slice(0, 6)
+                  .map(
+                    (t) => `<div class="approval-item">
+                      <div>
+                        <div class="approval-title">${esc(t.title)}</div>
+                        <div class="approval-meta">${esc(t.company || "General")} ${t.due_date ? "- Due " + esc(t.due_date) : ""}</div>
+                      </div>
+                      <span class="badge ${t.priority === "High" ? "badge-danger" : "badge-info"}">${esc(t.priority || "Normal")}</span>
+                    </div>`
+                  )
+                  .join("")}</div>`
+              : `<div class="empty-box">No pending tasks. Add follow-ups from the Tasks view or any CRM lead drawer.</div>`
+          }
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <h3 class="card-title">Top Qualified Prospects</h3>
+          <div class="toolbar-row">
+            <button id="dashGoMail" class="btn btn-primary btn-sm" type="button">Open Mail Studio</button>
+            <button id="dashGoMap" class="btn btn-secondary btn-sm" type="button">Open 3D Territory Map</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="bx-table">
+            <thead>
+              <tr>
+                <th>Business</th>
+                <th>Stage</th>
+                <th>Score</th>
+                <th>Email</th>
+                <th>Website</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                leads
+                  .slice()
+                  .sort((a, b) => (b.score || 0) - (a.score || 0))
+                  .slice(0, 8)
+                  .map(
+                    (l) => `<tr>
+                      <td><strong>${esc(l.business_name)}</strong></td>
+                      <td>${stageBadge(l.stage)}</td>
+                      <td>${scoreBadge(l.score)}</td>
+                      <td>${esc(l.email || "-")}</td>
+                      <td>${esc(l.website || "-")}</td>
+                      <td><button type="button" class="btn btn-secondary btn-sm dash-open-lead" data-bname="${esc(l.business_name)}">Inspect</button></td>
+                    </tr>`
+                  )
+                  .join("") || `<tr><td colspan="6">No leads found yet. Use "+ New Lead" or Lead Discovery to add targets.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    $("dashGoCrm").onclick = () => navigate("crm");
+    $("dashGoTasks").onclick = () => navigate("tasks");
+    $("dashGoMail").onclick = () => navigate("mail");
+    $("dashGoMap").onclick = () => navigate("map");
+    root.querySelectorAll(".dash-open-lead").forEach((b) => {
+      b.onclick = () => openDrawer(b.dataset.bname);
+    });
+  }
+
+  // ── 2. Mega-Menu Tool Hub ─────────────────────────────────
+  function renderHub(root) {
+    const activeCat = HUB_CATEGORIES.find((c) => c.id === state.hubCat) || HUB_CATEGORIES[0];
+    root.innerHTML = `
+      <div class="hub-shell">
+        <div class="hub-cats">
+          ${HUB_CATEGORIES.map(
+            (cat) => `<button type="button" class="hub-cat-pill ${cat.id === activeCat.id ? "active" : ""}" data-hubcat="${cat.id}">
+              <span class="hub-icon-tile" style="background:${cat.color}">${navSvg(cat.id === "crm" ? "crm" : cat.id === "discovery" ? "map" : cat.id === "outreach" ? "mail" : "seo")}</span>
+              <span><strong>${esc(cat.title)}</strong></span>
+              <span class="hub-chevron">&rsaquo;</span>
+            </button>`
+          ).join("")}
+          <button type="button" id="hubSettingsBtn" class="hub-all-link">Configure .env &amp; API Keys &rarr;</button>
+        </div>
+        <div class="hub-detail">
+          <div class="hub-detail-head">
+            <span class="hub-icon-tile" style="background:${activeCat.color}">${navSvg(activeCat.id === "crm" ? "crm" : activeCat.id === "discovery" ? "map" : activeCat.id === "outreach" ? "mail" : "seo")}</span>
+            <h2 class="hub-detail-title">${esc(activeCat.title)}</h2>
+          </div>
+          <p class="hub-detail-sub">${esc(activeCat.desc)}</p>
+          <div class="hub-grid">
+            ${activeCat.tools
+              .map(
+                (t, idx) => `<button type="button" class="hub-tile" data-tool-idx="${idx}">
+                  <div class="hub-tile-title">${esc(t.title)}</div>
+                  <div class="hub-tile-desc">${esc(t.desc)}</div>
+                </button>`
+              )
+              .join("")}
+          </div>
+          <div class="hub-section-divider">
+            <strong>Quick Shortcuts:</strong>
+            <button type="button" id="hubQuickNew" class="btn btn-primary btn-sm">+ New Lead</button>
+            <button type="button" id="hubQuickQueue" class="btn btn-secondary btn-sm">Inspect Outbox Queue</button>
+            <button type="button" id="hubQuickCompare" class="btn btn-secondary btn-sm">Run Site Comparison</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll("[data-hubcat]").forEach((b) => {
+      b.onclick = () => {
+        state.hubCat = b.dataset.hubcat;
+        renderHub(root);
+      };
+    });
+    root.querySelectorAll("[data-tool-idx]").forEach((b) => {
+      b.onclick = () => {
+        const tool = activeCat.tools[Number(b.dataset.toolIdx)];
+        if (tool.action) tool.action();
+        else if (tool.view) navigate(tool.view);
+      };
+    });
+    $("hubSettingsBtn").onclick = () => navigate("settings");
+    $("hubQuickNew").onclick = () => $("btnQuickNewLead").click();
+    $("hubQuickQueue").onclick = () => navigate("queue");
+    $("hubQuickCompare").onclick = () => navigate("compare");
+  }
+
+  // ── 3. CRM Pipeline (Kanban + Table) ────────────────────────
+  function renderCrm(root) {
+    const bs = state.bootstrap;
+    const all = filteredLeads();
+    const selCount = state.selectedLeads.size;
+
+    const toolbar = `
+      <div class="crm-toolbar">
+        <div class="segmented">
+          <button type="button" class="${state.crmMode === "kanban" ? "active" : ""}" id="crmModeKanban">Kanban</button>
+          <button type="button" class="${state.crmMode === "table" ? "active" : ""}" id="crmModeTable">List</button>
+        </div>
+        <div class="toolbar-row">
+          <select id="crmStageFilterSel">
+            <option value="All">All Stages</option>
+            ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.crmStageFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
+          </select>
+          <button id="crmAddBtn" class="btn btn-primary btn-sm" type="button">+ New Lead</button>
+          <button id="crmExportXlsx" class="btn btn-secondary btn-sm" type="button">Export XLSX</button>
+          <button id="crmExportCsv" class="btn btn-secondary btn-sm" type="button">Ads CSV</button>
+        </div>
+      </div>
+      ${
+        selCount > 0
+          ? `<div class="bulk-bar">
+              <span class="bulk-bar-info">${selCount} lead(s) selected</span>
+              <div class="toolbar-row">
+                <select id="bulkTargetStage">
+                  ${(bs.stages || []).map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}
+                </select>
+                <button id="bulkMoveBtn" class="btn btn-primary btn-sm" type="button">Move Stage</button>
+                <button id="bulkEnqueueBtn" class="btn btn-teal btn-sm" type="button">Enqueue Mail</button>
+                <button id="bulkDeleteBtn" class="btn btn-danger btn-sm" type="button">Delete</button>
+                <button id="bulkClearSelBtn" class="btn btn-secondary btn-sm" type="button">Clear</button>
+              </div>
+            </div>`
+          : ""
+      }
+    `;
+
+    const visible = all.filter((l) => state.crmStageFilter === "All" || (l.stage || "New") === state.crmStageFilter);
+
+    if (state.crmMode === "kanban") {
+      const stages = state.crmStageFilter === "All" ? bs.stages || [] : [state.crmStageFilter];
+      root.innerHTML = `
+        ${toolbar}
+        <div class="kanban-board">
+          ${stages
+            .map((st) => {
+              const items = visible.filter((l) => (l.stage || "New") === st);
+              const color = (bs.stage_colors || {})[st] || "#64748b";
+              return `<div class="kanban-col" data-drop-stage="${esc(st)}">
+                <div class="kanban-col-head" style="border-top:3px solid ${color}">
+                  <span class="kanban-stage-title">${esc(st)}</span>
+                  <span class="kanban-count">${items.length}</span>
+                </div>
+                <div class="kanban-list">
+                  ${
+                    items
+                      .map(
+                        (l) => `<div class="kanban-card" draggable="true" data-bname="${esc(l.business_name)}">
+                          <div class="kanban-card-title">${esc(l.business_name)}</div>
+                          <div class="kanban-card-meta">${esc(l.email || l.phone || l.address || "No contact info")}</div>
+                          <div class="kanban-card-foot">
+                            ${scoreBadge(l.score)}
+                            <span class="approval-meta">${esc(l.group_name || "")}</span>
+                          </div>
+                        </div>`
+                      )
+                      .join("") || `<div class="empty-box" style="padding:14px">Empty stage</div>`
+                  }
+                </div>
+              </div>`;
+            })
+            .join("")}
+        </div>
+      `;
+      root.querySelectorAll(".kanban-card").forEach((card) => {
+        card.onclick = () => openDrawer(card.dataset.bname);
+        card.ondragstart = (ev) => ev.dataTransfer.setData("text/plain", card.dataset.bname);
+      });
+      root.querySelectorAll("[data-drop-stage]").forEach((col) => {
+        col.ondragover = (ev) => {
+          ev.preventDefault();
+          col.classList.add("drag-over");
+        };
+        col.ondragleave = () => col.classList.remove("drag-over");
+        col.ondrop = async (ev) => {
+          ev.preventDefault();
+          col.classList.remove("drag-over");
+          const bname = ev.dataTransfer.getData("text/plain");
+          if (bname) await moveLeadStage(bname, col.dataset.dropStage);
+        };
+      });
+    } else {
+      const sorted = visible.slice().sort((a, b) => {
+        const av = a[state.crmSortKey] ?? "";
+        const bv = b[state.crmSortKey] ?? "";
+        if (typeof av === "number" || typeof bv === "number") return (Number(av) - Number(bv)) * state.crmSortDir;
+        return String(av).localeCompare(String(bv)) * state.crmSortDir;
+      });
+      root.innerHTML = `
+        ${toolbar}
+        <div class="card">
+          <div class="table-wrap">
+            <table class="bx-table">
+              <thead>
+                <tr>
+                  <th class="chk-col"><input type="checkbox" id="chkAllLeads" /></th>
+                  <th><button class="sort-btn" data-sort="business_name">Business</button></th>
+                  <th><button class="sort-btn" data-sort="stage">Stage</button></th>
+                  <th><button class="sort-btn" data-sort="score">Score</button></th>
+                  <th>Email</th>
+                  <th>Phone</th>
+                  <th>Website</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sorted
+                  .map((l) => {
+                    const checked = state.selectedLeads.has(l.business_name) ? "checked" : "";
+                    return `<tr class="${checked ? "row-selected" : ""}">
+                      <td><input type="checkbox" class="chk-lead" data-bname="${esc(l.business_name)}" ${checked} /></td>
+                      <td><strong>${esc(l.business_name)}</strong><div class="approval-meta">${esc(l.address || "")}</div></td>
+                      <td>${stageBadge(l.stage)}</td>
+                      <td>${scoreBadge(l.score)}</td>
+                      <td>${esc(l.email || "-")}</td>
+                      <td>${esc(l.phone || "-")}</td>
+                      <td>${esc(l.website || "-")}</td>
+                      <td><button type="button" class="btn btn-secondary btn-sm btn-row-open" data-bname="${esc(l.business_name)}">Details</button></td>
+                    </tr>`;
+                  })
+                  .join("") || `<tr><td colspan="8">No CRM leads match the current filter.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      const chkAll = $("chkAllLeads");
+      if (chkAll) {
+        chkAll.onchange = () => {
+          if (chkAll.checked) sorted.forEach((l) => state.selectedLeads.add(l.business_name));
+          else state.selectedLeads.clear();
+          renderCrm(root);
+        };
+      }
+      root.querySelectorAll(".chk-lead").forEach((c) => {
+        c.onchange = () => {
+          if (c.checked) state.selectedLeads.add(c.dataset.bname);
+          else state.selectedLeads.delete(c.dataset.bname);
+          renderCrm(root);
+        };
+      });
+      root.querySelectorAll("[data-sort]").forEach((b) => {
+        b.onclick = () => {
+          if (state.crmSortKey === b.dataset.sort) state.crmSortDir *= -1;
+          else {
+            state.crmSortKey = b.dataset.sort;
+            state.crmSortDir = b.dataset.sort === "score" ? -1 : 1;
+          }
+          renderCrm(root);
+        };
+      });
+      root.querySelectorAll(".btn-row-open").forEach((b) => {
+        b.onclick = () => openDrawer(b.dataset.bname);
+      });
+    }
+
+    $("crmModeKanban").onclick = () => setCrmMode("kanban");
+    $("crmModeTable").onclick = () => setCrmMode("table");
+    $("crmStageFilterSel").onchange = (e) => {
+      state.crmStageFilter = e.target.value;
+      renderCrm(root);
+    };
+    $("crmAddBtn").onclick = () => $("btnQuickNewLead").click();
+    $("crmExportXlsx").onclick = () => window.open("/api/export/crm.xlsx", "_blank");
+    $("crmExportCsv").onclick = () => window.open("/api/export/ads.csv", "_blank");
+
+    if (selCount > 0) {
+      $("bulkClearSelBtn").onclick = () => {
+        state.selectedLeads.clear();
+        renderCrm(root);
+      };
+      $("bulkMoveBtn").onclick = async () => {
+        const target = $("bulkTargetStage").value;
+        const res = await apiPost("/api/leads/bulk-stage", {
+          names: Array.from(state.selectedLeads),
+          stage: target,
+        });
+        state.bootstrap.leads = res.leads;
+        state.selectedLeads.clear();
+        showToast(`Moved ${res.updated} leads to ${target}.`);
+        updateChrome();
+        renderCrm(root);
+      };
+      $("bulkDeleteBtn").onclick = async () => {
+        const res = await apiPost("/api/leads/delete", {
+          names: Array.from(state.selectedLeads),
+        });
+        state.bootstrap.leads = res.leads;
+        state.selectedLeads.clear();
+        showToast(`Deleted ${res.deleted} leads.`);
+        updateChrome();
+        renderCrm(root);
+      };
+      $("bulkEnqueueBtn").onclick = async () => {
+        const chosen = (state.bootstrap.leads || []).filter(
+          (l) => state.selectedLeads.has(l.business_name) && (l.email || "").trim()
+        );
+        if (!chosen.length) {
+          showToast("Selected leads do not have email addresses.", true);
+          return;
+        }
+        const res = await apiPost("/api/mail/queue/enqueue", { items: chosen });
+        state.bootstrap.queue_status = res.queue_status || (await apiGet("/api/mail/queue/status"));
+        showToast(`Enqueued ${res.added || 0} leads into Outbox.`);
+        updateChrome();
+      };
+    }
+  }
+
+  async function moveLeadStage(businessName, newStage) {
+    try {
+      const res = await apiPost("/api/leads/stage", { business_name: businessName, stage: newStage });
+      state.bootstrap.leads = res.leads;
+      showToast(`${businessName} -> ${newStage}`);
+      updateChrome();
+      renderView();
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  }
+
+  async function openDrawer(businessName) {
+    const lead = (state.bootstrap.leads || []).find((l) => l.business_name === businessName);
+    if (!lead) return;
+    state.drawerLead = lead;
+    $("drawerBackdrop").hidden = false;
+    $("crmDrawer").hidden = false;
+    $("drawerTitle").textContent = lead.business_name;
+    $("drawerCompanyTag").textContent = `${lead.group_name || "CRM"} | ${scoreBadge(lead.score).replace(/<[^>]+>/g, "")}`;
+
+    $("drawerStageBar").innerHTML = (state.bootstrap.stages || [])
+      .map(
+        (st) =>
+          `<button type="button" class="stage-pill ${(lead.stage || "New") === st ? "active" : ""}" data-dstage="${esc(st)}">${esc(st)}</button>`
+      )
+      .join("");
+    $("drawerStageBar").querySelectorAll("[data-dstage]").forEach((btn) => {
+      btn.onclick = async () => {
+        await moveLeadStage(lead.business_name, btn.dataset.dstage);
+        openDrawer(lead.business_name);
+      };
+    });
+
+    let timeline = [];
+    try {
+      const tl = await apiGet(`/api/leads/timeline?business_name=${encodeURIComponent(lead.business_name)}`);
+      timeline = tl.timeline || [];
+    } catch (_) {}
+
+    $("drawerBody").innerHTML = `
+      <div class="form-grid">
+        <label>Email<input id="drEmail" type="email" value="${esc(lead.email || "")}" /></label>
+        <label>Phone<input id="drPhone" type="text" value="${esc(lead.phone || "")}" /></label>
+        <label>Website<input id="drWeb" type="text" value="${esc(lead.website || "")}" /></label>
+        <label>Address<input id="drAddr" type="text" value="${esc(lead.address || "")}" /></label>
+      </div>
+      <label class="full-label">
+        Account Notes
+        <textarea id="drNotes" rows="3">${esc(lead.notes || "")}</textarea>
+      </label>
+      <div class="toolbar-row" style="margin:12px 0">
+        <button id="drSaveBtn" class="btn btn-primary btn-sm" type="button">Save Changes</button>
+        <button id="drWaBtn" class="btn btn-success btn-sm" type="button">WhatsApp Link</button>
+        <button id="drFocusMapBtn" class="btn btn-secondary btn-sm" type="button">Locate on Map</button>
+        <button id="drDelBtn" class="btn btn-danger btn-sm" type="button">Delete</button>
+      </div>
+      <div class="card card-subtle" style="margin-top:12px">
+        <h4 class="card-title" style="margin-bottom:8px">Activity Timeline</h4>
+        ${
+          timeline.length
+            ? timeline
+                .map(
+                  (t) => `<div class="timeline-item">
+                    <div class="timeline-time">${esc(t.created_at || "")} - ${esc(t.event_type || "")}</div>
+                    <div class="timeline-text">${esc(t.detail || "")}</div>
+                  </div>`
+                )
+                .join("")
+            : `<p class="approval-meta">No timeline events recorded yet.</p>`
+        }
+      </div>
+    `;
+
+    $("drSaveBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/leads/update", {
+          business_name: lead.business_name,
+          stage: lead.stage || "New",
+          email: $("drEmail").value,
+          phone: $("drPhone").value,
+          website: $("drWeb").value,
+          address: $("drAddr").value,
+          notes: $("drNotes").value,
+        });
+        state.bootstrap.leads = res.leads;
+        showToast("Lead record updated.");
+        updateChrome();
+        renderView();
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    $("drWaBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/whatsapp/link", {
+          business_name: lead.business_name,
+          phone: $("drPhone").value || lead.phone,
+        });
+        window.open(res.url, "_blank");
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    $("drFocusMapBtn").onclick = async () => {
+      await apiPost("/api/map/focus", { name: lead.business_name, lat: lead.lat, lng: lead.lng });
+      closeDrawer();
+      navigate("map");
+    };
+    $("drDelBtn").onclick = async () => {
+      const res = await apiPost("/api/leads/delete", { business_name: lead.business_name });
+      state.bootstrap.leads = res.leads;
+      closeDrawer();
+      showToast("Lead deleted.");
+      updateChrome();
+      renderView();
+    };
+  }
+
+  function closeDrawer() {
+    $("drawerBackdrop").hidden = true;
+    $("crmDrawer").hidden = true;
+    state.drawerLead = null;
+  }
+
+  // ── 4. Tasks ────────────────────────────────────────────────
+  function renderTasks(root) {
+    const tasks = state.bootstrap.tasks || [];
+    root.innerHTML = `
+      <div class="grid-split">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Create Follow-Up Task</h3></div>
+          <div class="form-grid">
+            <label>Task Title *<input id="tkTitle" type="text" placeholder="Send commercial proposal deck" /></label>
+            <label>Account / Company<input id="tkCompany" type="text" placeholder="Acme Architecture LLC" /></label>
+            <label>Due Date<input id="tkDue" type="date" /></label>
+            <label>Priority
+              <select id="tkPrio">
+                <option value="Normal">Normal</option>
+                <option value="High">High</option>
+                <option value="Low">Low</option>
+              </select>
+            </label>
+          </div>
+          <label class="full-label">Notes<textarea id="tkNote" rows="2" placeholder="Optional context..."></textarea></label>
+          <button id="tkAddBtn" class="btn btn-primary" style="margin-top:10px" type="button">Add Task</button>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Task Board (${tasks.length})</h3></div>
+          <div class="rec-list">
+            ${
+              tasks
+                .map(
+                  (t) => `<div class="approval-item">
+                    <div>
+                      <div class="approval-title">${esc(t.title)}</div>
+                      <div class="approval-meta">${esc(t.company || "General")} ${t.due_date ? "- Due " + esc(t.due_date) : ""} | Priority: ${esc(t.priority)}</div>
+                    </div>
+                    <div class="toolbar-row">
+                      <select class="tk-status-sel" data-tid="${t.id}">
+                        ${["Pending", "In Progress", "Completed"]
+                          .map((st) => `<option value="${st}" ${t.status === st ? "selected" : ""}>${st}</option>`)
+                          .join("")}
+                      </select>
+                      <button type="button" class="btn btn-danger btn-sm tk-del-btn" data-tid="${t.id}">Del</button>
+                    </div>
+                  </div>`
+                )
+                .join("") || `<div class="empty-box">No tasks created yet.</div>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
+
+    $("tkAddBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/tasks", {
+          title: $("tkTitle").value,
+          company: $("tkCompany").value,
+          due_date: $("tkDue").value,
+          priority: $("tkPrio").value,
+          note: $("tkNote").value,
+        });
+        state.bootstrap.tasks = res.tasks;
+        state.bootstrap.open_task_count = res.open_count;
+        showToast("Task added.");
+        updateChrome();
+        renderTasks(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    root.querySelectorAll(".tk-status-sel").forEach((s) => {
+      s.onchange = async () => {
+        const res = await apiPost("/api/tasks/status", { id: Number(s.dataset.tid), status: s.value });
+        state.bootstrap.tasks = res.tasks;
+        state.bootstrap.open_task_count = res.open_count;
+        updateChrome();
+      };
+    });
+    root.querySelectorAll(".tk-del-btn").forEach((b) => {
+      b.onclick = async () => {
+        const res = await apiPost("/api/tasks/delete", { id: Number(b.dataset.tid) });
+        state.bootstrap.tasks = res.tasks;
+        state.bootstrap.open_task_count = res.open_count;
+        updateChrome();
+        renderTasks(root);
+      };
+    });
+  }
+
+  // ── 5. Lead Discovery (Scraper) ─────────────────────────────
+  function renderScrape(root) {
+    const st = state.bootstrap.scrape_status || {};
+    const defaultCity = (state.bootstrap.app_settings && state.bootstrap.app_settings.default_city) || "Austin";
+    const items = st.items || [];
+
+    root.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">B2B Lead Discovery</h3></div>
+          <label class="full-label">
+            Search Queries (one per line)
+            <textarea id="scQueries" rows="4" placeholder="Architecture studio ${esc(defaultCity)}&#10;Commercial interior design ${esc(defaultCity)}">Architecture studio ${esc(defaultCity)}</textarea>
+          </label>
+          <div class="form-grid" style="margin-top:10px">
+            <label>Discovery Engine
+              <select id="scEngine">
+                <option value="osm">OpenStreetMap (Keyless Overpass)</option>
+                <option value="maps">Google Maps (Selenium)</option>
+              </select>
+            </label>
+            <label>Quota per Query
+              <input id="scQuota" type="number" min="1" max="80" value="15" />
+            </label>
+          </div>
+          <label class="check-line"><input id="scAutoSave" type="checkbox" checked /> Automatically upsert discovered leads into SQLite CRM</label>
+          <div class="toolbar-row" style="margin-top:12px">
+            <button id="scStartBtn" class="btn btn-primary" type="button" ${st.running ? "disabled" : ""}>Start Discovery</button>
+            <button id="scStopBtn" class="btn btn-danger" type="button" ${st.running ? "" : "disabled"}>Stop</button>
+          </div>
+          <p class="status-note" id="scStatusLine" style="margin-top:10px">${esc(st.status || "Idle")}</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Discovered Candidates (${items.length})</h3>
+            <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">View on 3D Map</button>
+          </div>
+          <div class="table-wrap">
+            <table class="bx-table">
+              <thead><tr><th>Business</th><th>Score</th><th>Email</th><th>Phone</th><th>Website</th></tr></thead>
+              <tbody>
+                ${items
+                  .map(
+                    (it) => `<tr>
+                      <td><strong>${esc(it.business_name)}</strong></td>
+                      <td>${scoreBadge(it.score)}</td>
+                      <td>${esc(it.email || "-")}</td>
+                      <td>${esc(it.phone || "-")}</td>
+                      <td>${esc(it.website || "-")}</td>
+                    </tr>`
+                  )
+                  .join("") || `<tr><td colspan="5">Run a discovery query to populate candidates here.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    $("scStartBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/scrape/start", {
+          queries: $("scQueries").value,
+          engine: $("scEngine").value,
+          count: Number($("scQuota").value || 15),
+          auto_save: $("scAutoSave").checked,
+        });
+        state.bootstrap.scrape_status = res.status;
+        startScrapePolling();
+        renderScrape(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    $("scStopBtn").onclick = async () => {
+      await apiPost("/api/scrape/stop", {});
+      showToast("Stop signal sent to discovery worker.");
+    };
+    $("scPushMapBtn").onclick = () => navigate("map");
+    if (st.running) startScrapePolling();
+  }
+
+  function startScrapePolling() {
+    clearInterval(state.scrapePollTimer);
+    state.scrapePollTimer = setInterval(async () => {
+      try {
+        const st = await apiGet("/api/scrape/status");
+        state.bootstrap.scrape_status = st;
+        if (!st.running) {
+          clearInterval(state.scrapePollTimer);
+          await refreshBootstrap();
+        }
+        if (state.view === "scrape") renderScrape($("viewRoot"));
+      } catch (_) {}
+    }, 1800);
+  }
+
+  // ── 6. OpenFreeMap 3D Territory View ────────────────────────
+  function renderMap(root) {
+    const leads = state.bootstrap.leads || [];
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:12px">
+        <div class="crm-toolbar" style="margin-bottom:0">
+          <div class="toolbar-row">
+            <select id="mapFocusSel">
+              <option value="">Select lead to focus...</option>
+              ${leads.map((l) => `<option value="${esc(l.business_name)}">${esc(l.business_name)}</option>`).join("")}
+            </select>
+            <button id="mapFocusBtn" class="btn btn-primary btn-sm" type="button">Focus</button>
+            <button id="mapRouteBtn" class="btn btn-teal btn-sm" type="button">Compute Nearest Route</button>
+            <button id="mapGeocodeBtn" class="btn btn-secondary btn-sm" type="button">Geocode Missing</button>
+          </div>
+          <a href="/map-viewer" target="_blank" class="btn btn-secondary btn-sm">Open Fullscreen Map</a>
+        </div>
+      </div>
+      <iframe id="mapFrame" class="map-frame" src="/map-viewer?t=${Date.now()}" title="OpenFreeMap 3D Territory Viewer"></iframe>
+    `;
+
+    $("mapFocusBtn").onclick = async () => {
+      const name = $("mapFocusSel").value;
+      const lead = leads.find((l) => l.business_name === name);
+      if (!lead) return;
+      await apiPost("/api/map/focus", { name: lead.business_name, lat: lead.lat, lng: lead.lng });
+      $("mapFrame").contentWindow.location.reload();
+    };
+    $("mapRouteBtn").onclick = async () => {
+      const res = await apiPost("/api/map/route", {});
+      showToast(`Route planned across ${res.count} geocoded stops.`);
+      $("mapFrame").contentWindow.location.reload();
+    };
+    $("mapGeocodeBtn").onclick = async () => {
+      await apiPost("/api/map/geocode-missing", { limit: 25 });
+      showToast("Background geocoding started.");
+    };
+  }
+
+  // ── 7. Mail Studio ──────────────────────────────────────────
+  function renderMail(root) {
+    const bs = state.bootstrap;
+    const prof = activeProfile();
+    const tpls = bs.sector_templates || {};
+    const firstKey = Object.keys(tpls)[0] || "general";
+    const curTpl = tpls[firstKey] || {};
+    const initialBody = `${curTpl.intro || ""}\n\n${(curTpl.bullets || []).map((b) => "- " + b).join("\n")}\n\n${curTpl.closing || ""}`.trim();
+
+    root.innerHTML = `
+      <div class="grid-split">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Mail Composer</h3>
+            <span class="badge badge-info">Sender: ${esc(prof.smtp_email || "Configure in Settings")}</span>
+          </div>
+          <div class="form-grid">
+            <label>Sector Template
+              <select id="mlSector">
+                ${Object.values(tpls)
+                  .map((t) => `<option value="${esc(t.key)}">${esc(t.label)}</option>`)
+                  .join("")}
+              </select>
+            </label>
+            <label>Layout Format
+              <select id="mlFormat">
+                ${(bs.mail_formats || []).map((f) => `<option value="${esc(f)}" ${prof.default_mail_format === f ? "selected" : ""}>${esc(f)}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+          <label class="full-label">Subject Line<input id="mlSubject" type="text" placeholder="Leave blank for rotated spintax subject" /></label>
+          <label class="full-label" style="margin-top:8px">
+            Email Body ({business_name} &amp; {option1|option2} supported)
+            <textarea id="mlBody" rows="9">${esc(initialBody)}</textarea>
+          </label>
+          <div class="toolbar-row" style="margin-top:10px">
+            <label class="check-line"><input id="mlLogo" type="checkbox" checked /> Attach inline logo</label>
+            <label class="check-line"><input id="mlPers" type="checkbox" checked /> Smart greeting</label>
+          </div>
+          <div class="toolbar-row" style="margin-top:12px">
+            <button id="mlPreviewBtn" class="btn btn-primary btn-sm" type="button">Render Preview</button>
+            <button id="mlSpamBtn" class="btn btn-secondary btn-sm" type="button">Spam Risk Check</button>
+            <button id="mlReviseBtn" class="btn btn-secondary btn-sm" type="button">Polish Draft</button>
+            <button id="mlTestBtn" class="btn btn-teal btn-sm" type="button">Send Test Email</button>
+            <button id="mlEnqueueAllBtn" class="btn btn-success btn-sm" type="button">Enqueue Eligible Leads</button>
+          </div>
+          <div id="mlDiagnostics" class="status-note" style="margin-top:10px"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Live HTML Preview</h3>
+            <button id="mlDnsBtn" class="btn btn-secondary btn-sm" type="button">Check Domain SPF/DMARC</button>
+          </div>
+          <iframe id="mlPreviewFrame" class="mail-preview-frame" title="Email HTML preview"></iframe>
+        </div>
+      </div>
+    `;
+
+    $("mlSector").onchange = () => {
+      const t = tpls[$("mlSector").value];
+      if (!t) return;
+      $("mlBody").value = `${t.intro || ""}\n\n${(t.bullets || []).map((b) => "- " + b).join("\n")}\n\n${t.closing || ""}`.trim();
+    };
+
+    const runPreview = async () => {
+      try {
+        const res = await apiPost("/api/mail/preview", {
+          sector: $("mlSector").value,
+          mail_format: $("mlFormat").value,
+          subject: $("mlSubject").value,
+          body_text: $("mlBody").value,
+          attach_logo: $("mlLogo").checked,
+          personalize: $("mlPers").checked,
+        });
+        $("mlPreviewFrame").srcdoc = res.html || `<pre>${esc(res.plain_text)}</pre>`;
+        $("mlDiagnostics").textContent = `Preview subject: ${res.subject}`;
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    $("mlPreviewBtn").onclick = runPreview;
+
+    $("mlSpamBtn").onclick = async () => {
+      const res = await apiPost("/api/mail/spam-check", {
+        subject: $("mlSubject").value,
+        body_text: $("mlBody").value,
+      });
+      const a = res.analysis || {};
+      $("mlDiagnostics").textContent = `Spam Risk: ${a.risk_level || "Unknown"} (Score: ${a.score || 0}/100) — ${(a.warnings || []).join("; ") || "Clean B2B phrasing."}`;
+    };
+
+    $("mlReviseBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/mail/revise", { text: $("mlBody").value });
+        $("mlBody").value = res.revised_text || $("mlBody").value;
+        showToast("Draft updated.");
+        runPreview();
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    $("mlTestBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/mail/send-test", {
+          mail_format: $("mlFormat").value,
+          attach_logo: $("mlLogo").checked,
+          body_text: $("mlBody").value,
+        });
+        showToast(res.message || "Test email sent.");
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    $("mlDnsBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/mail/health-check", {});
+        const d = res.dns || {};
+        $("mlDiagnostics").textContent = `Domain ${d.domain || "-"}: SPF=${d.spf ? "OK" : "Missing"}, DMARC=${d.dmarc ? "OK" : "Missing"}, MX=${d.mx ? "OK" : "Missing"}`;
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    $("mlEnqueueAllBtn").onclick = async () => {
+      const leads = (state.bootstrap.leads || []).filter((l) => (l.email || "").trim());
+      if (!leads.length) {
+        showToast("No CRM leads with email addresses found.", true);
+        return;
+      }
+      const res = await apiPost("/api/mail/queue/enqueue", {
+        items: leads,
+        subject: $("mlSubject").value,
+        body_text: $("mlBody").value,
+        mail_format: $("mlFormat").value,
+        attach_logo: $("mlLogo").checked,
+        personalize: $("mlPers").checked,
+      });
+      state.bootstrap.queue_status = await apiGet("/api/mail/queue/status");
+      showToast(`Added ${res.added || 0} leads to outbox queue (skipped ${res.skipped || 0}).`);
+      updateChrome();
+    };
+
+    runPreview();
+  }
+
+  // ── 8. Outbox Queue & IMAP Tracker ──────────────────────────
+  function renderQueue(root) {
+    const qs = state.bootstrap.queue_status || {};
+    const im = state.bootstrap.imap_status || {};
+    const items = qs.items || [];
+
+    root.innerHTML = `
+      <div class="health-strip">
+        <div class="health-metrics">
+          <div class="health-metric-item"><strong>${qs.queued || 0}</strong> Queued</div>
+          <div class="health-metric-item"><strong>${qs.sent || 0}</strong> Sent</div>
+          <div class="health-metric-item"><strong>${qs.failed || 0}</strong> Failed</div>
+          <div class="health-metric-item"><strong>${qs.bounced || 0}</strong> Bounced</div>
+          <div class="health-metric-item"><strong>${qs.sent_today || 0}/${qs.daily_limit || 35}</strong> Daily Quota</div>
+        </div>
+        <div class="toolbar-row">
+          <button id="qStartAutoBtn" class="btn btn-primary btn-sm" type="button" ${qs.running ? "disabled" : ""}>Start Auto Drip</button>
+          <button id="qPauseBtn" class="btn btn-secondary btn-sm" type="button" ${qs.running ? "" : "disabled"}>Pause</button>
+          <button id="qSendOneBtn" class="btn btn-teal btn-sm" type="button">Send Next One</button>
+          <button id="qRetryBtn" class="btn btn-secondary btn-sm" type="button">Retry Failed</button>
+          <button id="qClearBtn" class="btn btn-danger btn-sm" type="button">Clear Completed</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Outbox Queue</h3>
+            <a href="/api/mail/queue/eml" class="btn btn-secondary btn-sm">Download Next .EML</a>
+          </div>
+          <div class="table-wrap">
+            <table class="bx-table">
+              <thead><tr><th>Business</th><th>Email</th><th>Status</th><th>Detail</th></tr></thead>
+              <tbody>
+                ${items
+                  .map(
+                    (it) => `<tr>
+                      <td><strong>${esc(it.business_name)}</strong></td>
+                      <td>${esc(it.email)}</td>
+                      <td><span class="badge">${esc(it.status)}</span></td>
+                      <td class="approval-meta">${esc(it.error_msg || it.scheduled_at || "")}</td>
+                    </tr>`
+                  )
+                  .join("") || `<tr><td colspan="4">Outbox queue is empty. Enqueue leads from CRM or Mail Studio.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">IMAP Reply &amp; Bounce Tracker</h3>
+            <button id="imCheckBtn" class="btn btn-primary btn-sm" type="button">Check Inbox Now</button>
+          </div>
+          <div class="kv-list">
+            <div class="kv-key">Last Poll</div><div class="kv-val">${esc(im.last_check || "Never")}</div>
+            <div class="kv-key">Detected Bounces</div><div class="kv-val">${im.bounces_marked || 0}</div>
+            <div class="kv-key">Detected Replies</div><div class="kv-val">${im.replies_found || 0}</div>
+            <div class="kv-key">Last Summary</div><div class="kv-val">${esc(im.last_summary || "Idle")}</div>
+          </div>
+          <div class="toolbar-row" style="margin-top:12px">
+            <button id="imTestBtn" class="btn btn-secondary btn-sm" type="button">Test IMAP Connection</button>
+            <button id="imToggleBtn" class="btn btn-secondary btn-sm" type="button">${im.auto_polling ? "Disable Auto-Poll" : "Enable Auto-Poll"}</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    $("qStartAutoBtn").onclick = async () => {
+      try {
+        await apiPost("/api/mail/queue/start", { mode: "auto", batch_size: 10 });
+        showToast("Auto drip worker started.");
+        refreshBootstrap();
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    $("qPauseBtn").onclick = async () => {
+      await apiPost("/api/mail/queue/pause", {});
+      showToast("Outbox worker paused.");
+      refreshBootstrap();
+    };
+    $("qSendOneBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/mail/queue/send-one", {});
+        showToast(res.message || "Sent queued message.");
+        refreshBootstrap();
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    $("qRetryBtn").onclick = async () => {
+      await apiPost("/api/mail/queue/retry-failed", {});
+      showToast("Re-queued failed deliveries.");
+      refreshBootstrap();
+    };
+    $("qClearBtn").onclick = async () => {
+      await apiPost("/api/mail/queue/clear", { only_completed: true });
+      showToast("Cleared completed queue items.");
+      refreshBootstrap();
+    };
+    $("imCheckBtn").onclick = async () => {
+      const res = await apiPost("/api/imap/check-now", {});
+      state.bootstrap.imap_status = res.imap_status;
+      showToast("Inbox scanned.");
+      renderQueue(root);
+    };
+    $("imTestBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/imap/test", {});
+        showToast(res.message || "IMAP connected.");
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    $("imToggleBtn").onclick = async () => {
+      const res = await apiPost("/api/imap/toggle-auto", { enabled: !im.auto_polling });
+      state.bootstrap.imap_status = res.imap_status;
+      renderQueue(root);
+    };
+  }
+
+  // ── 9. SEO & GEO Audit ──────────────────────────────────────
+  function renderSeo(root) {
+    const defUrl = defaultSiteDomain();
+    const s = state.lastSeoData;
+    const g = state.lastGeoData;
+
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><h3 class="card-title">Technical SEO &amp; GEO Readiness Audit</h3></div>
+        <div class="toolbar-row">
+          <input id="seoUrlInput" type="url" value="${esc(defUrl)}" style="flex:1;min-width:260px" placeholder="https://company.example" />
+          <button id="seoRunBtn" class="btn btn-primary" type="button">Analyze SEO + GEO</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h4 class="card-title">Technical SEO Signals</h4>
+          ${
+            s
+              ? `<div class="kv-list" style="margin-top:10px">
+                  <div class="kv-key">Title</div><div class="kv-val">${esc(s.title || "-")}</div>
+                  <div class="kv-key">Trust Score</div><div class="kv-val"><strong>${s.trust_score || 0}/100</strong></div>
+                  <div class="kv-key">Tech Stack</div><div class="kv-val">${esc((s.tech_stack || []).join(", ") || "Standard HTML")}</div>
+                  <div class="kv-key">Headings (H1)</div><div class="kv-val">${esc((s.h1 || []).slice(0, 3).join(" | ") || "-")}</div>
+                  <div class="kv-key">Sector Hint</div><div class="kv-val">${esc(s.sector || "General")}</div>
+                </div>`
+              : `<p class="approval-meta">Run an audit to inspect meta headers, H1 structure, tech stack, and trust score.</p>`
+          }
+        </div>
+        <div class="card">
+          <h4 class="card-title">AI Search &amp; GEO Readiness</h4>
+          ${
+            g
+              ? `<div class="kv-list" style="margin-top:10px">
+                  <div class="kv-key">GEO Score</div><div class="kv-val"><strong>${g.score || 0}/100</strong> (${esc(g.tier || "-")})</div>
+                  <div class="kv-key">Summary</div><div class="kv-val">${esc(g.summary || "-")}</div>
+                  <div class="kv-key">Findings</div><div class="kv-val">${esc((g.recommendations || g.checks || []).slice(0, 4).join(" | ") || "Complete")}</div>
+                </div>`
+              : `<p class="approval-meta">Evaluates JSON-LD Schema, llms.txt availability, answer density, and citation structure.</p>`
+          }
+        </div>
+      </div>
+    `;
+
+    $("seoRunBtn").onclick = async () => {
+      const targetUrl = $("seoUrlInput").value.trim();
+      try {
+        showToast("Running SEO and GEO inspection...");
+        const [seoRes, geoRes] = await Promise.all([
+          apiPost("/api/seo/competitor", { url: targetUrl }),
+          apiPost("/api/seo/geo", { url: targetUrl }),
+        ]);
+        state.lastSeoData = seoRes.data;
+        state.lastGeoData = geoRes.data;
+        renderSeo(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+  }
+
+  // ── 10. Company Compare ─────────────────────────────────────
+  function renderCompare(root) {
+    const c = state.lastCompareData;
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><h3 class="card-title">Side-by-Side Company Benchmark</h3></div>
+        <div class="form-grid">
+          <label>Company A URL<input id="cmpUrlA" type="url" value="${esc(defaultSiteDomain())}" /></label>
+          <label>Company B URL<input id="cmpUrlB" type="url" value="https://example.org" /></label>
+        </div>
+        <div class="toolbar-row">
+          <input id="cmpKw" type="text" placeholder="Optional target keyword (e.g. modular office partitions)" style="flex:1" />
+          <button id="cmpRunBtn" class="btn btn-primary" type="button">Compare Websites</button>
+        </div>
+      </div>
+      ${
+        c
+          ? `<div class="compare-hero">
+              <div class="card compare-side">
+                <div class="compare-domain">${esc(c.domain_a || "Company A")}</div>
+                <div class="compare-score-big">${c.score_a ?? "-"}</div>
+              </div>
+              <div class="compare-vs">VS</div>
+              <div class="card compare-side">
+                <div class="compare-domain">${esc(c.domain_b || "Company B")}</div>
+                <div class="compare-score-big">${c.score_b ?? "-"}</div>
+              </div>
+            </div>
+            <div class="card">
+              <h4 class="card-title">Comparison Verdict: <span class="winner">${esc(c.winner || "Balanced")}</span></h4>
+              <p class="status-note">${esc(c.summary || "")}</p>
+            </div>`
+          : `<div class="empty-box">Enter two domains to compare authority, speed, GEO readiness, and SEO metadata side-by-side.</div>`
+      }
+    `;
+
+    $("cmpRunBtn").onclick = async () => {
+      try {
+        showToast("Comparing both domains...");
+        const res = await apiPost("/api/compare/companies", {
+          url_a: $("cmpUrlA").value,
+          url_b: $("cmpUrlB").value,
+          keyword: $("cmpKw").value,
+        });
+        state.lastCompareData = res.data;
+        renderCompare(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+  }
+
+  // ── 11. Domain & Traffic ────────────────────────────────────
+  function renderDomain(root) {
+    const d = state.lastDomainData;
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><h3 class="card-title">Domain Authority &amp; Traffic Intelligence</h3></div>
+        <div class="toolbar-row">
+          <input id="domUrl" type="url" value="${esc(defaultSiteDomain())}" style="flex:1" />
+          <input id="domKw" type="text" placeholder="SERP keyword (optional)" style="width:240px" />
+          <button id="domRunBtn" class="btn btn-primary" type="button">Inspect Domain</button>
+        </div>
+      </div>
+      ${
+        d
+          ? `<div class="grid-3">
+              <div class="card"><div class="kpi-label">Domain Authority</div><div class="kpi-value">${(d.authority && d.authority.da_score) ?? 0}</div><p class="approval-meta">${esc((d.authority && d.authority.level) || "")}</p></div>
+              <div class="card"><div class="kpi-label">Archive Age</div><div class="kpi-value">${(d.age && d.age.age_years) ?? 0} yrs</div><p class="approval-meta">First seen: ${esc((d.age && d.age.first_seen) || "Unknown")}</p></div>
+              <div class="card"><div class="kpi-label">Est. Backlinks</div><div class="kpi-value">${(d.backlinks && d.backlinks.estimated_backlinks) ?? 0}</div><p class="approval-meta">CMS: ${esc((d.traffic && d.traffic.cms) || "Detected")}</p></div>
+            </div>`
+          : `<div class="empty-box">Analyze domain age, estimated backlinks, CommonCrawl presence, CMS stack, and live SERP ranking.</div>`
+      }
+    `;
+
+    $("domRunBtn").onclick = async () => {
+      try {
+        showToast("Inspecting domain footprint...");
+        const res = await apiPost("/api/domain/analyze", {
+          url: $("domUrl").value,
+          keyword: $("domKw").value,
+        });
+        state.lastDomainData = res.data;
+        renderDomain(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+  }
+
+  // ── 12. Regional Competitor Audit ───────────────────────────
+  function renderCompetitors(root) {
+    const cs = state.bootstrap.competitor_status || {};
+    const defaultCity = (state.bootstrap.app_settings && state.bootstrap.app_settings.default_city) || "Austin";
+    const items = cs.items || [];
+
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><h3 class="card-title">Regional Competitor Discovery &amp; PDF Report</h3></div>
+        <div class="toolbar-row">
+          <input id="rkQuery" type="text" placeholder="Niche query (e.g. Architecture studio)" value="${esc(cs.query || "")}" style="flex:1" />
+          <input id="rkCity" type="text" placeholder="City" value="${esc(cs.city || defaultCity)}" style="width:180px" />
+          <button id="rkStartBtn" class="btn btn-primary" type="button" ${cs.running ? "disabled" : ""}>Audit Competitors</button>
+          <a href="/api/competitors/pdf-download" target="_blank" class="btn btn-secondary">Export PDF Report</a>
+        </div>
+        <p class="status-note" style="margin-top:8px">${esc(cs.status || "Idle")}</p>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table class="bx-table">
+            <thead><tr><th>Competitor</th><th>Rating</th><th>Website</th><th>Strengths</th></tr></thead>
+            <tbody>
+              ${items
+                .map(
+                  (it) => `<tr>
+                    <td><strong>${esc(it.company || "-")}</strong><div class="approval-meta">${esc(it.address || "")}</div></td>
+                    <td>${esc(it.rating || "-")} (${esc(it.review_count || 0)})</td>
+                    <td>${esc(it.website || "-")}</td>
+                    <td>${esc((it.strengths || []).join(", ") || "-")}</td>
+                  </tr>`
+                )
+                .join("") || `<tr><td colspan="4">Run a regional audit to inspect competitors and push pins to OpenFreeMap.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    $("rkStartBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/competitors/start", {
+          query: $("rkQuery").value,
+          city: $("rkCity").value,
+        });
+        state.bootstrap.competitor_status = res.status;
+        startCompetitorPolling();
+        renderCompetitors(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    if (cs.running) startCompetitorPolling();
+  }
+
+  function startCompetitorPolling() {
+    clearInterval(state.competitorPollTimer);
+    state.competitorPollTimer = setInterval(async () => {
+      try {
+        const cs = await apiGet("/api/competitors/status");
+        state.bootstrap.competitor_status = cs;
+        if (!cs.running) clearInterval(state.competitorPollTimer);
+        if (state.view === "competitors") renderCompetitors($("viewRoot"));
+      } catch (_) {}
+    }, 1800);
+  }
+
+  // ── 13. AI Site Chat ────────────────────────────────────────
+  function renderChat(root) {
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><h3 class="card-title">AI Website Research Assistant</h3></div>
+        <div class="toolbar-row">
+          <input id="chUrl" type="url" value="${esc(state.loadedChatUrl || defaultSiteDomain())}" style="flex:1" />
+          <button id="chLoadBtn" class="btn btn-primary" type="button">Load Website Text</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="rec-list" id="chMessages" style="max-height:320px;overflow:auto;margin-bottom:12px">
+          ${state.chatHistory
+            .map(
+              (m) => `<div class="approval-item">
+                <div>
+                  <div class="approval-meta">${m.role === "user" ? "YOU" : "AI ASSISTANT"}</div>
+                  <div class="timeline-text">${esc(m.content)}</div>
+                </div>
+              </div>`
+            )
+            .join("") || `<div class="empty-box">Load a target company URL and ask strategic B2B sales or positioning questions.</div>`}
+        </div>
+        <div class="toolbar-row">
+          <input id="chAskInput" type="text" placeholder="What services does this firm offer and how should we pitch them?" style="flex:1" />
+          <button id="chAskBtn" class="btn btn-teal" type="button">Ask AI</button>
+        </div>
+      </div>
+    `;
+
+    $("chLoadBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/chat/load-site", { url: $("chUrl").value });
+        state.loadedChatUrl = res.url;
+        showToast(`Loaded ${res.char_count} characters from ${res.title}`);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    $("chAskBtn").onclick = async () => {
+      const q = $("chAskInput").value.trim();
+      if (!q) return;
+      try {
+        const res = await apiPost("/api/chat/ask", {
+          url: state.loadedChatUrl || $("chUrl").value,
+          history: state.chatHistory,
+          question: q,
+        });
+        state.chatHistory.push({ role: "user", content: q });
+        state.chatHistory.push({ role: "assistant", content: res.answer });
+        renderChat(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+  }
+
+  // ── 14. Settings & .env Config ──────────────────────────────
+  function renderSettings(root) {
+    const bs = state.bootstrap;
+    const comp = bs.active_company;
+    const prof = activeProfile();
+    const keys = bs.api_keys || {};
+
+    root.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Company Profile &amp; SMTP (.env)</h3>
+            <span class="badge badge-info">${esc(comp)}</span>
+          </div>
+          <div class="form-grid">
+            <label>Display Name<input id="stName" type="text" value="${esc(prof.display_name || "")}" /></label>
+            <label>Brand Color<input id="stColor" type="text" value="${esc(prof.color || "#0f4fb8")}" /></label>
+            <label>SMTP Email<input id="stMail" type="email" value="${esc(prof.smtp_email || "")}" /></label>
+            <label>SMTP Password (${esc(prof.smtp_password_hint || "unset")})
+              <input id="stPass" type="password" placeholder="Leave blank to keep existing" />
+            </label>
+            <label>SMTP Host<input id="stSmtpHost" type="text" value="${esc(prof.smtp_host || "")}" /></label>
+            <label>SMTP Port<input id="stSmtpPort" type="number" value="${esc(prof.smtp_port || 465)}" /></label>
+            <label>IMAP Host<input id="stImapHost" type="text" value="${esc(prof.imap_host || "")}" /></label>
+            <label>Phone<input id="stPhone" type="text" value="${esc(prof.phone || "")}" /></label>
+            <label>Website<input id="stWeb" type="text" value="${esc(prof.website || "")}" /></label>
+            <label>Address<input id="stAddr" type="text" value="${esc(prof.address || "")}" /></label>
+          </div>
+          <label class="full-label">Signature Title<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
+          <div class="toolbar-row" style="margin-top:12px">
+            <button id="stSaveProfBtn" class="btn btn-primary" type="button">Save Profile to .env</button>
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer">
+              Upload Logo
+              <input id="stLogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" style="display:none" />
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">OpenRouter AI Models (.env)</h3>
+            <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button">Clear Maps Cache (${(bs.cache_stats && bs.cache_stats.total) || 0})</button>
+          </div>
+          ${Object.entries(keys)
+            .map(
+              ([role, info]) => `<div class="card card-subtle" style="margin-bottom:10px">
+                <div class="card-head" style="margin-bottom:6px">
+                  <strong>${esc(role.toUpperCase())}</strong>
+                  <span class="badge ${info.has_key ? "badge-ok" : ""}">${esc(info.key_hint || "Not set")}</span>
+                </div>
+                <div class="form-grid" style="margin-bottom:0">
+                  <label>Model<input class="ak-model" data-role="${esc(role)}" type="text" value="${esc(info.model || "")}" /></label>
+                  <label>API Key<input class="ak-key" data-role="${esc(role)}" type="password" placeholder="Paste new OpenRouter key to update" /></label>
+                </div>
+              </div>`
+            )
+            .join("")}
+          <div class="toolbar-row" style="margin-top:10px">
+            <button id="stSaveKeysBtn" class="btn btn-primary" type="button">Save AI Keys to .env</button>
+            <button id="stTestKeyBtn" class="btn btn-teal" type="button">Verify SEO Key</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    $("stSaveProfBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/profiles/save", {
+          company: comp,
+          display_name: $("stName").value,
+          color: $("stColor").value,
+          smtp_email: $("stMail").value,
+          smtp_password: $("stPass").value,
+          smtp_host: $("stSmtpHost").value,
+          smtp_port: Number($("stSmtpPort").value || 465),
+          imap_host: $("stImapHost").value,
+          phone: $("stPhone").value,
+          website: $("stWeb").value,
+          address: $("stAddr").value,
+          signature_title: $("stSig").value,
+        });
+        state.bootstrap = res.bootstrap;
+        showToast("Company profile saved to local .env.");
+        updateChrome();
+        renderSettings(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    $("stLogoFile").onchange = (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const res = await apiPost("/api/profiles/upload-logo", {
+            company: comp,
+            filename: f.name,
+            data_url: reader.result,
+          });
+          state.bootstrap = res.bootstrap;
+          showToast("Company logo updated.");
+          updateChrome();
+          renderSettings(root);
+        } catch (e) {
+          showToast(e.message, true);
+        }
+      };
+      reader.readAsDataURL(f);
+    };
+
+    $("stSaveKeysBtn").onclick = async () => {
+      const payload = {};
+      root.querySelectorAll(".ak-model").forEach((el) => {
+        const role = el.dataset.role;
+        payload[role] = payload[role] || {};
+        payload[role].model = el.value;
+      });
+      root.querySelectorAll(".ak-key").forEach((el) => {
+        const role = el.dataset.role;
+        payload[role] = payload[role] || {};
+        if (el.value.trim()) payload[role].key = el.value.trim();
+      });
+      const res = await apiPost("/api/api-keys/save", { api_keys: payload });
+      state.bootstrap.api_keys = res.api_keys;
+      showToast("OpenRouter configuration saved to .env.");
+      renderSettings(root);
+    };
+
+    $("stTestKeyBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/api-keys/test", { role: "seo" });
+        showToast(res.message || "Key verified.");
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    $("stClearCacheBtn").onclick = async () => {
+      const res = await apiPost("/api/cache/clear", {});
+      state.bootstrap.cache_stats = res.stats;
+      showToast("Maps cache cleared.");
+      renderSettings(root);
+    };
+  }
+
+  // ── Bootstrap & Event Wiring ────────────────────────────────
+  async function refreshBootstrap() {
+    state.bootstrap = await apiGet("/api/bootstrap");
+    updateChrome();
+    renderView();
+  }
+
+  function tickClock() {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    $("fxClock").textContent = `${hh}:${mm}`;
+  }
+
+  function wireGlobalEvents() {
+    $("btnCollapseNav").onclick = () => $("appShell").classList.toggle("nav-collapsed");
+    $("btnWordmarkHome").onclick = () => navigate("dashboard");
+    $("btnOpenHub").onclick = () => navigate("hub");
+    $("btnOpenSettings").onclick = () => navigate("settings");
+    $("btnNavOpenMap").onclick = () => navigate("map");
+    $("btnCloseDrawer").onclick = closeDrawer;
+    $("drawerBackdrop").onclick = closeDrawer;
+
+    $("sbBtnRefresh").onclick = () => refreshBootstrap().then(() => showToast("Workspace synced."));
+    $("sbBtnQueue").onclick = () => navigate("queue");
+    $("sbBtnCompare").onclick = () => navigate("compare");
+    $("sbBtnMap").onclick = () => navigate("map");
+
+    $("globalSearch").oninput = () => renderView();
+
+    $("companySwitch").onchange = async (e) => {
+      try {
+        const res = await apiPost("/api/profiles/select", { company: e.target.value });
+        state.bootstrap = res.bootstrap;
+        showToast(`Switched active company to ${e.target.value}.`);
+        updateChrome();
+        renderView();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    $("btnQuickNewLead").onclick = () => {
+      $("newLeadForm").reset();
+      $("newLeadDialog").showModal();
+    };
+    $("btnCancelNewLead").onclick = () => $("newLeadDialog").close();
+    $("newLeadForm").onsubmit = async (ev) => {
+      ev.preventDefault();
+      try {
+        const res = await apiPost("/api/leads", {
+          business_name: $("nlName").value,
+          stage: $("nlStage").value,
+          email: $("nlMail").value,
+          phone: $("nlPhone").value,
+          website: $("nlWeb").value,
+          address: $("nlAddress").value,
+          notes: $("nlNote").value,
+        });
+        state.bootstrap.leads = res.leads;
+        $("newLeadDialog").close();
+        showToast("Lead added to CRM.");
+        updateChrome();
+        renderView();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    tickClock();
+    setInterval(tickClock, 15000);
+    wireGlobalEvents();
+    try {
+      await refreshBootstrap();
+    } catch (err) {
+      $("viewRoot").innerHTML = `<div class="card"><h3>Failed to initialize Findix24</h3><p>${esc(err.message)}</p></div>`;
+    }
+  });
+})();
