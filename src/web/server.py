@@ -768,7 +768,12 @@ class Findix24Server:
             mailer = MailerService()
             smtp = None
             try:
-                smtp = mailer.connect_smtp()
+                smtp, conn_err = mailer.connect_smtp()
+                if not smtp:
+                    with self._lock:
+                        self._bulk_mail_state["running"] = False
+                        self._bulk_mail_state["status"] = f"SMTP connection failed: {conn_err}"
+                    return
                 for item in targets:
                     if self._bulk_mail_stop.is_set():
                         break
@@ -1181,7 +1186,9 @@ class Findix24Server:
             mailer = MailerService()
             smtp = None
             try:
-                smtp = mailer.connect_smtp()
+                smtp, conn_err = mailer.connect_smtp()
+                if not smtp:
+                    return 400, {"ok": False, "error": conn_err or "SMTP connection failed."}
                 msg = mailer.prepare_email(
                     business_name=bname,
                     email_addr=to_addr,
