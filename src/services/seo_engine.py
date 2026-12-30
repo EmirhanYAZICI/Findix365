@@ -8,7 +8,6 @@ import urllib.robotparser
 
 import requests
 from bs4 import BeautifulSoup
-from pytrends.request import TrendReq
 
 from src.core.config import APP_SETTINGS
 from src.core.logger import get_logger
@@ -79,6 +78,7 @@ class SEOEngine:
     if not self._pytrends_init:
       self._pytrends_init = True
       try:
+        from pytrends.request import TrendReq
         lang = APP_SETTINGS.get("search_lang", "en")
         hl = "en-US" if lang == "en" else lang
         self.pytrends = TrendReq(hl=hl, tz=0, timeout=(5, 10))

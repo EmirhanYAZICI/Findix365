@@ -26,6 +26,9 @@
     lastDomainData: null,
     lastTrafficData: null,
     lastTrendsData: null,
+    logoCacheKey: "",
+    logoVersion: 1,
+    searchTimer: null,
   };
 
   const NAV_GROUPS = [
@@ -262,13 +265,13 @@
     const n = Number(score || 0);
     if (n >= 70) return `<span class="badge badge-hot">Hot (${n})</span>`;
     if (n >= 40) return `<span class="badge badge-info">Warm (${n})</span>`;
-    return `<span class="badge">Cold (${n})</span>`;
+    return `<span class="badge badge-muted">Cold (${n})</span>`;
   }
 
   function stageBadge(stage) {
     const colors = (state.bootstrap && state.bootstrap.stage_colors) || {};
-    const color = colors[stage] || "#64748b";
-    return `<span class="badge" style="background:${color}18;color:${color};border:1px solid ${color}40">${esc(stage || "New")}</span>`;
+    const color = colors[stage] || "#6b7d96";
+    return `<span class="badge" style="color:${color}">${esc(stage || "New")}</span>`;
   }
 
   function filteredLeads() {
@@ -308,9 +311,13 @@
 
     const comp = bs.active_company || "Acme Group";
     const prof = activeProfile();
-    const logoVer = encodeURIComponent(comp) + "&t=" + Date.now();
-    $("topbarLogo").src = "/api/company-logo?company=" + logoVer;
-    $("sidebarLogo").src = "/api/company-logo?company=" + logoVer;
+    const logoKey = `${comp}:${state.logoVersion}`;
+    if (state.logoCacheKey !== logoKey) {
+      state.logoCacheKey = logoKey;
+      const logoSrc = `/api/company-logo?company=${encodeURIComponent(comp)}&v=${state.logoVersion}`;
+      $("topbarLogo").src = logoSrc;
+      $("sidebarLogo").src = logoSrc;
+    }
     $("sidebarCompanyName").textContent = prof.display_name || comp;
     $("sbCompany").textContent = prof.display_name || comp;
     $("sbBrandDot").style.background = prof.color || "#22c55e";
@@ -465,23 +472,23 @@
     root.innerHTML = `
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#0e4a9e"></span>Total Leads</div>
+          <div class="kpi-label">Total Leads</div>
           <div class="kpi-value">${leads.length}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#061b3d"></span>Hot Leads (70+)</div>
+          <div class="kpi-label">Hot Leads (70+)</div>
           <div class="kpi-value">${hotCount}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#10b981"></span>With Verified Email</div>
+          <div class="kpi-label">With Verified Email</div>
           <div class="kpi-value">${emailReady}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#059669"></span>Sent Today</div>
+          <div class="kpi-label">Sent Today</div>
           <div class="kpi-value">${bs.sent_today || 0}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label"><span class="kpi-dot" style="background:#1e62c6"></span>Queued Outbox</div>
+          <div class="kpi-label">Queued Outbox</div>
           <div class="kpi-value">${qCounts.pending || 0}</div>
         </div>
       </div>
@@ -520,7 +527,7 @@
                         <div class="approval-title">${esc(t.title)}</div>
                         <div class="approval-meta">${esc(t.company || "General")} ${t.due_date ? "- Due " + esc(t.due_date) : ""}</div>
                       </div>
-                      <span class="badge ${t.priority === "High" ? "badge-danger" : "badge-info"}">${esc(t.priority || "Normal")}</span>
+                      <span class="badge ${t.priority === "High" ? "badge-danger" : (t.priority === "Low" ? "badge-muted" : "badge-info")}">${esc(t.priority || "Normal")}</span>
                     </div>`
                   )
                   .join("")}</div>`
@@ -1952,6 +1959,7 @@
             data_url: reader.result,
           });
           state.bootstrap = res.bootstrap;
+          state.logoVersion += 1;
           showToast("Company logo updated.");
           updateChrome();
           renderSettings(root);
@@ -2108,7 +2116,10 @@
     $("sbBtnCompare").onclick = () => navigate("compare");
     $("sbBtnMap").onclick = () => navigate("map");
 
-    $("globalSearch").oninput = () => renderView();
+    $("globalSearch").oninput = () => {
+      if (state.searchTimer) clearTimeout(state.searchTimer);
+      state.searchTimer = setTimeout(() => renderView(), 120);
+    };
 
     $("companySwitch").onchange = async (e) => {
       try {

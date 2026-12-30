@@ -61,7 +61,6 @@ class Database:
   def _get_connection(self):
     conn = sqlite3.connect(self.db_path, timeout=15.0)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA synchronous=NORMAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     conn.execute("PRAGMA busy_timeout=10000;")
@@ -73,6 +72,7 @@ class Database:
   def _create_tables(self) -> None:
     try:
       with self._get_connection() as conn:
+        conn.execute("PRAGMA journal_mode=WAL;")
         cursor = conn.cursor()
 
         cursor.execute('''
@@ -231,15 +231,11 @@ class Database:
     except Exception as exc:
       logger.error("Database initialization error: %s", exc)
 
-  def upsert_lead(self, data: dict) -> None:
-    """
-    Insert or update a lead record.
-    Never overwrites existing non-empty contact fields (email, phone, website,
-    group_name, company) with empty or placeholder values; preserves notes and stage.
-    """
+  def _upsert_lead_with_cursor(self, cursor: sqlite3.Cursor, data: dict, now_ts: str) -> bool:
+    """Apply lead insert/merge rules within an existing transaction."""
     business_name = str(data.get("business_name", "")).strip()
     if not business_name:
-      return
+      return False
 
     stage = str(data.get("stage", "New") or "New").strip() or "New"
 
@@ -255,70 +251,99 @@ class Database:
 
     new_lat = _valid_coord(data.get("lat"), -90.0, 90.0)
     new_lng = _valid_coord(data.get("lng"), -180.0, 180.0)
-    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
       new_val = float(data.get("estimated_value", 0.0) or 0.0)
     except (TypeError, ValueError):
       new_val = 0.0
 
+    cursor.execute("SELECT * FROM leads WHERE business_name = ?", (business_name,))
+    existing = cursor.fetchone()
+
+    if existing:
+      phone      = _pick_non_empty(data.get("phone"),      existing["phone"],      str(existing["phone"] or ""))
+      email      = _pick_non_empty(data.get("email"),      existing["email"],      str(existing["email"] or ""))
+      website    = _pick_non_empty(data.get("website"),    existing["website"],    str(existing["website"] or ""))
+      address    = _pick_non_empty(data.get("address"),    existing["address"],    str(existing["address"] or ""))
+      group_name = _pick_non_empty(data.get("group_name"), existing["group_name"], str(existing["group_name"] or ""))
+      company    = _pick_non_empty(data.get("company"),    existing["company"],    str(existing["company"] or ""))
+      owner_user = _pick_non_empty(data.get("owner_user"), existing["owner_user"] if "owner_user" in existing.keys() else "", "")
+      source     = _pick_non_empty(data.get("source"),     existing["source"] if "source" in existing.keys() else "", "")
+      tags       = _pick_non_empty(data.get("tags"),       existing["tags"] if "tags" in existing.keys() else "", "")
+      rating     = new_rating if new_rating > 0 else float(existing["rating"] or 0.0)
+      score      = max(new_score, int(existing["score"] or 0))
+      est_val    = new_val if new_val > 0 else float((existing["estimated_value"] if "estimated_value" in existing.keys() else 0) or 0.0)
+      lat_val    = new_lat if new_lat is not None else _valid_coord(existing["lat"], -90.0, 90.0)
+      lng_val    = new_lng if new_lng is not None else _valid_coord(existing["lng"], -180.0, 180.0)
+
+      cursor.execute('''
+        UPDATE leads
+        SET phone=?, email=?, website=?, rating=?, address=?, score=?, group_name=?, company=?, lat=?, lng=?,
+            updated_at=?, owner_user=?, source=?, tags=?, estimated_value=?
+        WHERE business_name=?
+      ''', (phone, email, website, rating, address, score, group_name, company, lat_val, lng_val, now_ts, owner_user, source, tags, est_val, business_name))
+    else:
+      cursor.execute('''
+        INSERT INTO leads (
+          business_name, phone, email, website, rating, address, score, group_name, notes, stage, company, lat, lng,
+          updated_at, owner_user, source, tags, estimated_value
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ''', (
+        business_name,
+        str(data.get("phone", "") or "").strip(),
+        str(data.get("email", "") or "").strip(),
+        str(data.get("website", "") or "").strip(),
+        new_rating,
+        str(data.get("address", "") or "").strip(),
+        new_score,
+        str(data.get("group_name", "") or "").strip(),
+        str(data.get("notes", "") or "").strip(),
+        stage,
+        str(data.get("company", "") or "").strip(),
+        new_lat,
+        new_lng,
+        now_ts,
+        str(data.get("owner_user", "") or "").strip(),
+        str(data.get("source", "") or "").strip(),
+        str(data.get("tags", "") or "").strip(),
+        new_val,
+      ))
+    return True
+
+  def upsert_lead(self, data: dict) -> None:
+    """
+    Insert or update a lead record.
+    Never overwrites existing non-empty contact fields (email, phone, website,
+    group_name, company) with empty or placeholder values; preserves notes and stage.
+    """
+    if not str(data.get("business_name", "")).strip():
+      return
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
       with self._get_connection() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM leads WHERE business_name = ?", (business_name,))
-        existing = cursor.fetchone()
-
-        if existing:
-          phone      = _pick_non_empty(data.get("phone"),      existing["phone"],      str(existing["phone"] or ""))
-          email      = _pick_non_empty(data.get("email"),      existing["email"],      str(existing["email"] or ""))
-          website    = _pick_non_empty(data.get("website"),    existing["website"],    str(existing["website"] or ""))
-          address    = _pick_non_empty(data.get("address"),    existing["address"],    str(existing["address"] or ""))
-          group_name = _pick_non_empty(data.get("group_name"), existing["group_name"], str(existing["group_name"] or ""))
-          company    = _pick_non_empty(data.get("company"),    existing["company"],    str(existing["company"] or ""))
-          owner_user = _pick_non_empty(data.get("owner_user"), existing["owner_user"] if "owner_user" in existing.keys() else "", "")
-          source     = _pick_non_empty(data.get("source"),     existing["source"] if "source" in existing.keys() else "", "")
-          tags       = _pick_non_empty(data.get("tags"),       existing["tags"] if "tags" in existing.keys() else "", "")
-          rating     = new_rating if new_rating > 0 else float(existing["rating"] or 0.0)
-          score      = max(new_score, int(existing["score"] or 0))
-          est_val    = new_val if new_val > 0 else float((existing["estimated_value"] if "estimated_value" in existing.keys() else 0) or 0.0)
-          lat_val    = new_lat if new_lat is not None else _valid_coord(existing["lat"], -90.0, 90.0)
-          lng_val    = new_lng if new_lng is not None else _valid_coord(existing["lng"], -180.0, 180.0)
-
-          cursor.execute('''
-            UPDATE leads
-            SET phone=?, email=?, website=?, rating=?, address=?, score=?, group_name=?, company=?, lat=?, lng=?,
-                updated_at=?, owner_user=?, source=?, tags=?, estimated_value=?
-            WHERE business_name=?
-          ''', (phone, email, website, rating, address, score, group_name, company, lat_val, lng_val, now_ts, owner_user, source, tags, est_val, business_name))
-        else:
-          cursor.execute('''
-            INSERT INTO leads (
-              business_name, phone, email, website, rating, address, score, group_name, notes, stage, company, lat, lng,
-              updated_at, owner_user, source, tags, estimated_value
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ''', (
-            business_name,
-            str(data.get("phone", "") or "").strip(),
-            str(data.get("email", "") or "").strip(),
-            str(data.get("website", "") or "").strip(),
-            new_rating,
-            str(data.get("address", "") or "").strip(),
-            new_score,
-            str(data.get("group_name", "") or "").strip(),
-            str(data.get("notes", "") or "").strip(),
-            stage,
-            str(data.get("company", "") or "").strip(),
-            new_lat,
-            new_lng,
-            now_ts,
-            str(data.get("owner_user", "") or "").strip(),
-            str(data.get("source", "") or "").strip(),
-            str(data.get("tags", "") or "").strip(),
-            new_val,
-          ))
-        conn.commit()
+        if self._upsert_lead_with_cursor(cursor, data, now_ts):
+          conn.commit()
     except Exception as exc:
       logger.error("Lead upsert error: %s", exc)
+
+  def upsert_leads_batch(self, items: list[dict]) -> int:
+    """Insert or update multiple leads in a single SQLite transaction."""
+    if not items:
+      return 0
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    saved = 0
+    try:
+      with self._get_connection() as conn:
+        cursor = conn.cursor()
+        for item in items:
+          if self._upsert_lead_with_cursor(cursor, item, now_ts):
+            saved += 1
+        conn.commit()
+    except Exception as exc:
+      logger.error("Batch lead upsert error: %s", exc)
+      return 0
+    return saved
 
   def update_coordinates(self, business_name: str, lat: float, lng: float) -> None:
     """Update geographic coordinates for an existing business."""
