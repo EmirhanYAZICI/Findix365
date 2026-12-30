@@ -144,7 +144,7 @@ class TrafficEngine:
     ):
       cms, cms_tag, cms_color, is_wordpress = "WordPress", "WP", "#21759b", True
     elif "joomla" in html_low or "joomla" in generator_meta or "joomla" in x_powered:
-      cms, cms_tag, cms_color = "Joomla", "JML", "#f4803f"
+      cms, cms_tag, cms_color = "Joomla", "JML", "#4a73ab"
     elif "drupal" in html_low or "drupal" in generator_meta:
       cms, cms_tag, cms_color = "Drupal", "DRP", "#0678be"
     elif "shopify" in html_low or "shopify" in x_powered or "myshopify.com" in html_low:
@@ -222,8 +222,65 @@ class TrafficEngine:
         continue
     return None, 0.0
 
-  def _fallback_seo_analysis(self, domain: str) -> dict:
-    """Estimate digital presence score locally using speed, CMS, meta tags, and freshness."""
+  def query_tranco_rank(self, domain: str) -> dict:
+    """Query Tranco public research Top-1M ranking API (open data, zero API key)."""
+    clean = self.clean_domain(domain)
+    if not clean:
+      return {"ranked": False, "rank": None, "source": "Tranco Top 1M"}
+    try:
+      resp = requests.get(f"https://tranco-list.eu/api/ranks/domain/{urllib.parse.quote(clean)}", timeout=6)
+      if resp.status_code == 200:
+        ranks = (resp.json() or {}).get("ranks") or []
+        if ranks and isinstance(ranks[0], dict) and ranks[0].get("rank"):
+          return {"ranked": True, "rank": int(ranks[0]["rank"]), "source": "Tranco Top 1M Research API"}
+    except Exception as exc:
+      logger.debug("Tranco lookup note (%s): %s", clean, exc)
+    return {"ranked": False, "rank": None, "source": "Unranked in Tranco Top 1M"}
+
+  def query_crtsh_footprint(self, domain: str) -> dict:
+    """Query crt.sh Certificate Transparency logs for real SSL certs and public subdomains."""
+    clean = self.clean_domain(domain)
+    if not clean:
+      return {"cert_count": 0, "subdomains": [], "subdomain_count": 0, "source": "crt.sh CT Logs"}
+    try:
+      url = f"https://crt.sh/?q=%25.{urllib.parse.quote(clean)}&output=json"
+      resp = requests.get(url, headers={"User-Agent": "Findix24/3.4 (OSINT Domain Check)"}, timeout=8)
+      if resp.status_code == 200:
+        data = resp.json()
+        if isinstance(data, list):
+          subs: set[str] = set()
+          for entry in data[:250]:
+            for raw_sub in str(entry.get("name_value") or "").splitlines():
+              s = raw_sub.strip().lower().lstrip("*.")
+              if s and s.endswith(clean) and " " not in s:
+                subs.add(s)
+          sorted_subs = sorted(subs)
+          return {
+            "cert_count": len(data),
+            "subdomains": sorted_subs[:40],
+            "subdomain_count": len(sorted_subs),
+            "source": "crt.sh Certificate Transparency",
+          }
+    except Exception as exc:
+      logger.debug("crt.sh lookup note (%s): %s", clean, exc)
+    return {"cert_count": 0, "subdomains": [], "subdomain_count": 0, "source": "crt.sh Unavailable"}
+
+  def count_sitemap_urls(self, domain: str) -> int:
+    """Count declared URLs inside a site's public /sitemap.xml file."""
+    clean = self.clean_domain(domain)
+    if not clean or not normalize_and_validate_url(f"https://{clean}"):
+      return 0
+    for path in ("/sitemap.xml", "/sitemap_index.xml"):
+      try:
+        r = requests.get(f"https://{clean}{path}", headers={"User-Agent": "Findix24/3.4"}, timeout=5)
+        if r.status_code == 200 and "<loc>" in r.text.lower():
+          return len(re.findall(r"<loc>\s*https?://", r.text, re.IGNORECASE))
+      except Exception:
+        continue
+    return 0
+
+  def _open_source_telemetry(self, domain: str) -> dict:
+    """Measure genuine open-source domain metrics (no synthetic visitor/backlink fabrication)."""
     try:
       resp, load_time = self._fetch_domain_home(domain)
       if resp is None:
@@ -235,98 +292,51 @@ class TrafficEngine:
 
       cms_info = self.detect_cms(html_text, dict(resp.headers))
       cms_name = cms_info["cms"]
-      is_wp = cms_info["is_wordpress"]
-
-      score = 0
-      if is_wp:
-        score += 10
-      elif html_len > 200000:
-        score += 15
-
-      speed_label = "Normal"
-      if load_time < 1.0:
-        score += 15
-        speed_label = "Very Fast"
-      elif load_time < 3.0:
-        score += 10
-        speed_label = "Fast"
-      elif load_time > 5.0:
-        score -= 10
-        speed_label = "Slow"
-
-      cms_and_speed = f"{cms_name} | {speed_label} ({load_time:.1f}s)"
+      speed_label = "Fast" if load_time < 1.5 else ("Normal" if load_time < 3.5 else "Slow")
+      cms_and_speed = f"{cms_name} | {speed_label} ({load_time:.2f}s)"
 
       meta_desc = soup.find("meta", attrs={"name": "description"})
-      meta_keys = soup.find("meta", attrs={"name": "keywords"})
       h1_tags = soup.find_all("h1")
+      seo_status = "Complete Meta & H1" if (meta_desc and h1_tags) else ("Partial Meta Tags" if (meta_desc or h1_tags) else "Missing Core Meta")
 
-      seo_count = 0
-      if meta_desc:
-        score += 10
-        seo_count += 1
-      if meta_keys:
-        score += 5
-        seo_count += 1
-      if h1_tags:
-        score += 10
-        seo_count += 1
+      tranco = self.query_tranco_rank(domain)
+      crtsh = self.query_crtsh_footprint(domain)
+      sitemap_urls = self.count_sitemap_urls(domain)
+      cc_status = self.commoncrawl_count(domain)
 
-      if seo_count == 3:
-        seo_status = "Strong (Complete Tags)"
-      elif seo_count == 2:
-        seo_status = "Good (Core Tags Present)"
-      else:
-        seo_status = "Weak (Missing Tags)"
+      tranco_label = f"#{tranco['rank']} (Tranco 1M)" if tranco.get("ranked") else "Not in Tranco Top 1M"
+      ct_label = f"{crtsh['subdomain_count']} subdomains ({crtsh['cert_count']} CT certs)" if crtsh["cert_count"] else "No public CT records found"
+      sitemap_label = f"{sitemap_urls} URLs in sitemap.xml" if sitemap_urls else "No public sitemap.xml"
 
-      links = soup.find_all("a")
-      link_count = len(links)
-
-      freshness_status = "Static (No Current Year)"
-      current_year = str(datetime.datetime.now().year)
-      if current_year in html_text:
-        score += 10
-        freshness_status = "Active (Updated)"
-
-      if any("blog" in (a.get("href", "")).lower() for a in links):
-        score += 10
-        freshness_status += " + Blog"
-
-      if link_count > 500 and html_len > 300000:
-        score += 20
-
-      score = max(0, min(100, score))
-
-      if link_count > 500 and html_len > 300000 and score >= 85:
-        tier = "Enterprise / Marketplace"
-        est_visits = "1M+ (High Volume)"
-        est_backlinks = "Very High Authority (10K+ Links)"
-      elif score >= 80:
-        tier = "Established Corporate"
-        est_visits = "10K - 100K (High)"
-        est_backlinks = "High Authority (Sector Leader)"
-      elif score >= 50:
-        tier = "Standard Business"
-        est_visits = "1K - 10K (Moderate)"
-        est_backlinks = "Medium Authority (Organic Profile)"
-      else:
-        tier = "Early / Low Footprint"
-        est_visits = "< 1K (Low)"
-        est_backlinks = "Low Authority (Minimal Backlinks)"
+      freshness_status = f"{round(html_len / 1024.0, 1)} KB HTML"
+      if str(datetime.datetime.now().year) in html_text:
+        freshness_status += " | Current Year Active"
 
       return {
-        "fallback_mode": True,
+        "fallback_mode": False,
+        "measured_only": True,
         "domain": domain,
+        "cms": cms_name,
         "cms_info": cms_info,
-        "total_visits":       ("Estimated Traffic", est_visits),
-        "bounce_rate":        ("Backlinks & Authority", est_backlinks),
-        "pages_per_visit":    ("Stack & Speed", cms_and_speed),
-        "avg_visit_duration": ("Meta & SEO Health", seo_status),
-        "global_rank":        ("Content Freshness", freshness_status),
-        "top_country":        ("Digital Presence Score", f"{score}/100 ({tier})"),
+        "response_ms": int(round(load_time * 1000)),
+        "tranco": tranco,
+        "crtsh": crtsh,
+        "sitemap_urls": sitemap_urls,
+        "commoncrawl": cc_status,
+        "total_visits": ("Tranco Global Rank", tranco_label),
+        "bounce_rate": ("Certificate Logs (crt.sh)", ct_label),
+        "pages_per_visit": ("Stack & Speed", cms_and_speed),
+        "avg_visit_duration": ("Meta & Heading Tags", seo_status),
+        "global_rank": ("Indexed Sitemap", sitemap_label),
+        "top_country": ("Payload & Freshness", freshness_status),
       }
     except Exception as exc:
-      logger.error("Fallback SEO analysis error: %s", exc)
-      return {"error": "Analysis failed (site unreachable or protected)."}
+      logger.error("Open telemetry error: %s", exc)
+      return {"error": "Live inspection failed (site unreachable or protected)."}
+
+  def _fallback_seo_analysis(self, domain: str) -> dict:
+    """Delegate legacy fallback calls to real measured open-source telemetry."""
+    return self._open_source_telemetry(domain)
 
   def commoncrawl_count(self, domain: str) -> str:
     """Query the latest CommonCrawl CDX index for indexed page count."""

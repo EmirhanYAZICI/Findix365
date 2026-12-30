@@ -248,6 +248,103 @@ class WebWorkstationTests(unittest.TestCase):
         self.assertTrue(health["ok"])
         self.assertGreaterEqual(health["report"]["summary"]["wa_ready_operators"], 1)
 
+    def test_inventory_channels_logo_webhook_and_exports_http(self):
+        import urllib.error
+
+        cf = self._post_json(
+            "/api/inventory/custom-fields",
+            {"fields": [{"label": "Dimensions", "type": "text"}, {"label": "Finish", "type": "text"}]},
+        )
+        self.assertEqual(len(cf["custom_fields"]), 2)
+
+        web_ch = self._post_json(
+            "/api/inventory/channels",
+            {
+                "slug": "main-website",
+                "name": "Main Website Store",
+                "channel_type": "website",
+                "base_url": "https://example.com",
+                "sync_mode": "shared",
+            },
+        )
+        ty_ch = self._post_json(
+            "/api/inventory/channels",
+            {
+                "slug": "trendyol-store",
+                "name": "Trendyol Store",
+                "channel_type": "trendyol",
+                "seller_id": "554433",
+                "sync_mode": "buffer",
+                "safety_buffer": 2,
+            },
+        )
+        token = web_ch["channel"]["webhook_token"]
+        self.assertTrue(len(token) > 10)
+        self.assertTrue(ty_ch["ok"])
+
+        created = self._post_json(
+            "/api/inventory/items",
+            {
+                "sku": "WEB-10",
+                "barcode": "8690001000100",
+                "name": "Brass Acoustic Frame",
+                "quantity": 25,
+                "sale_price": 320.0,
+                "attributes": {"dimensions": "100x50cm", "finish": "Matte Brass"},
+            },
+        )
+        self.assertEqual(created["item"]["quantity"], 25)
+
+        logo_imp = self._post_json(
+            "/api/inventory/logo-import",
+            {
+                "warehouse": "Logo Main",
+                "raw_text": "CODE;NAME;PRODUCERCODE;ONHAND;SALEPRICE\nLG-77;Oak Acoustic Slat;8690007700011;15;140.00",
+            },
+        )
+        self.assertEqual(logo_imp["imported"], 1)
+
+        # Unauthenticated webhook must be rejected
+        bad_wh = urllib.request.Request(
+            self.base + "/api/webhooks/channel-order",
+            data=json.dumps({"sku": "WEB-10", "qty": 4}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Findix-Token": "wrong-token"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(bad_wh, timeout=5)
+        self.assertEqual(ctx.exception.code, 401)
+        ctx.exception.close()
+
+        # Authenticated website checkout webhook deducts master stock & linked Trendyol stock
+        ok_wh = urllib.request.Request(
+            self.base + "/api/webhooks/channel-order",
+            data=json.dumps({"order_ref": "STORE-8801", "items": [{"sku": "WEB-10", "qty": 4}]}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Findix-Token": token},
+            method="POST",
+        )
+        with urllib.request.urlopen(ok_wh, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            wh_data = json.loads(resp.read().decode("utf-8"))
+        inv_map = {it["sku"]: it for it in wh_data["inventory"]["items"]}
+        self.assertEqual(inv_map["WEB-10"]["quantity"], 21)
+        ty_link = next(l for l in inv_map["WEB-10"]["channel_links"] if l["channel_slug"] == "trendyol-store")
+        self.assertEqual(ty_link["channel_qty"], 19)  # 21 - 2 safety buffer!
+
+        dry = self._post_json("/api/inventory/sync-channel", {"slug": "trendyol-store", "dry_run": True})
+        self.assertTrue(dry["ok"])
+        self.assertGreaterEqual(dry["details"]["count"], 2)
+
+        for route in (
+            "/api/export/inventory.csv",
+            "/api/export/inventory.xlsx",
+            "/api/export/stock-movements.csv",
+            "/api/export/logo-items.xml",
+        ):
+            with urllib.request.urlopen(self.base + route, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertGreater(len(resp.read()), 20)
+
 
 if __name__ == "__main__":
     unittest.main()
