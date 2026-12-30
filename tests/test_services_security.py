@@ -55,6 +55,30 @@ class SecurityAndExportTests(unittest.TestCase):
             self.assertTrue(ok_c)
             self.assertIn("'+EVIL@acme.example", Path(csv_path).read_text(encoding="utf-8"))
 
+            crm_csv_path = os.path.join(tmp, "full_crm.csv")
+            ok_full, _ = ExporterService.export_crm_csv(
+                crm_csv_path,
+                [["=HYPERLINK()", "hi@acme.example", "+1 555 0100"]],
+                ["Business", "Email", "Phone"],
+            )
+            self.assertTrue(ok_full)
+            self.assertIn("'=HYPERLINK()", Path(crm_csv_path).read_text(encoding="utf-8-sig"))
+
+            json_path = os.path.join(tmp, "snap.json")
+            ok_j, _ = ExporterService.export_crm_json(json_path, {"leads": [{"business_name": "Acme"}]})
+            self.assertTrue(ok_j)
+            self.assertIn("Acme", Path(json_path).read_text(encoding="utf-8"))
+
+            vcf_path = os.path.join(tmp, "contacts.vcf")
+            ok_v, _ = ExporterService.export_contacts_vcf(
+                vcf_path,
+                [{"business_name": "Acme; Co", "email": "hi@acme.example", "phone": "+1 555 0100", "stage": "Won"}],
+            )
+            self.assertTrue(ok_v)
+            vcf_text = Path(vcf_path).read_text(encoding="utf-8")
+            self.assertIn("BEGIN:VCARD", vcf_text)
+            self.assertIn("ORG:Acme\\; Co", vcf_text)
+
     def test_pdf_factory_generates_competitor_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             pdf_path = os.path.join(tmp, "competitor_report.pdf")
