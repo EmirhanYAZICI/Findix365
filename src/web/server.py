@@ -60,6 +60,16 @@ from src.services.templates import (
     save_template_json,
 )
 from src.services.traffic_engine import traffic_engine
+from src.services.inventory_sync import (
+    build_logo_rest_item_payload,
+    check_website_channel,
+    import_from_logo_rest,
+    map_logo_items_to_inventory,
+    mask_channel_secret,
+    parse_logo_xml_or_csv_records,
+    push_trendyol_inventory,
+    set_channel_secret,
+)
 from src.services.team_chat import (
     build_single_source_dispatch,
     parse_chat_command,
@@ -435,6 +445,52 @@ class Findix24Server:
                     elif path == "/api/team/health":
                         rep = run_channel_health_check(server_ref.db)
                         self._send_json(200, {"ok": rep["ok"], "report": rep, "team": server_ref._team_state()})
+                    elif path == "/api/inventory/state":
+                        self._send_json(200, server_ref._inventory_state())
+                    elif path == "/api/export/inventory.csv":
+                        code, data_or_err = server_ref._export_inventory_csv_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "text/csv; charset=utf-8",
+                                data_or_err,
+                                {"Content-Disposition": 'attachment; filename="findix24_inventory.csv"'},
+                            )
+                    elif path == "/api/export/inventory.xlsx":
+                        code, data_or_err = server_ref._export_inventory_excel_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                data_or_err,
+                                {"Content-Disposition": 'attachment; filename="findix24_inventory.xlsx"'},
+                            )
+                    elif path == "/api/export/stock-movements.csv":
+                        code, data_or_err = server_ref._export_stock_movements_csv_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "text/csv; charset=utf-8",
+                                data_or_err,
+                                {"Content-Disposition": 'attachment; filename="findix24_stock_movements.csv"'},
+                            )
+                    elif path == "/api/export/logo-items.xml":
+                        code, data_or_err = server_ref._export_logo_xml_bytes()
+                        if code != 200:
+                            self._send_json(code, data_or_err)
+                        else:
+                            self._send_bytes(
+                                200,
+                                "application/xml; charset=utf-8",
+                                data_or_err,
+                                {"Content-Disposition": 'attachment; filename="findix24_logo_items.xml"'},
+                            )
                     else:
                         self._send_json(404, {"error": f"Unknown GET endpoint: {path}"})
                 except Exception as exc:
@@ -460,6 +516,17 @@ class Findix24Server:
                     return
 
                 try:
+                    if path == "/api/webhooks/channel-order":
+                        hdr_tok = (self.headers.get("X-Findix-Token") or "").strip()
+                        if not hdr_tok:
+                            auth_hdr = (self.headers.get("Authorization") or "").strip()
+                            if auth_hdr.lower().startswith("bearer "):
+                                hdr_tok = auth_hdr[7:].strip()
+                        tok = hdr_tok or str(body.get("token") or "").strip()
+                        w_code, w_res = server_ref._handle_channel_order_webhook(tok, body)
+                        self._send_json(w_code, w_res)
+                        return
+
                     auth_info = server_ref._auth_state(sess_tok)
                     public_post = path in ("/api/auth/login", "/api/auth/register", "/api/auth/logout")
                     if not public_post and auth_info["auth_required"] and not auth_info["signed_in_user"]:
@@ -581,6 +648,153 @@ class Findix24Server:
             }
         return out
 
+    def _inventory_state(self) -> dict:
+        """Build inventory items, custom schema, masked channel connectors, and recent movement ledger."""
+        raw_channels = self.db.get_sales_channels()
+        channels = []
+        for ch in raw_channels:
+            c_copy = dict(ch)
+            c_copy.update(mask_channel_secret(ch.get("slug", "")))
+            channels.append(c_copy)
+        items = self.db.get_inventory_items()
+        movements = self.db.get_stock_movements(limit=150)
+        low_count = sum(1 for it in items if it.get("low_stock"))
+        pending_syncs = sum(int(c.get("pending_syncs") or 0) for c in channels)
+        return {
+            "custom_fields": self.db.get_inventory_custom_fields(),
+            "items": items,
+            "channels": channels,
+            "movements": movements,
+            "summary": {
+                "total_skus": len(items),
+                "total_units": sum(int(it.get("quantity") or 0) for it in items),
+                "low_stock_skus": low_count,
+                "active_channels": sum(1 for c in channels if c.get("is_active")),
+                "pending_syncs": pending_syncs,
+            },
+        }
+
+    def _handle_channel_order_webhook(self, token: str, body: dict) -> tuple[int, dict]:
+        """Authenticate an external storefront/marketplace webhook and deduct stock atomically."""
+        ch = self.db.get_sales_channel_by_token(token)
+        if not ch:
+            return 401, {"ok": False, "error": "Invalid or missing channel webhook token."}
+        order_ref = (body.get("order_ref") or body.get("order_id") or f"WH-{int(time.time())}").strip()
+        raw_lines = body.get("items") if isinstance(body.get("items"), list) else None
+        if raw_lines is None and body.get("sku"):
+            raw_lines = [{"sku": body.get("sku"), "qty": body.get("qty") or body.get("quantity") or 1}]
+        if not raw_lines:
+            return 400, {"ok": False, "error": "Provide sku or items list with qty."}
+
+        processed: list[dict] = []
+        for line in raw_lines:
+            sku = str(line.get("sku") or "").strip().upper()
+            try:
+                q = abs(int(line.get("qty") or line.get("quantity") or 1))
+            except (TypeError, ValueError):
+                q = 0
+            if not sku or q <= 0:
+                return 400, {"ok": False, "error": f"Invalid webhook order line: {line}"}
+            ok, msg, res = self.db.record_channel_stock_movement(
+                sku=sku,
+                delta_qty=-q,
+                channel_slug=ch["slug"],
+                movement_type="WEBSITE_ORDER" if ch.get("channel_type") in ("website", "woocommerce", "shopify") else "TRENDYOL_ORDER",
+                order_ref=order_ref,
+                operator=f"webhook:{ch['slug']}",
+                note=str(body.get("note") or f"External order via {ch['name']}").strip(),
+                allow_negative=bool(body.get("allow_negative", False)),
+            )
+            if not ok:
+                return 409, {"ok": False, "error": msg, "partial": processed}
+            processed.append(res)
+        return 200, {"ok": True, "channel": ch["slug"], "order_ref": order_ref, "processed": len(processed), "inventory": self._inventory_state()}
+
+    def _export_inventory_csv_bytes(self) -> tuple[int, bytes | dict]:
+        items = self.db.get_inventory_items()
+        cfields = self.db.get_inventory_custom_fields()
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"inventory_{int(time.time() * 1000)}.csv"
+        headers = ["SKU", "Barcode", "Name", "Category", "Warehouse", "Quantity", "Unit", "Cost Price", "Sale Price", "List Price", "Logo Code"] + [f["label"] for f in cfields]
+        rows = [
+            [
+                it.get("sku", ""), it.get("barcode", ""), it.get("name", ""), it.get("category", ""),
+                it.get("warehouse", ""), it.get("quantity", 0), it.get("unit", "PCS"),
+                it.get("cost_price", 0), it.get("sale_price", 0), it.get("list_price", 0), it.get("logo_code", ""),
+            ] + [((it.get("attributes") or {}).get(f["key"], "")) for f in cfields]
+            for it in items
+        ]
+        ok, msg = ExporterService.export_crm_csv(str(temp_path), rows, headers)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
+    def _export_inventory_excel_bytes(self) -> tuple[int, bytes | dict]:
+        items = self.db.get_inventory_items()
+        cfields = self.db.get_inventory_custom_fields()
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"inventory_{int(time.time() * 1000)}.xlsx"
+        headers = ["SKU", "Barcode", "Name", "Category", "Warehouse", "Quantity", "Unit", "Sale Price", "Logo Code"] + [f["label"] for f in cfields]
+        rows = [
+            [
+                it.get("sku", ""), it.get("barcode", ""), it.get("name", ""), it.get("category", ""),
+                it.get("warehouse", ""), it.get("quantity", 0), it.get("unit", "PCS"),
+                it.get("sale_price", 0), it.get("logo_code", ""),
+            ] + [((it.get("attributes") or {}).get(f["key"], "")) for f in cfields]
+            for it in items
+        ]
+        ok, msg = ExporterService.export_to_excel(str(temp_path), rows, headers)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
+    def _export_stock_movements_csv_bytes(self) -> tuple[int, bytes | dict]:
+        moves = self.db.get_stock_movements(limit=500)
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"stock_movements_{int(time.time() * 1000)}.csv"
+        headers = ["ID", "Timestamp", "SKU", "Channel", "Movement", "Delta", "Before", "After", "Order Ref", "Operator", "Note"]
+        rows = [
+            [m.get("id"), m.get("created_at"), m.get("sku"), m.get("channel_slug"), m.get("movement_type"), m.get("delta_qty"), m.get("balance_before"), m.get("balance_after"), m.get("order_ref"), m.get("operator"), m.get("note")]
+            for m in moves
+        ]
+        ok, msg = ExporterService.export_crm_csv(str(temp_path), rows, headers)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
+    def _export_logo_xml_bytes(self) -> tuple[int, bytes | dict]:
+        items = [build_logo_rest_item_payload(it) for it in self.db.get_inventory_items()]
+        out_dir = Path(get_data_path("exports"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = out_dir / f"logo_items_{int(time.time() * 1000)}.xml"
+        ok, msg = ExporterService.export_logo_xml(str(temp_path), items)
+        if not ok or not temp_path.is_file():
+            return 500, {"error": msg}
+        data = temp_path.read_bytes()
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        return 200, data
+
     def _team_state(self, channel_slug: str = "general", ensure_groups: bool = False) -> dict:
         """Build internal team channels, active messages, and sanitized operator directory."""
         if ensure_groups or not self.db.get_team_channels():
@@ -631,6 +845,7 @@ class Findix24Server:
             "leads": leads,
             "tasks": tasks,
             "team": team_state,
+            "inventory": self._inventory_state(),
             "open_task_count": self.db.open_task_count(),
             "sent_today": self.db.sent_today_count(),
             "sent_last_hour": self.db.sent_last_hour_count(),
@@ -1674,6 +1889,7 @@ class Findix24Server:
             backlinks = seo_engine.estimate_backlinks(domain, da_score=int(da_info.get("da_score") or 0), age_info=age_info)
             traffic = traffic_engine.analyze_traffic(url)
             site_audit = seo_engine.analyze_competitor_website(url)
+            people_intel = seo_engine.extract_public_contacts_and_people(url)
             serp = seo_engine.get_serp_position(domain, kw, da_score=int(da_info.get("da_score") or 0)) if kw else {}
             benchmark = seo_engine.analyze_industry_benchmark(kw) if kw and body.get("include_benchmark") else {}
             ai_strategy = None
@@ -1691,12 +1907,20 @@ class Findix24Server:
                     "authority": da_info,
                     "backlinks": backlinks,
                     "traffic": traffic,
+                    "people_intel": people_intel,
                     "audit": site_audit,
                     "serp": serp,
                     "benchmark": benchmark,
                     "ai_strategy": ai_strategy,
                 },
             }
+
+        if path == "/api/intel/people":
+            url = normalize_and_validate_url(body.get("url") or "")
+            if not url:
+                return 400, {"error": "Provide a valid public HTTP(S) domain or URL."}
+            res = seo_engine.extract_public_contacts_and_people(url)
+            return (200 if not res.get("error") else 400), res
 
         if path == "/api/chat/load-site":
             url = normalize_and_validate_url(body.get("url") or "")
@@ -2097,5 +2321,127 @@ class Findix24Server:
                 "report": rep,
                 "team": self._team_state(channel_slug=ch_slug),
             }
+
+        # --- Customizable Inventory, Sales Channels, Logo ERP & Trendyol Sync ---
+        if path == "/api/inventory/custom-fields":
+            fields = body.get("fields")
+            if not isinstance(fields, list):
+                return 400, {"error": "fields must be a JSON list."}
+            saved = self.db.set_inventory_custom_fields(fields)
+            return 200, {"ok": True, "custom_fields": saved, "inventory": self._inventory_state()}
+
+        if path == "/api/inventory/items":
+            if not (body.get("sku") or body.get("code") or "").strip() or not (body.get("name") or "").strip():
+                return 400, {"error": "SKU code and product name are required."}
+            payload = dict(body)
+            payload["operator"] = op_user or payload.get("operator") or "operator"
+            item = self.db.upsert_inventory_item(payload)
+            if not item:
+                return 400, {"error": "Could not save inventory item."}
+            return 200, {"ok": True, "item": item, "inventory": self._inventory_state()}
+
+        if path == "/api/inventory/items/delete":
+            sku = (body.get("sku") or "").strip()
+            if not sku:
+                return 400, {"error": "SKU is required."}
+            if not self.db.delete_inventory_item(sku):
+                return 404, {"error": f"SKU '{sku}' not found."}
+            return 200, {"ok": True, "inventory": self._inventory_state()}
+
+        if path == "/api/inventory/channels":
+            name = (body.get("name") or "").strip()
+            slug = (body.get("slug") or "").strip()
+            if not name and not slug:
+                return 400, {"error": "Channel name or slug is required."}
+            base_url = (body.get("base_url") or "").strip()
+            if base_url and not base_url.startswith(("http://", "https://")):
+                base_url = "https://" + base_url
+            if base_url and not normalize_and_validate_url(base_url):
+                return 400, {"error": "Channel base URL must be a valid public HTTP(S) URL (not a private loopback address)."}
+            ch = self.db.upsert_sales_channel(
+                slug=slug or name,
+                name=name or slug,
+                channel_type=(body.get("channel_type") or "website").strip().lower(),
+                base_url=base_url,
+                seller_id=(body.get("seller_id") or "").strip(),
+                warehouse=(body.get("warehouse") or "Main Warehouse").strip(),
+                sync_mode=(body.get("sync_mode") or "shared").strip().lower(),
+                safety_buffer=app_config._safe_int(body.get("safety_buffer"), 0),
+                auto_deduct=bool(body.get("auto_deduct", True)),
+                is_active=bool(body.get("is_active", True)),
+                webhook_token=body.get("webhook_token"),
+            )
+            if not ch:
+                return 500, {"error": "Failed to save sales channel."}
+            if any(body.get(k) for k in ("api_key", "api_secret", "bearer_token")):
+                set_channel_secret(
+                    ch["slug"],
+                    api_key=str(body.get("api_key") or ""),
+                    api_secret=str(body.get("api_secret") or ""),
+                    bearer_token=str(body.get("bearer_token") or ""),
+                )
+            return 200, {"ok": True, "channel": ch, "inventory": self._inventory_state()}
+
+        if path == "/api/inventory/channels/delete":
+            slug = (body.get("slug") or "").strip().lower()
+            if not slug or not self.db.delete_sales_channel(slug):
+                return 404, {"error": f"Sales channel '{slug}' not found."}
+            return 200, {"ok": True, "inventory": self._inventory_state()}
+
+        if path == "/api/inventory/channels/test":
+            slug = (body.get("slug") or "").strip().lower()
+            ch = self.db.get_sales_channel(slug)
+            if not ch:
+                return 404, {"error": f"Sales channel '{slug}' not found."}
+            ok, msg, details = check_website_channel(self.db, ch)
+            return (200 if ok else 400), {"ok": ok, "message": msg, "details": details, "inventory": self._inventory_state()}
+
+        if path == "/api/inventory/order":
+            sku = (body.get("sku") or "").strip().upper()
+            channel_slug = (body.get("channel_slug") or "direct").strip().lower()
+            mtype = (body.get("movement_type") or "SALE").strip().upper()
+            qty_val = app_config._safe_int(body.get("qty") or body.get("quantity"), 1)
+            delta = abs(qty_val) if mtype in ("RESTOCK", "RETURN", "LOGO_IMPORT") else (-abs(qty_val) if mtype in ("SALE", "WEBSITE_ORDER", "TRENDYOL_ORDER") else int(body.get("delta_qty") or qty_val))
+            ok, msg, res = self.db.record_channel_stock_movement(
+                sku=sku,
+                delta_qty=delta,
+                channel_slug=channel_slug,
+                movement_type=mtype,
+                order_ref=(body.get("order_ref") or "").strip(),
+                operator=op_user or (body.get("operator") or "operator").strip(),
+                note=(body.get("note") or "").strip(),
+                allow_negative=bool(body.get("allow_negative", False)),
+            )
+            return (200 if ok else 400), {"ok": ok, "message": msg, "result": res, "inventory": self._inventory_state()}
+
+        if path == "/api/inventory/sync-channel":
+            slug = (body.get("slug") or "").strip().lower()
+            ch = self.db.get_sales_channel(slug)
+            if not ch:
+                return 404, {"error": f"Sales channel '{slug}' not found."}
+            ctype = (ch.get("channel_type") or "").lower()
+            dry_run = bool(body.get("dry_run", False))
+            if ctype == "trendyol":
+                ok, msg, res = push_trendyol_inventory(self.db, ch, dry_run=dry_run)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "details": res, "inventory": self._inventory_state()}
+            if ctype == "logo_erp":
+                ok, msg, res = import_from_logo_rest(self.db, ch)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "details": res, "inventory": self._inventory_state()}
+            ok, msg, res = check_website_channel(self.db, ch)
+            return (200 if ok else 400), {"ok": ok, "message": msg, "details": res, "inventory": self._inventory_state()}
+
+        if path == "/api/inventory/logo-import":
+            raw_text = str(body.get("raw_text") or "").strip()
+            warehouse = str(body.get("warehouse") or "Main Warehouse").strip()
+            records = body.get("items") if isinstance(body.get("items"), list) else parse_logo_xml_or_csv_records(raw_text)
+            mapped = map_logo_items_to_inventory(records, warehouse=warehouse)
+            if not mapped:
+                return 400, {"error": "No valid Logo items found (expected CODE & NAME fields in XML, JSON, or CSV)."}
+            imported = 0
+            for m in mapped:
+                m["operator"] = op_user or "logo_import"
+                if self.db.upsert_inventory_item(m):
+                    imported += 1
+            return 200, {"ok": True, "imported": imported, "inventory": self._inventory_state()}
 
         return 404, {"error": f"Unknown POST endpoint: {path}"}
