@@ -1,13 +1,19 @@
 import contextlib
 import datetime
+import hashlib
+import hmac
 import os
+import re
+import secrets
 import sqlite3
+import time
 
 from src.core.config import APP_SETTINGS
 from src.core.logger import get_logger
 from src.core.paths import get_data_path
 
 logger = get_logger("db_core")
+_USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]{3,32}$")
 
 _EMPTY_VALUES = frozenset({
   "", "-", "--", "nan", "none", "null", "n/a",
@@ -57,6 +63,8 @@ class Database:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA foreign_keys=ON;")
+    conn.execute("PRAGMA busy_timeout=10000;")
     try:
       yield conn
     finally:
@@ -99,6 +107,16 @@ class Database:
           cursor.execute("ALTER TABLE leads ADD COLUMN lat REAL")
         if "lng" not in existing_cols:
           cursor.execute("ALTER TABLE leads ADD COLUMN lng REAL")
+        if "updated_at" not in existing_cols:
+          cursor.execute("ALTER TABLE leads ADD COLUMN updated_at TEXT DEFAULT ''")
+        if "owner_user" not in existing_cols:
+          cursor.execute("ALTER TABLE leads ADD COLUMN owner_user TEXT DEFAULT ''")
+        if "source" not in existing_cols:
+          cursor.execute("ALTER TABLE leads ADD COLUMN source TEXT DEFAULT ''")
+        if "tags" not in existing_cols:
+          cursor.execute("ALTER TABLE leads ADD COLUMN tags TEXT DEFAULT ''")
+        if "estimated_value" not in existing_cols:
+          cursor.execute("ALTER TABLE leads ADD COLUMN estimated_value REAL DEFAULT 0")
 
         cursor.execute(
           "UPDATE leads SET stage = TRIM(stage) "
@@ -155,15 +173,58 @@ class Database:
             priority TEXT DEFAULT 'Normal',
             status TEXT DEFAULT 'Pending',
             note TEXT DEFAULT '',
+            owner_user TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+        task_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(tasks)").fetchall()}
+        if "owner_user" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN owner_user TEXT DEFAULT ''")
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            display_name TEXT NOT NULL,
+            email TEXT DEFAULT '',
+            role TEXT DEFAULT 'member',
+            password_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1,
+            last_login_at TEXT DEFAULT '',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
           )
         ''')
 
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS user_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token_hash TEXT UNIQUE NOT NULL,
+            username TEXT NOT NULL,
+            expires_at REAL NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(username) REFERENCES users(username) ON DELETE CASCADE
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS workspace_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT DEFAULT '',
+            updated_at TEXT DEFAULT ''
+          )
+        ''')
+
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, due_date)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_user)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_owner ON leads(owner_user)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_email ON leads(email)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_timeline_business ON timeline_logs(business_name)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_campaign_business ON campaign_logs(business_name)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_mail_queue_status ON mail_queue(status, scheduled_at)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_sessions_token ON user_sessions(token_hash)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(username)")
 
         conn.commit()
         logger.info("Database tables and indexes verified.")
@@ -194,6 +255,11 @@ class Database:
 
     new_lat = _valid_coord(data.get("lat"), -90.0, 90.0)
     new_lng = _valid_coord(data.get("lng"), -180.0, 180.0)
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+      new_val = float(data.get("estimated_value", 0.0) or 0.0)
+    except (TypeError, ValueError):
+      new_val = 0.0
 
     try:
       with self._get_connection() as conn:
@@ -208,22 +274,28 @@ class Database:
           address    = _pick_non_empty(data.get("address"),    existing["address"],    str(existing["address"] or ""))
           group_name = _pick_non_empty(data.get("group_name"), existing["group_name"], str(existing["group_name"] or ""))
           company    = _pick_non_empty(data.get("company"),    existing["company"],    str(existing["company"] or ""))
+          owner_user = _pick_non_empty(data.get("owner_user"), existing["owner_user"] if "owner_user" in existing.keys() else "", "")
+          source     = _pick_non_empty(data.get("source"),     existing["source"] if "source" in existing.keys() else "", "")
+          tags       = _pick_non_empty(data.get("tags"),       existing["tags"] if "tags" in existing.keys() else "", "")
           rating     = new_rating if new_rating > 0 else float(existing["rating"] or 0.0)
           score      = max(new_score, int(existing["score"] or 0))
+          est_val    = new_val if new_val > 0 else float((existing["estimated_value"] if "estimated_value" in existing.keys() else 0) or 0.0)
           lat_val    = new_lat if new_lat is not None else _valid_coord(existing["lat"], -90.0, 90.0)
           lng_val    = new_lng if new_lng is not None else _valid_coord(existing["lng"], -180.0, 180.0)
 
           cursor.execute('''
             UPDATE leads
-            SET phone=?, email=?, website=?, rating=?, address=?, score=?, group_name=?, company=?, lat=?, lng=?
+            SET phone=?, email=?, website=?, rating=?, address=?, score=?, group_name=?, company=?, lat=?, lng=?,
+                updated_at=?, owner_user=?, source=?, tags=?, estimated_value=?
             WHERE business_name=?
-          ''', (phone, email, website, rating, address, score, group_name, company, lat_val, lng_val, business_name))
+          ''', (phone, email, website, rating, address, score, group_name, company, lat_val, lng_val, now_ts, owner_user, source, tags, est_val, business_name))
         else:
           cursor.execute('''
             INSERT INTO leads (
-              business_name, phone, email, website, rating, address, score, group_name, stage, company, lat, lng
+              business_name, phone, email, website, rating, address, score, group_name, notes, stage, company, lat, lng,
+              updated_at, owner_user, source, tags, estimated_value
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ''', (
             business_name,
             str(data.get("phone", "") or "").strip(),
@@ -233,10 +305,16 @@ class Database:
             str(data.get("address", "") or "").strip(),
             new_score,
             str(data.get("group_name", "") or "").strip(),
+            str(data.get("notes", "") or "").strip(),
             stage,
             str(data.get("company", "") or "").strip(),
             new_lat,
             new_lng,
+            now_ts,
+            str(data.get("owner_user", "") or "").strip(),
+            str(data.get("source", "") or "").strip(),
+            str(data.get("tags", "") or "").strip(),
+            new_val,
           ))
         conn.commit()
     except Exception as exc:
@@ -299,20 +377,21 @@ class Database:
       logger.error("Fetch leads error: %s", exc)
       return []
 
-  def update_crm(self, business_name: str, stage: str, notes: str, company: str | None = None) -> None:
+  def update_crm(self, business_name: str, stage: str, notes: str, company: str | None = None, owner_user: str | None = None) -> None:
     clean_stage = (stage or "New").strip() or "New"
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
       with self._get_connection() as conn:
+        fields = ["stage=?", "notes=?", "updated_at=?"]
+        params: list[object] = [clean_stage, notes, now_ts]
         if company is not None:
-          conn.execute(
-            "UPDATE leads SET stage=?, notes=?, company=? WHERE business_name=?",
-            (clean_stage, notes, company.strip(), business_name),
-          )
-        else:
-          conn.execute(
-            "UPDATE leads SET stage=?, notes=? WHERE business_name=?",
-            (clean_stage, notes, business_name),
-          )
+          fields.append("company=?")
+          params.append(company.strip())
+        if owner_user is not None:
+          fields.append("owner_user=?")
+          params.append(owner_user.strip())
+        params.append(business_name)
+        conn.execute(f"UPDATE leads SET {', '.join(fields)} WHERE business_name=?", tuple(params))
         conn.commit()
     except Exception as exc:
       logger.error("CRM update error: %s", exc)
@@ -320,11 +399,12 @@ class Database:
   def update_crm_stage(self, business_name: str, new_stage: str) -> None:
     """Update only the pipeline stage without altering notes or company assignment."""
     clean_stage = (new_stage or "New").strip() or "New"
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
       with self._get_connection() as conn:
         conn.execute(
-          "UPDATE leads SET stage=? WHERE business_name=?",
-          (clean_stage, business_name),
+          "UPDATE leads SET stage=?, updated_at=? WHERE business_name=?",
+          (clean_stage, now_ts, business_name),
         )
         conn.commit()
     except Exception as exc:
@@ -595,6 +675,7 @@ class Database:
     due_date: str = "",
     priority: str = "Normal",
     note: str = "",
+    owner_user: str = "",
   ) -> int | None:
     clean_title = (title or "").strip()
     if not clean_title:
@@ -604,10 +685,10 @@ class Database:
       with self._get_connection() as conn:
         cur = conn.execute(
           '''
-          INSERT INTO tasks (title, company, due_date, priority, status, note)
-          VALUES (?, ?, ?, ?, 'Pending', ?)
+          INSERT INTO tasks (title, company, due_date, priority, status, note, owner_user)
+          VALUES (?, ?, ?, ?, 'Pending', ?, ?)
           ''',
-          (clean_title, (company or "").strip(), (due_date or "").strip(), prio, (note or "").strip()),
+          (clean_title, (company or "").strip(), (due_date or "").strip(), prio, (note or "").strip(), (owner_user or "").strip()),
         )
         conn.commit()
         return int(cur.lastrowid) if cur.lastrowid is not None else None
@@ -660,6 +741,283 @@ class Database:
         return int(row[0]) if row else 0
     except Exception:
       return 0
+
+  # ── Local Operators & Salted PBKDF2 Authentication ────────────────────────
+  @staticmethod
+  def _hash_password(password: str, salt_hex: str | None = None) -> tuple[str, str]:
+    salt_str = salt_hex or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac(
+      "sha256",
+      password.encode("utf-8"),
+      bytes.fromhex(salt_str),
+      200_000,
+    )
+    return dk.hex(), salt_str
+
+  @staticmethod
+  def _hash_token(raw_token: str) -> str:
+    return hashlib.sha256((raw_token or "").encode("utf-8")).hexdigest()
+
+  def create_user(
+    self,
+    username: str,
+    password: str,
+    display_name: str = "",
+    email: str = "",
+    role: str = "member",
+  ) -> tuple[bool, str, dict | None]:
+    """Register a local workspace operator with PBKDF2-HMAC-SHA256 salted password hash."""
+    uname = (username or "").strip().lower()
+    if not _USERNAME_RE.match(uname):
+      return False, "Username must be 3-32 characters (letters, digits, '.', '_', '-').", None
+    if not password or len(password) < 6:
+      return False, "Password must be at least 6 characters.", None
+
+    disp = (display_name or "").strip() or uname
+    mail = (email or "").strip()
+    clean_role = role if role in ("admin", "member") else "member"
+
+    try:
+      with self._get_connection() as conn:
+        cnt_row = conn.execute("SELECT COUNT(*) FROM users").fetchone()
+        if cnt_row and int(cnt_row[0]) == 0:
+          clean_role = "admin"
+        existing = conn.execute("SELECT id FROM users WHERE username=?", (uname,)).fetchone()
+        if existing:
+          return False, f"Username '{uname}' is already registered.", None
+
+        pw_hash, salt_hex = self._hash_password(password)
+        cur = conn.execute(
+          '''
+          INSERT INTO users (username, display_name, email, role, password_hash, salt, is_active)
+          VALUES (?, ?, ?, ?, ?, ?, 1)
+          ''',
+          (uname, disp, mail, clean_role, pw_hash, salt_hex),
+        )
+        conn.commit()
+        user_info = {
+          "id": int(cur.lastrowid),
+          "username": uname,
+          "display_name": disp,
+          "email": mail,
+          "role": clean_role,
+          "is_active": 1,
+        }
+        return True, f"Operator account '{uname}' created.", user_info
+    except Exception as exc:
+      logger.error("Create user error: %s", exc)
+      return False, str(exc), None
+
+  def authenticate_user(self, username: str, password: str) -> tuple[bool, dict | None]:
+    """Verify username and password using constant-time digest comparison."""
+    uname = (username or "").strip().lower()
+    if not uname or not password:
+      return False, None
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute(
+          "SELECT id, username, display_name, email, role, password_hash, salt, is_active FROM users WHERE username=?",
+          (uname,),
+        ).fetchone()
+        if not row or not int(row["is_active"] or 0):
+          return False, None
+        computed_hash, _ = self._hash_password(password, row["salt"])
+        if not hmac.compare_digest(computed_hash, row["password_hash"]):
+          return False, None
+        now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute("UPDATE users SET last_login_at=? WHERE id=?", (now_str, row["id"]))
+        conn.commit()
+        return True, {
+          "id": row["id"],
+          "username": row["username"],
+          "display_name": row["display_name"],
+          "email": row["email"],
+          "role": row["role"],
+          "last_login_at": now_str,
+        }
+    except Exception as exc:
+      logger.error("Authenticate user error: %s", exc)
+      return False, None
+
+  def create_session(self, username: str, ttl_seconds: int = 30 * 86400) -> str:
+    """Create a persistent local session token and return the raw bearer/cookie value."""
+    raw_token = secrets.token_urlsafe(32)
+    tok_hash = self._hash_token(raw_token)
+    expires_at = time.time() + max(300, int(ttl_seconds))
+    now_ts = time.time()
+    try:
+      with self._get_connection() as conn:
+        conn.execute("DELETE FROM user_sessions WHERE expires_at <= ?", (now_ts,))
+        conn.execute(
+          "INSERT INTO user_sessions (token_hash, username, expires_at) VALUES (?, ?, ?)",
+          (tok_hash, (username or "").strip().lower(), expires_at),
+        )
+        conn.commit()
+    except Exception as exc:
+      logger.error("Create session error: %s", exc)
+    return raw_token
+
+  def validate_session(self, raw_token: str) -> dict | None:
+    """Resolve an active local session token to a sanitized operator dictionary."""
+    if not raw_token:
+      return None
+    tok_hash = self._hash_token(raw_token)
+    now_ts = time.time()
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute(
+          '''
+          SELECT u.id, u.username, u.display_name, u.email, u.role, s.expires_at
+          FROM user_sessions s
+          JOIN users u ON u.username = s.username
+          WHERE s.token_hash=? AND s.expires_at > ? AND u.is_active = 1
+          ''',
+          (tok_hash, now_ts),
+        ).fetchone()
+        return dict(row) if row else None
+    except Exception as exc:
+      logger.error("Validate session error: %s", exc)
+      return None
+
+  def revoke_session(self, raw_token: str) -> bool:
+    if not raw_token:
+      return False
+    tok_hash = self._hash_token(raw_token)
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute("DELETE FROM user_sessions WHERE token_hash=?", (tok_hash,))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Revoke session error: %s", exc)
+      return False
+
+  def list_users(self) -> list[dict]:
+    """List registered local operator accounts without exposing password hashes or salts."""
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute(
+          "SELECT id, username, display_name, email, role, is_active, last_login_at, created_at FROM users ORDER BY id ASC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as exc:
+      logger.error("List users error: %s", exc)
+      return []
+
+  def change_user_password(self, username: str, old_password: str, new_password: str) -> tuple[bool, str]:
+    if not new_password or len(new_password) < 6:
+      return False, "New password must be at least 6 characters."
+    ok, user = self.authenticate_user(username, old_password)
+    if not ok or not user:
+      return False, "Current password verification failed."
+    try:
+      pw_hash, salt_hex = self._hash_password(new_password)
+      with self._get_connection() as conn:
+        conn.execute(
+          "UPDATE users SET password_hash=?, salt=? WHERE username=?",
+          (pw_hash, salt_hex, user["username"]),
+        )
+        conn.execute("DELETE FROM user_sessions WHERE username=?", (user["username"],))
+        conn.commit()
+      return True, "Password updated and active sessions refreshed."
+    except Exception as exc:
+      return False, str(exc)
+
+  def get_setting(self, key: str, default: str = "") -> str:
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT value FROM workspace_settings WHERE key=?", (key,)).fetchone()
+        return str(row["value"]) if row else default
+    except Exception:
+      return default
+
+  def set_setting(self, key: str, value: str) -> None:
+    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+      with self._get_connection() as conn:
+        conn.execute(
+          '''
+          INSERT INTO workspace_settings (key, value, updated_at)
+          VALUES (?, ?, ?)
+          ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
+          ''',
+          (key, str(value), now_str),
+        )
+        conn.commit()
+    except Exception as exc:
+      logger.error("Save workspace setting error: %s", exc)
+
+  def is_auth_required(self) -> bool:
+    stored = self.get_setting("auth_required", "")
+    if stored in ("1", "true", "yes", "on"):
+      return True
+    if stored in ("0", "false", "no", "off"):
+      return False
+    return bool(APP_SETTINGS.get("auth_required", False))
+
+  def set_auth_required(self, enabled: bool) -> None:
+    self.set_setting("auth_required", "true" if enabled else "false")
+
+  # ── Hot Backup, Health Diagnostics & Portable Bundle ──────────────────────
+  def create_backup(self, dest_path: str) -> tuple[bool, str]:
+    """Create a transactionally consistent online SQLite backup from WAL state."""
+    try:
+      parent = os.path.dirname(dest_path)
+      if parent:
+        os.makedirs(parent, exist_ok=True)
+      with self._get_connection() as src_conn:
+        dst_conn = sqlite3.connect(dest_path, timeout=15.0)
+        try:
+          src_conn.backup(dst_conn)
+        finally:
+          dst_conn.close()
+      return True, dest_path
+    except Exception as exc:
+      logger.error("SQLite backup error: %s", exc)
+      return False, str(exc)
+
+  def get_db_health(self) -> dict:
+    """Inspect SQLite integrity, WAL mode, file size, and table counts."""
+    try:
+      with self._get_connection() as conn:
+        check_row = conn.execute("PRAGMA quick_check").fetchone()
+        mode_row = conn.execute("PRAGMA journal_mode").fetchone()
+        tables = {}
+        for tbl in ("leads", "tasks", "mail_queue", "campaign_logs", "timeline_logs", "users"):
+          row = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()
+          tables[tbl] = int(row[0]) if row else 0
+      size_bytes = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
+      return {
+        "ok": bool(check_row and str(check_row[0]).lower() == "ok"),
+        "quick_check": str(check_row[0]) if check_row else "unknown",
+        "journal_mode": str(mode_row[0]) if mode_row else "unknown",
+        "size_kb": round(size_bytes / 1024.0, 1),
+        "db_path": os.path.basename(self.db_path),
+        "tables": tables,
+      }
+    except Exception as exc:
+      logger.error("DB health check error: %s", exc)
+      return {"ok": False, "error": str(exc), "tables": {}}
+
+  def export_snapshot_bundle(self) -> dict:
+    """Return a full JSON-serializable local CRM snapshot for portable backups."""
+    try:
+      with self._get_connection() as conn:
+        leads = [dict(r) for r in conn.execute("SELECT * FROM leads ORDER BY score DESC, id DESC").fetchall()]
+        tasks = [dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY id DESC").fetchall()]
+        logs = [dict(r) for r in conn.execute("SELECT * FROM campaign_logs ORDER BY id DESC LIMIT 1000").fetchall()]
+        timeline = [dict(r) for r in conn.execute("SELECT * FROM timeline_logs ORDER BY id DESC LIMIT 1000").fetchall()]
+      return {
+        "exported_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "health": self.get_db_health(),
+        "leads": leads,
+        "tasks": tasks,
+        "campaign_logs": logs,
+        "timeline_logs": timeline,
+      }
+    except Exception as exc:
+      logger.error("Snapshot export error: %s", exc)
+      return {"error": str(exc)}
 
 
 db = Database()
