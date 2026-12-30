@@ -1,0 +1,29 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Security - credentials, secrets, and local profiles
+.env
+*.env
+!.env.example
+api_config.json
+profiles.json
+*.pem
+*.key
+
+# Runtime data, cache, databases, and logs
+logs/
+cache/
+data/
+*.log
+*.db
+*.db-wal
+*.db-shm
+
+# PyInstaller build artifacts
+dist/
+build/
+*.spec
