@@ -2,6 +2,7 @@ import contextlib
 import datetime
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -982,6 +983,43 @@ class Database:
       logger.error("List users error: %s", exc)
       return []
 
+  def update_user_profile(
+    self,
+    username: str,
+    display_name: str | None = None,
+    email: str | None = None,
+    phone: str | None = None,
+    department: str | None = None,
+    role: str | None = None,
+  ) -> tuple[bool, str, dict | None]:
+    """Update operator display details, WhatsApp phone number, or department."""
+    uname = (username or "").strip().lower()
+    if not uname:
+      return False, "Username is required.", None
+    try:
+      with self._get_connection() as conn:
+        existing = conn.execute("SELECT * FROM users WHERE username=?", (uname,)).fetchone()
+        if not existing:
+          return False, f"Operator '{uname}' not found.", None
+        disp = (display_name.strip() if display_name is not None else existing["display_name"]) or uname
+        mail = email.strip() if email is not None else (existing["email"] or "")
+        tel = phone.strip() if phone is not None else (existing["phone"] or "")
+        dept = (department.strip() if department is not None else (existing["department"] or "General")) or "General"
+        clean_role = role if role in ("admin", "member") else (existing["role"] or "member")
+        conn.execute(
+          "UPDATE users SET display_name=?, email=?, phone=?, department=?, role=? WHERE username=?",
+          (disp, mail, tel, dept, clean_role, uname),
+        )
+        conn.commit()
+        updated = conn.execute(
+          "SELECT id, username, display_name, email, phone, department, role, is_active, last_login_at, created_at FROM users WHERE username=?",
+          (uname,),
+        ).fetchone()
+        return True, f"Operator '{uname}' profile updated.", dict(updated)
+    except Exception as exc:
+      logger.error("Update user profile error: %s", exc)
+      return False, str(exc), None
+
   def change_user_password(self, username: str, old_password: str, new_password: str) -> tuple[bool, str]:
     if not new_password or len(new_password) < 6:
       return False, "New password must be at least 6 characters."
@@ -1036,6 +1074,250 @@ class Database:
   def set_auth_required(self, enabled: bool) -> None:
     self.set_setting("auth_required", "true" if enabled else "false")
 
+  # ── Internal Team Chat Channels & Task Dispatch History ─────────────────
+  @staticmethod
+  def _decode_channel_row(row: sqlite3.Row) -> dict:
+    item = dict(row)
+    raw_members = item.get("members") or "[]"
+    try:
+      parsed = json.loads(raw_members) if isinstance(raw_members, str) else list(raw_members)
+      item["members"] = [str(m) for m in parsed if str(m).strip()]
+    except Exception:
+      item["members"] = []
+    return item
+
+  def upsert_team_channel(
+    self,
+    slug: str,
+    name: str,
+    kind: str = "group",
+    description: str = "",
+    company: str = "",
+    department: str = "",
+    wa_group_link: str | None = None,
+    members: list[str] | None = None,
+    auto_created: bool = False,
+  ) -> dict | None:
+    """Create or update an internal team chat channel while preserving existing WhatsApp links if omitted."""
+    clean_slug = re.sub(r"[^a-z0-9_-]+", "-", (slug or "").strip().lower()).strip("-")
+    if not clean_slug:
+      return None
+    clean_name = (name or clean_slug).strip()
+    clean_kind = kind if kind in ("general", "company", "department", "whatsapp_bridge", "direct", "custom", "group") else "group"
+    members_json = json.dumps(list(members or []), ensure_ascii=False)
+    try:
+      with self._get_connection() as conn:
+        existing = conn.execute("SELECT * FROM team_channels WHERE slug=?", (clean_slug,)).fetchone()
+        if existing:
+          final_wa = wa_group_link.strip() if wa_group_link is not None else (existing["wa_group_link"] or "")
+          final_members = members_json if members is not None else (existing["members"] or "[]")
+          conn.execute(
+            '''
+            UPDATE team_channels
+            SET name=?, kind=?, description=?, company=?, department=?, wa_group_link=?, members=?
+            WHERE slug=?
+            ''',
+            (
+              clean_name,
+              clean_kind,
+              (description or existing["description"] or "").strip(),
+              (company if company else (existing["company"] or "")).strip(),
+              (department if department else (existing["department"] or "")).strip(),
+              final_wa,
+              final_members,
+              clean_slug,
+            ),
+          )
+        else:
+          conn.execute(
+            '''
+            INSERT INTO team_channels (slug, name, kind, description, company, department, wa_group_link, members, auto_created)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''',
+            (
+              clean_slug,
+              clean_name,
+              clean_kind,
+              (description or "").strip(),
+              (company or "").strip(),
+              (department or "").strip(),
+              (wa_group_link or "").strip(),
+              members_json,
+              1 if auto_created else 0,
+            ),
+          )
+        conn.commit()
+        row = conn.execute("SELECT * FROM team_channels WHERE slug=?", (clean_slug,)).fetchone()
+        return self._decode_channel_row(row) if row else None
+    except Exception as exc:
+      logger.error("Team channel upsert error: %s", exc)
+      return None
+
+  def get_team_channel(self, slug: str) -> dict | None:
+    clean_slug = (slug or "").strip().lower()
+    if not clean_slug:
+      return None
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT * FROM team_channels WHERE slug=?", (clean_slug,)).fetchone()
+        return self._decode_channel_row(row) if row else None
+    except Exception as exc:
+      logger.error("Get team channel error: %s", exc)
+      return None
+
+  def get_team_channels(self) -> list[dict]:
+    """List internal team channels with message count and latest preview."""
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute(
+          '''
+          SELECT c.*,
+            (SELECT COUNT(*) FROM team_messages m WHERE m.channel_slug = c.slug) AS message_count,
+            (SELECT m.body FROM team_messages m WHERE m.channel_slug = c.slug ORDER BY m.id DESC LIMIT 1) AS last_message,
+            (SELECT m.created_at FROM team_messages m WHERE m.channel_slug = c.slug ORDER BY m.id DESC LIMIT 1) AS last_message_at
+          FROM team_channels c
+          ORDER BY
+            CASE c.kind
+              WHEN 'general' THEN 0
+              WHEN 'company' THEN 1
+              WHEN 'department' THEN 2
+              WHEN 'whatsapp_bridge' THEN 3
+              WHEN 'direct' THEN 5
+              ELSE 4
+            END,
+            c.id ASC
+          '''
+        ).fetchall()
+        return [self._decode_channel_row(r) for r in rows]
+    except Exception as exc:
+      logger.error("List team channels error: %s", exc)
+      return []
+
+  def update_team_channel_wa_link(self, slug: str, wa_group_link: str) -> bool:
+    clean_slug = (slug or "").strip().lower()
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute(
+          "UPDATE team_channels SET wa_group_link=? WHERE slug=?",
+          ((wa_group_link or "").strip(), clean_slug),
+        )
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Update channel WA link error: %s", exc)
+      return False
+
+  def delete_team_channel(self, slug: str) -> bool:
+    clean_slug = (slug or "").strip().lower()
+    if not clean_slug or clean_slug == "general":
+      return False
+    try:
+      with self._get_connection() as conn:
+        conn.execute("DELETE FROM team_messages WHERE channel_slug=?", (clean_slug,))
+        cur = conn.execute("DELETE FROM team_channels WHERE slug=?", (clean_slug,))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Delete team channel error: %s", exc)
+      return False
+
+  def add_team_message(
+    self,
+    channel_slug: str,
+    sender_user: str,
+    body: str,
+    sender_name: str = "",
+    message_type: str = "chat",
+    assignee: str = "",
+    task_id: int | None = None,
+    lead_name: str = "",
+    priority: str = "Normal",
+    due_date: str = "",
+    wa_dispatch_text: str = "",
+    wa_dispatch_url: str = "",
+  ) -> dict | None:
+    """Append an internal message or task assignment record to a team channel."""
+    clean_slug = (channel_slug or "general").strip().lower() or "general"
+    clean_body = (body or "").strip()
+    if not clean_body:
+      return None
+    clean_sender = (sender_user or "operator").strip() or "operator"
+    clean_type = message_type if message_type in ("chat", "assignment", "system", "dispatch") else "chat"
+    clean_prio = priority if priority in ("High", "Normal", "Low") else "Normal"
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute(
+          '''
+          INSERT INTO team_messages (
+            channel_slug, sender_user, sender_name, body, message_type,
+            assignee, task_id, lead_name, priority, due_date, wa_dispatch_text, wa_dispatch_url
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''',
+          (
+            clean_slug,
+            clean_sender,
+            (sender_name or clean_sender).strip(),
+            clean_body,
+            clean_type,
+            (assignee or "").strip(),
+            int(task_id) if task_id is not None else None,
+            (lead_name or "").strip(),
+            clean_prio,
+            (due_date or "").strip(),
+            (wa_dispatch_text or "").strip(),
+            (wa_dispatch_url or "").strip(),
+          ),
+        )
+        conn.commit()
+        row = conn.execute(
+          '''
+          SELECT m.*, COALESCE(t.status, '') AS task_status, COALESCE(t.title, '') AS task_title
+          FROM team_messages m
+          LEFT JOIN tasks t ON t.id = m.task_id
+          WHERE m.id=?
+          ''',
+          (int(cur.lastrowid),),
+        ).fetchone()
+        return dict(row) if row else None
+    except Exception as exc:
+      logger.error("Add team message error: %s", exc)
+      return None
+
+  def get_team_messages(self, channel_slug: str = "general", limit: int = 120) -> list[dict]:
+    """Fetch chronological team messages with live linked task status."""
+    clean_slug = (channel_slug or "general").strip().lower() or "general"
+    lim = max(1, min(int(limit or 120), 500))
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute(
+          '''
+          SELECT m.*, COALESCE(t.status, '') AS task_status, COALESCE(t.title, '') AS task_title
+          FROM team_messages m
+          LEFT JOIN tasks t ON t.id = m.task_id
+          WHERE m.channel_slug=?
+          ORDER BY m.id DESC
+          LIMIT ?
+          ''',
+          (clean_slug, lim),
+        ).fetchall()
+        out = [dict(r) for r in rows]
+        out.reverse()
+        return out
+    except Exception as exc:
+      logger.error("Get team messages error: %s", exc)
+      return []
+
+  def delete_team_message(self, message_id: int) -> bool:
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute("DELETE FROM team_messages WHERE id=?", (int(message_id),))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Delete team message error: %s", exc)
+      return False
+
   # ── Hot Backup, Health Diagnostics & Portable Bundle ──────────────────────
   def create_backup(self, dest_path: str) -> tuple[bool, str]:
     """Create a transactionally consistent online SQLite backup from WAL state."""
@@ -1061,7 +1343,7 @@ class Database:
         check_row = conn.execute("PRAGMA quick_check").fetchone()
         mode_row = conn.execute("PRAGMA journal_mode").fetchone()
         tables = {}
-        for tbl in ("leads", "tasks", "mail_queue", "campaign_logs", "timeline_logs", "users"):
+        for tbl in ("leads", "tasks", "mail_queue", "campaign_logs", "timeline_logs", "users", "team_channels", "team_messages"):
           row = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()
           tables[tbl] = int(row[0]) if row else 0
       size_bytes = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
@@ -1085,6 +1367,8 @@ class Database:
         tasks = [dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY id DESC").fetchall()]
         logs = [dict(r) for r in conn.execute("SELECT * FROM campaign_logs ORDER BY id DESC LIMIT 1000").fetchall()]
         timeline = [dict(r) for r in conn.execute("SELECT * FROM timeline_logs ORDER BY id DESC LIMIT 1000").fetchall()]
+        channels = [self._decode_channel_row(r) for r in conn.execute("SELECT * FROM team_channels ORDER BY id ASC").fetchall()]
+        messages = [dict(r) for r in conn.execute("SELECT * FROM team_messages ORDER BY id DESC LIMIT 1000").fetchall()]
       return {
         "exported_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "health": self.get_db_health(),
@@ -1092,6 +1376,8 @@ class Database:
         "tasks": tasks,
         "campaign_logs": logs,
         "timeline_logs": timeline,
+        "team_channels": channels,
+        "team_messages": messages,
       }
     except Exception as exc:
       logger.error("Snapshot export error: %s", exc)
