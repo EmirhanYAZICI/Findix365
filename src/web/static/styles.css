@@ -1555,8 +1555,7 @@ table.bx-table tr:hover td { background: #f8fbff; }
   display: grid;
   grid-template-columns: 280px 1fr;
   gap: 16px;
-  min-height: calc(100vh - 180px);
-  align-items: stretch;
+  align-items: start;
 }
 .team-rail {
   display: flex;
@@ -1618,7 +1617,7 @@ table.bx-table tr:hover td { background: #f8fbff; }
 .team-main {
   display: flex;
   flex-direction: column;
-  min-height: 540px;
+  min-height: 460px;
 }
 .team-header {
   display: flex;
@@ -1642,10 +1641,10 @@ table.bx-table tr:hover td { background: #f8fbff; }
 }
 .team-stream {
   flex: 1;
-  min-height: 260px;
-  max-height: 410px;
+  min-height: 190px;
+  max-height: 300px;
   overflow-y: auto;
-  padding: 12px 2px;
+  padding: 10px 2px;
   display: flex;
   flex-direction: column;
   gap: 10px;
