@@ -78,8 +78,14 @@
   const VIEW_SUBTABS = {
     dashboard: [
       { id: "overview", label: "Executive Summary", target: "dashboard" },
+      { id: "team", label: "Team Chat", target: "team" },
       { id: "crm", label: "CRM Pipeline", target: "crm" },
       { id: "tasks", label: "Follow-Up Tasks", target: "tasks" },
+    ],
+    team: [
+      { id: "team", label: "Channels & Dispatch", target: "team" },
+      { id: "tasks", label: "Follow-Up Tasks", target: "tasks" },
+      { id: "crm", label: "CRM Pipeline", target: "crm" },
     ],
     crm: [
       { id: "kanban", label: "Kanban Board", action: () => setCrmMode("kanban") },
@@ -125,11 +131,11 @@
       color: "#0e4a9e",
       tools: [
         { title: "Kanban & Pipeline Board", desc: "Move accounts smoothly from New to Won with instant SQLite persistence.", view: "crm" },
+        { title: "Team Chat & WA Dispatch", desc: "Coordinate employees, auto-group teams, and send tasks straight to WhatsApp groups.", view: "team" },
         { title: "Follow-Up Task Manager", desc: "Track scheduled calls, deadlines, and priority outreach actions.", view: "tasks" },
         { title: "Executive Overview", desc: "Review pipeline counts, score tiers, and recent outbound activity.", view: "dashboard" },
         { title: "3D OpenFreeMap Territory", desc: "Inspect lead clusters on vector terrain and build shortest field routes.", view: "map" },
         { title: "Multi-Company Profiles", desc: "Switch sender brand, SMTP server, and signature via .env config.", view: "settings" },
-        { title: "Exports & SQLite Backup", desc: "Download XLSX, CSV, vCard .vcf, JSON snapshots, and WAL .db backups.", view: "crm" },
       ],
     },
     {
@@ -525,7 +531,10 @@
         <div class="card">
           <div class="card-head">
             <h3 class="card-title">Priority Follow-Up Tasks</h3>
-            <button id="dashGoTasks" class="btn btn-secondary btn-sm" type="button">Manage Tasks (${openTasks.length})</button>
+            <div class="toolbar-row">
+              <button id="dashGoTeam" class="btn btn-secondary btn-sm" type="button">Team Chat</button>
+              <button id="dashGoTasks" class="btn btn-secondary btn-sm" type="button">Manage Tasks (${openTasks.length})</button>
+            </div>
           </div>
           ${
             openTasks.length
@@ -591,6 +600,7 @@
     `;
 
     $("dashGoCrm").onclick = () => navigate("crm");
+    $("dashGoTeam").onclick = () => navigate("team");
     $("dashGoTasks").onclick = () => navigate("tasks");
     $("dashGoMail").onclick = () => navigate("mail");
     $("dashGoMap").onclick = () => navigate("map");
@@ -947,6 +957,7 @@
       </label>
       <div class="toolbar-row" style="margin:12px 0">
         <button id="drSaveBtn" class="btn btn-primary btn-sm" type="button">Save Changes</button>
+        <button id="drAssignTeamBtn" class="btn btn-teal btn-sm" type="button">Assign in Team Chat</button>
         <button id="drWaBtn" class="btn btn-success btn-sm" type="button">WhatsApp Link</button>
         <button id="drFocusMapBtn" class="btn btn-secondary btn-sm" type="button">Locate on Map</button>
         <button id="drDelBtn" class="btn btn-danger btn-sm" type="button">Delete</button>
@@ -998,6 +1009,17 @@
         window.open(res.url, "_blank");
       } catch (e) {
         showToast(e.message, true);
+      }
+    };
+    $("drAssignTeamBtn").onclick = () => {
+      closeDrawer();
+      navigate("team");
+      const inp = $("tmBodyInput");
+      const leadSel = $("tmLead");
+      if (leadSel) leadSel.value = lead.business_name;
+      if (inp) {
+        inp.value = `/task Follow up with ${lead.business_name} #high`;
+        inp.focus();
       }
     };
     $("drFocusMapBtn").onclick = async () => {
@@ -2292,8 +2314,28 @@
             ${auth.signed_in_user ? `<button id="stSignOutBtn" class="btn btn-danger btn-sm" type="button">Sign Out (${esc(auth.signed_in_user.username)})</button>` : ""}
           </div>
           <div class="chip-list">
-            ${(auth.users || []).map((u) => `<span class="data-chip">${esc(u.username)} (${esc(u.role)})</span>`).join("") || `<span class="approval-meta">No operator accounts created yet.</span>`}
+            ${(auth.users || []).map((u) => `<span class="data-chip">${esc(u.username)} (${esc(u.department || "General")}${u.phone ? " | " + esc(u.phone) : ""})</span>`).join("") || `<span class="approval-meta">No operator accounts created yet.</span>`}
           </div>
+          ${
+            (auth.users || []).length
+              ? `<div class="form-grid" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
+                  <label>Operator Account
+                    <select id="stOpUserSel">
+                      ${(auth.users || []).map((u) => `<option value="${esc(u.username)}">${esc(u.display_name || u.username)} (@${esc(u.username)})</option>`).join("")}
+                    </select>
+                  </label>
+                  <label>WhatsApp Phone
+                    <input id="stOpPhone" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].phone) || "")}" placeholder="+1 555 0140" />
+                  </label>
+                  <label>Department (Auto-Group)
+                    <input id="stOpDept" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].department) || "General")}" placeholder="Sales & Outreach" />
+                  </label>
+                  <div style="display:flex;align-items:flex-end">
+                    <button id="stOpSaveBtn" class="btn btn-secondary btn-sm" style="width:100%" type="button">Update Operator &amp; Sync Groups</button>
+                  </div>
+                </div>`
+              : ""
+          }
         </div>
       </div>
     `;
@@ -2389,6 +2431,31 @@
     };
 
     $("stManageOpsBtn").onclick = () => openAuthModal("login", false);
+
+    if ($("stOpUserSel") && $("stOpSaveBtn")) {
+      $("stOpUserSel").onchange = () => {
+        const picked = (auth.users || []).find((u) => u.username === $("stOpUserSel").value);
+        if (picked) {
+          $("stOpPhone").value = picked.phone || "";
+          $("stOpDept").value = picked.department || "General";
+        }
+      };
+      $("stOpSaveBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/team/operators/update", {
+            username: $("stOpUserSel").value,
+            phone: $("stOpPhone").value,
+            department: $("stOpDept").value,
+          });
+          state.bootstrap.auth = res.auth;
+          state.bootstrap.team = res.team;
+          showToast(res.message || "Operator updated and groups synchronized.", "success");
+          renderSettings(root);
+        } catch (e) {
+          showToast(e.message, true);
+        }
+      };
+    }
 
     $("stToggleLockBtn").onclick = async () => {
       try {
