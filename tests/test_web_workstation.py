@@ -185,6 +185,69 @@ class WebWorkstationTests(unittest.TestCase):
             )
             self.assertTrue(smtp_res["ok"])
 
+    def test_team_chat_auto_group_dispatch_and_health_http(self):
+        import urllib.error
+
+        reg = self._post_json(
+            "/api/auth/register",
+            {
+                "username": "emir_field",
+                "password": "StrongPassword!24",
+                "display_name": "Emir Field",
+                "phone": "+90 555 222 3344",
+                "department": "Field Operations",
+            },
+        )
+        self.assertTrue(reg["ok"])
+        self.db.upsert_lead({"business_name": "Beacon Architecture LLC", "email": "bids@beacon.example", "stage": "Interested"})
+
+        state = self._get_json("/api/team/state")
+        slugs = {c["slug"] for c in state["channels"]}
+        self.assertIn("general", slugs)
+        self.assertIn("wa-dispatch", slugs)
+        self.assertIn("dept-field-operations", slugs)
+
+        ch_res = self._post_json(
+            "/api/team/channels",
+            {"slug": "general", "wa_group_link": "https://chat.whatsapp.com/CompanyEmployees24"},
+        )
+        self.assertEqual(ch_res["channel"]["wa_group_link"], "https://chat.whatsapp.com/CompanyEmployees24")
+
+        bad_req = urllib.request.Request(
+            self.base + "/api/team/channels",
+            data=json.dumps({"slug": "general", "wa_group_link": "javascript:alert(1)"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(bad_req, timeout=5)
+        self.assertEqual(ctx.exception.code, 400)
+        ctx.exception.close()
+
+        send_res = self._post_json(
+            "/api/team/send",
+            {
+                "channel_slug": "general",
+                "body": "/task @emir_field Confirm bronze samples with Beacon due:2026-06-15 #high",
+                "lead_name": "Beacon Architecture LLC",
+                "create_task": True,
+            },
+        )
+        self.assertTrue(send_res["ok"])
+        self.assertIsNotNone(send_res["task_id"])
+        self.assertEqual(send_res["open_count"], 1)
+        self.assertIn("https://wa.me/905552223344?text=", send_res["dispatch"]["employee_wa_url"])
+        self.assertEqual(send_res["dispatch"]["wa_group_link"], "https://chat.whatsapp.com/CompanyEmployees24")
+
+        # Bi-directional task status check inside chat messages
+        self._post_json("/api/tasks/status", {"id": send_res["task_id"], "status": "Completed"})
+        msgs_res = self._get_json("/api/team/messages?channel=general")
+        self.assertTrue(any(m.get("task_id") == send_res["task_id"] and m.get("task_status") == "Completed" for m in msgs_res["messages"]))
+
+        health = self._post_json("/api/team/health-check", {"channel_slug": "general"})
+        self.assertTrue(health["ok"])
+        self.assertGreaterEqual(health["report"]["summary"]["wa_ready_operators"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
