@@ -18,14 +18,14 @@
       --text-muted: #64748b;
       --accent: #2563eb;
       --accent-hover: #1d4ed8;
-      --teal: #0f766e;
-      --hot: #b45309;
-      --hot-bg: #fffbeb;
-      --ok: #15803d;
-      --ok-bg: #ecfdf5;
-      --info: #0369a1;
-      --info-bg: #f0f9ff;
-      --danger: #b91c1c;
+      --teal: #3a8796;
+      --hot: #6c67ab;
+      --hot-bg: transparent;
+      --ok: #2e7b63;
+      --ok-bg: transparent;
+      --info: #436c9e;
+      --info-bg: transparent;
+      --danger: #9e4b62;
       --radius: 6px;
       --header-h: 52px;
       --sidebar-w: 304px;
@@ -38,7 +38,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-family: "Inter", "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
       font-size: 13px;
       background: var(--bg-app);
       color: var(--text-primary);
@@ -161,11 +161,11 @@
     }
 
     button.warn {
-      background: #fffbeb;
-      border-color: #fde68a;
-      color: #92400e;
+      background: #eef2f9;
+      border-color: #cbd5e8;
+      color: #2f4e80;
     }
-    button.warn:hover { background: #fef3c7; }
+    button.warn:hover { background: #e2e9f5; }
 
     .search-box {
       display: flex;
@@ -229,8 +229,8 @@
     .unlocated-bar {
       margin-top: 10px;
       padding: 8px 10px;
-      background: var(--hot-bg);
-      border: 1px solid #fde68a;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
       border-radius: var(--radius);
       display: none;
       align-items: center;
@@ -287,16 +287,18 @@
     }
 
     .badge {
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 10px;
-      font-weight: 700;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      border-radius: 0;
+      font-size: 11px;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    .badge-hot { background: var(--hot-bg); color: var(--hot); border: 1px solid #fde68a; }
-    .badge-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #bbf7d0; }
-    .badge-info { background: var(--info-bg); color: var(--info); border: 1px solid #bae6fd; }
+    .badge-hot { color: var(--hot); }
+    .badge-ok { color: var(--ok); }
+    .badge-info { color: var(--info); }
 
     .empty-state {
       padding: 24px 12px;
@@ -432,7 +434,7 @@
           </div>
         </div>
         <div id="unlocatedBar" class="unlocated-bar" role="status">
-          <span id="unlocatedText" style="font-size:11px; color:#92400e;"></span>
+          <span id="unlocatedText" style="font-size:11px; color:#3f5878;"></span>
           <button id="btnGeocode" class="warn" type="button" style="padding:4px 8px; font-size:11px;">Resolve Coords</button>
         </div>
       </div>
@@ -643,7 +645,7 @@
           source: "leads",
           filter: ["has", "point_count"],
           paint: {
-            "circle-color": ["step", ["get", "point_count"], "#0284c7", 10, "#d97706", 30, "#2563eb"],
+            "circle-color": ["step", ["get", "point_count"], "#4a73ab", 10, "#6c67ab", 30, "#2c4b7a"],
             "circle-radius": ["step", ["get", "point_count"], 17, 10, 22, 30, 28],
             "circle-stroke-width": 2,
             "circle-stroke-color": "#ffffff"
@@ -674,10 +676,10 @@
           paint: {
             "circle-color": [
               "case",
-              ["==", ["get", "source"], "competitor"], "#b91c1c",
-              ["==", ["get", "stage"], "Won"], "#15803d",
-              ["==", ["get", "hot"], true], "#d97706",
-              "#2563eb"
+              ["==", ["get", "source"], "competitor"], "#9e4b62",
+              ["==", ["get", "stage"], "Won"], "#38876d",
+              ["==", ["get", "hot"], true], "#6c67ab",
+              "#4a73ab"
             ],
             "circle-radius": ["case", ["==", ["get", "hot"], true], 9, 7],
             "circle-stroke-width": 2,
