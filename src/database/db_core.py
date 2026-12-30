@@ -187,6 +187,8 @@ class Database:
             username TEXT UNIQUE NOT NULL,
             display_name TEXT NOT NULL,
             email TEXT DEFAULT '',
+            phone TEXT DEFAULT '',
+            department TEXT DEFAULT 'General',
             role TEXT DEFAULT 'member',
             password_hash TEXT NOT NULL,
             salt TEXT NOT NULL,
@@ -195,6 +197,11 @@ class Database:
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
           )
         ''')
+        user_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(users)").fetchall()}
+        if "phone" not in user_cols:
+          cursor.execute("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''")
+        if "department" not in user_cols:
+          cursor.execute("ALTER TABLE users ADD COLUMN department TEXT DEFAULT 'General'")
 
         cursor.execute('''
           CREATE TABLE IF NOT EXISTS user_sessions (
@@ -215,6 +222,41 @@ class Database:
           )
         ''')
 
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS team_channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            slug TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            kind TEXT DEFAULT 'group',
+            description TEXT DEFAULT '',
+            company TEXT DEFAULT '',
+            department TEXT DEFAULT '',
+            wa_group_link TEXT DEFAULT '',
+            members TEXT DEFAULT '[]',
+            auto_created INTEGER DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS team_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            channel_slug TEXT NOT NULL,
+            sender_user TEXT NOT NULL,
+            sender_name TEXT DEFAULT '',
+            body TEXT NOT NULL,
+            message_type TEXT DEFAULT 'chat',
+            assignee TEXT DEFAULT '',
+            task_id INTEGER,
+            lead_name TEXT DEFAULT '',
+            priority TEXT DEFAULT 'Normal',
+            due_date TEXT DEFAULT '',
+            wa_dispatch_text TEXT DEFAULT '',
+            wa_dispatch_url TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, due_date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_user)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage)")
@@ -225,6 +267,9 @@ class Database:
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_mail_queue_status ON mail_queue(status, scheduled_at)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_sessions_token ON user_sessions(token_hash)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(username)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_team_channels_slug ON team_channels(slug)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_team_messages_channel ON team_messages(channel_slug, id DESC)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_team_messages_task ON team_messages(task_id)")
 
         conn.commit()
         logger.info("Database tables and indexes verified.")
@@ -790,6 +835,8 @@ class Database:
     display_name: str = "",
     email: str = "",
     role: str = "member",
+    phone: str = "",
+    department: str = "General",
   ) -> tuple[bool, str, dict | None]:
     """Register a local workspace operator with PBKDF2-HMAC-SHA256 salted password hash."""
     uname = (username or "").strip().lower()
@@ -800,6 +847,8 @@ class Database:
 
     disp = (display_name or "").strip() or uname
     mail = (email or "").strip()
+    tel = (phone or "").strip()
+    dept = (department or "").strip() or "General"
     clean_role = role if role in ("admin", "member") else "member"
 
     try:
@@ -814,10 +863,10 @@ class Database:
         pw_hash, salt_hex = self._hash_password(password)
         cur = conn.execute(
           '''
-          INSERT INTO users (username, display_name, email, role, password_hash, salt, is_active)
-          VALUES (?, ?, ?, ?, ?, ?, 1)
+          INSERT INTO users (username, display_name, email, phone, department, role, password_hash, salt, is_active)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
           ''',
-          (uname, disp, mail, clean_role, pw_hash, salt_hex),
+          (uname, disp, mail, tel, dept, clean_role, pw_hash, salt_hex),
         )
         conn.commit()
         user_info = {
@@ -825,6 +874,8 @@ class Database:
           "username": uname,
           "display_name": disp,
           "email": mail,
+          "phone": tel,
+          "department": dept,
           "role": clean_role,
           "is_active": 1,
         }
@@ -841,7 +892,7 @@ class Database:
     try:
       with self._get_connection() as conn:
         row = conn.execute(
-          "SELECT id, username, display_name, email, role, password_hash, salt, is_active FROM users WHERE username=?",
+          "SELECT id, username, display_name, email, phone, department, role, password_hash, salt, is_active FROM users WHERE username=?",
           (uname,),
         ).fetchone()
         if not row or not int(row["is_active"] or 0):
@@ -857,6 +908,8 @@ class Database:
           "username": row["username"],
           "display_name": row["display_name"],
           "email": row["email"],
+          "phone": row["phone"] or "",
+          "department": row["department"] or "General",
           "role": row["role"],
           "last_login_at": now_str,
         }
@@ -892,7 +945,7 @@ class Database:
       with self._get_connection() as conn:
         row = conn.execute(
           '''
-          SELECT u.id, u.username, u.display_name, u.email, u.role, s.expires_at
+          SELECT u.id, u.username, u.display_name, u.email, u.phone, u.department, u.role, s.expires_at
           FROM user_sessions s
           JOIN users u ON u.username = s.username
           WHERE s.token_hash=? AND s.expires_at > ? AND u.is_active = 1
@@ -922,7 +975,7 @@ class Database:
     try:
       with self._get_connection() as conn:
         rows = conn.execute(
-          "SELECT id, username, display_name, email, role, is_active, last_login_at, created_at FROM users ORDER BY id ASC"
+          "SELECT id, username, display_name, email, phone, department, role, is_active, last_login_at, created_at FROM users ORDER BY id ASC"
         ).fetchall()
         return [dict(r) for r in rows]
     except Exception as exc:
