@@ -839,11 +839,17 @@ class SEOEngine:
     }
 
   def estimate_backlinks(self, domain: str, da_score: int = 0, age_info: dict | None = None) -> dict:
-    """Estimate backlink/authority footprint using Wayback/RDAP, CommonCrawl, and DNS DoH."""
+    """
+    Measure verifiable open-source footprint using RDAP/Wayback age, CommonCrawl CDX index,
+    crt.sh Certificate Transparency logs, Cloudflare DoH DNS, and optional OpenPageRank.
+    Never invents synthetic backlink multipliers.
+    """
     domain = _clean_domain(domain)
-    est_backlinks = 0
-    sources = []
+    sources: list[str] = []
     score = 0
+    cc_urls = 0
+    ct_subdomains = 0
+    opr_rank: float | None = None
 
     if age_info is None:
       age_info = self.get_domain_age(domain)
@@ -851,15 +857,12 @@ class SEOEngine:
     if age_info.get("first_seen") != "Not found":
       if age >= 10:
         score += 30
-        est_backlinks += 3000 + age * 200
         sources.append(f"{age_info['source']}: {age}-year established domain (+30p)")
       elif age >= 5:
         score += 20
-        est_backlinks += 800 + age * 100
         sources.append(f"{age_info['source']}: {age}-year domain (+20p)")
       elif age >= 2:
         score += 10
-        est_backlinks += 100 + age * 40
         sources.append(f"{age_info['source']}: {age}-year domain (+10p)")
       else:
         sources.append(f"{age_info['source']}: New domain ({age} yr)")
@@ -873,21 +876,31 @@ class SEOEngine:
       cc_resp = requests.get(cc_url, timeout=7)
       if cc_resp.status_code == 200:
         pages = int(cc_resp.json().get("pages", 0) or 0)
-        estimated_urls = pages * 5
-        if estimated_urls >= 500:
+        cc_urls = pages * 5
+        if cc_urls >= 500:
           score += 25
-          est_backlinks += estimated_urls * 3
-          sources.append(f"CommonCrawl ({cc_idx}): High index density (~{estimated_urls} URLs, +25p)")
-        elif estimated_urls >= 50:
+          sources.append(f"CommonCrawl ({cc_idx}): {cc_urls} indexed blocks (+25p)")
+        elif cc_urls >= 50:
           score += 15
-          est_backlinks += estimated_urls * 2
-          sources.append(f"CommonCrawl ({cc_idx}): Good index density (~{estimated_urls} URLs, +15p)")
-        elif estimated_urls > 0:
+          sources.append(f"CommonCrawl ({cc_idx}): {cc_urls} indexed blocks (+15p)")
+        elif cc_urls > 0:
           score += 8
-          est_backlinks += estimated_urls
-          sources.append(f"CommonCrawl ({cc_idx}): Basic index (~{estimated_urls} URLs, +8p)")
+          sources.append(f"CommonCrawl ({cc_idx}): {cc_urls} indexed blocks (+8p)")
     except Exception as exc:
       logger.debug("CommonCrawl lookup error: %s", exc)
+
+    try:
+      from src.services.traffic_engine import traffic_engine
+      crt = traffic_engine.query_crtsh_footprint(domain)
+      ct_subdomains = int(crt.get("subdomain_count") or 0)
+      if ct_subdomains >= 10:
+        score += 15
+        sources.append(f"crt.sh CT Logs: {ct_subdomains} subdomains verified (+15p)")
+      elif ct_subdomains > 0:
+        score += 8
+        sources.append(f"crt.sh CT Logs: {ct_subdomains} subdomain(s) verified (+8p)")
+    except Exception as exc:
+      logger.debug("crt.sh footprint note (%s): %s", domain, exc)
 
     try:
       doh_headers = {"accept": "application/dns-json"}
@@ -897,8 +910,8 @@ class SEOEngine:
         answers = doh_resp.json().get("Answer", [])
         if answers:
           ip_count = len({a.get("data", "") for a in answers})
-          score += 15 if ip_count > 1 else 10
-          sources.append("DNS DoH: Multi-IP CDN / Load Balancing (+15p)" if ip_count > 1 else "DNS DoH: Active A Record (+10p)")
+          score += 12 if ip_count > 1 else 8
+          sources.append("DNS DoH: Multi-IP Load Balancing (+12p)" if ip_count > 1 else "DNS DoH: Active A Record (+8p)")
         mx_resp = requests.get(
           f"https://cloudflare-dns.com/dns-query?name={urllib.parse.quote(domain)}&type=MX",
           headers=doh_headers,
@@ -910,31 +923,220 @@ class SEOEngine:
     except Exception as exc:
       logger.debug("DNS-over-HTTPS error: %s", exc)
 
+    import os as _os
+    opr_key = _os.getenv("OPENPAGERANK_API_KEY", "").strip()
+    if opr_key:
+      try:
+        opr_resp = requests.get(
+          "https://openpagerank.com/api/v1.0/getPageRank",
+          params={"domains[]": domain},
+          headers={"API-OPR": opr_key},
+          timeout=6,
+        )
+        if opr_resp.status_code == 200:
+          rec = ((opr_resp.json() or {}).get("response") or [{}])[0]
+          if rec.get("page_rank_decimal") is not None:
+            opr_rank = float(rec["page_rank_decimal"])
+            sources.append(f"OpenPageRank Live Score: {opr_rank}/10")
+      except Exception as exc:
+        logger.debug("OpenPageRank lookup note: %s", exc)
+
     if da_score > 0:
-      bonus = min(20, da_score // 4)
+      bonus = min(15, da_score // 6)
       score += bonus
-      if est_backlinks == 0:
-        est_backlinks = max(25, da_score * 12)
-      sources.append(f"Technical Authority Contribution (+{bonus}p)")
+      sources.append(f"Technical Signal Contribution (+{bonus}p)")
 
     score = min(100, max(0, score))
-    if est_backlinks == 0:
-      est_backlinks = max(1, score * 8)
-
-    page_rank = round(score / 10, 1)
+    page_rank = round(opr_rank, 1) if opr_rank is not None else round(score / 10, 1)
     status = (
-      f"High Authority ({score}/100)"
+      f"High Signal Footprint ({score}/100)"
       if score >= 70
-      else (f"Solid Authority ({score}/100)" if score >= 45 else f"Developing Profile ({score}/100)")
+      else (f"Solid Footprint ({score}/100)" if score >= 45 else f"Starter Footprint ({score}/100)")
     )
 
     return {
       "domain": domain,
-      "estimated_backlinks": est_backlinks,
+      "measured_only": True,
+      "estimated_backlinks": cc_urls,
+      "commoncrawl_urls": cc_urls,
+      "ct_subdomains": ct_subdomains,
+      "open_pagerank": opr_rank,
       "authority_score": score,
       "page_rank": page_rank,
       "status": status,
       "sources": sources,
+    }
+
+  def extract_public_contacts_and_people(self, raw_url: str, max_subpages: int = 3) -> dict:
+    """
+    Open-source contact and decision-maker extractor.
+    Reads live HTML pages, /about /team /contact subpages, Schema.org JSON-LD Person/Organization
+    records, and official RDAP registrar metadata without inventing or guessing contacts.
+    """
+    cleaned_raw = (raw_url or "").strip()
+    if not cleaned_raw.startswith(("http://", "https://")):
+      cleaned_raw = "https://" + cleaned_raw
+    safe_url = normalize_and_validate_url(cleaned_raw)
+    if not safe_url:
+      return {"error": "Invalid or local/unsafe URL."}
+
+    domain = _clean_domain(safe_url)
+    headers = {"User-Agent": "Findix24/3.4 (+https://github.com/EmirhanYAZICI/findix24)"}
+
+    emails: list[str] = []
+    phones: list[str] = []
+    socials: list[dict] = []
+    people: list[dict] = []
+    seen_people: set[str] = set()
+    checked_pages: list[str] = []
+
+    def _add_unique(lst: list[str], val: str):
+      v = val.strip()
+      if v and v not in lst:
+        lst.append(v)
+
+    def _extract_jsonld_people(soup_obj: BeautifulSoup, src_url: str):
+      for sc in soup_obj.find_all("script", attrs={"type": re.compile(r"ld\+json", re.I)}):
+        raw_json = (sc.string or sc.get_text() or "").strip()
+        if not raw_json:
+          continue
+        try:
+          obj = json.loads(raw_json)
+        except Exception:
+          continue
+        stack = [obj]
+        while stack:
+          cur = stack.pop()
+          if isinstance(cur, list):
+            stack.extend(cur)
+          elif isinstance(cur, dict):
+            tp = str(cur.get("@type") or "").lower()
+            if "person" in tp and cur.get("name"):
+              nm = str(cur["name"]).strip()
+              key = nm.lower()
+              if nm and key not in seen_people:
+                seen_people.add(key)
+                people.append({
+                  "name": nm,
+                  "role": str(cur.get("jobTitle") or cur.get("roleName") or "Team Member").strip(),
+                  "email": str(cur.get("email") or "").strip(),
+                  "source_url": src_url,
+                  "source": "Schema.org JSON-LD",
+                })
+                if cur.get("email"):
+                  _add_unique(emails, str(cur["email"]).lower())
+            for k in ("founder", "employee", "member", "author"):
+              sub = cur.get(k)
+              if isinstance(sub, dict) and sub.get("name"):
+                nm = str(sub["name"]).strip()
+                key = nm.lower()
+                if nm and key not in seen_people:
+                  seen_people.add(key)
+                  people.append({
+                    "name": nm,
+                    "role": str(sub.get("jobTitle") or k.title()).strip(),
+                    "email": str(sub.get("email") or "").strip(),
+                    "source_url": src_url,
+                    "source": "Schema.org JSON-LD",
+                  })
+              elif isinstance(sub, list):
+                stack.extend(sub)
+            for v in cur.values():
+              if isinstance(v, (dict, list)):
+                stack.append(v)
+
+    from src.services.scraper import fetch_html_limited
+    home_resp = fetch_html_limited(safe_url, timeout=9)
+    if not home_resp:
+      return {"error": f"Could not reach {safe_url}."}
+
+    sub_candidates: list[str] = [home_resp.url]
+    home_soup = BeautifulSoup(home_resp.text, "html.parser")
+    base_netloc = urllib.parse.urlparse(home_resp.url).netloc.lower()
+    for a in home_soup.find_all("a", href=True):
+      href = str(a.get("href") or "").strip()
+      low = href.lower()
+      if any(tok in low for tok in ("/contact", "/about", "/team", "/leadership", "/people", "/hakkimizda", "/iletisim", "/ekip")):
+        full = urllib.parse.urljoin(home_resp.url, href)
+        p_full = urllib.parse.urlparse(full)
+        if p_full.netloc.lower() == base_netloc and full not in sub_candidates and normalize_and_validate_url(full):
+          sub_candidates.append(full)
+        if len(sub_candidates) >= 1 + max_subpages:
+          break
+
+    mail_re = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
+    tel_re = re.compile(r"(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d[\d\s.-]{6,14}\d")
+    social_hosts = ("linkedin.com", "github.com", "instagram.com", "youtube.com", "facebook.com", "twitter.com", "x.com")
+
+    for page_url in sub_candidates:
+      r = home_resp if page_url == home_resp.url else fetch_html_limited(page_url, timeout=7)
+      if not r:
+        continue
+      checked_pages.append(r.url)
+      soup = BeautifulSoup(r.text, "html.parser")
+      _extract_jsonld_people(soup, r.url)
+
+      for a in soup.find_all("a", href=True):
+        href = str(a.get("href") or "").strip()
+        low = href.lower()
+        if low.startswith("mailto:"):
+          addr = href[7:].split("?")[0].strip().lower()
+          if "@" in addr:
+            _add_unique(emails, addr)
+        elif low.startswith("tel:"):
+          ph = href[4:].strip()
+          if sum(ch.isdigit() for ch in ph) >= 7:
+            _add_unique(phones, ph)
+        elif any(sh in low for sh in social_hosts):
+          if not any(s["url"] == href for s in socials):
+            plat = next((sh.split(".")[0].title() for sh in social_hosts if sh in low), "Social")
+            socials.append({"platform": plat, "url": href})
+
+      for em in mail_re.findall(r.text):
+        low_em = em.lower()
+        if not any(low_em.endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".svg", ".webp", ".css", ".js")):
+          _add_unique(emails, low_em)
+      for raw_ph in tel_re.findall(soup.get_text(" ", strip=True)[:25000]):
+        if sum(ch.isdigit() for ch in raw_ph) >= 10:
+          _add_unique(phones, raw_ph.strip())
+        if len(phones) >= 10:
+          break
+
+    rdap_info: dict = {"registrar": "", "entities": []}
+    try:
+      rr = requests.get(
+        f"https://rdap.org/domain/{urllib.parse.quote(domain)}",
+        headers={"User-Agent": "Findix24/3.4", "Accept": "application/rdap+json, application/json"},
+        timeout=6,
+      )
+      if rr.status_code == 200:
+        rj = rr.json()
+        for ent in (rj.get("entities") or [])[:10]:
+          roles = [str(x) for x in (ent.get("roles") or [])]
+          fn_val = ""
+          vcard = ent.get("vcardArray")
+          if isinstance(vcard, list) and len(vcard) >= 2 and isinstance(vcard[1], list):
+            for prop in vcard[1]:
+              if isinstance(prop, list) and len(prop) >= 4 and prop[0] == "fn":
+                fn_val = str(prop[3]).strip()
+          if "registrar" in roles and fn_val and not rdap_info["registrar"]:
+            rdap_info["registrar"] = fn_val
+          if fn_val:
+            rdap_info["entities"].append({"name": fn_val, "roles": roles})
+    except Exception as exc:
+      logger.debug("RDAP entity lookup note (%s): %s", domain, exc)
+
+    return {
+      "ok": True,
+      "measured_only": True,
+      "domain": domain,
+      "url": home_resp.url,
+      "checked_pages": checked_pages,
+      "people": people[:20],
+      "emails": emails[:20],
+      "phones": phones[:12],
+      "socials": socials[:15],
+      "rdap": rdap_info,
     }
 
   def analyze_industry_benchmark(self, keyword: str, max_results: int = 8) -> dict:

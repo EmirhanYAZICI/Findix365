@@ -20,6 +20,12 @@ Findix24 stores every lead, timeline note, follow-up task, and campaign log loca
 ### Internal Team Chat & Single-Source WhatsApp Dispatch
 ![Findix24 Team Chat](docs/screenshots/team-chat.png)
 
+### Customizable Multi-Channel Inventory, Logo ERP & Trendyol Sync
+![Findix24 Inventory & Channel Sync](docs/screenshots/inventory.png)
+
+### Open-Source Domain & People Intelligence
+![Findix24 Open-Source Domain Intelligence](docs/screenshots/domain-intel.png)
+
 ### Unified Tool Hub
 ![Findix24 Tool Hub](docs/screenshots/tool-hub.png)
 
@@ -31,6 +37,8 @@ Findix24 stores every lead, timeline note, follow-up task, and campaign log loca
 - **Lead Discovery & Contact Enrichment**: Discovers regional businesses via keyless OpenStreetMap Overpass/Nominatim queries or Selenium Google Maps automation, scoring every prospect (`Hot` / `Warm` / `Cold`) and crawling public websites for contact emails while blocking private/SSRF ranges.
 - **Pipeline CRM, Tasks & Multi-Format Exports**: Organizes leads across seven stages (`New`, `Interested`, `In Discussion`, `Proposal Sent`, `Follow-Up`, `Won`, `Lost`) in Kanban and sortable List views with deal values, tags, timeline logging, follow-up tasks, WhatsApp click-to-chat links, hot SQLite `.db` online backups, JSON snapshots, vCard 3.0 `.vcf` contacts, Google Ads CSV, and formula-safe Excel/CSV workbooks.
 - **Internal Team Chat, Auto-Grouping & WhatsApp Bridge**: Auto-creates structured channels (`#general`, `#wa-dispatch`, per-company workspaces, and department groups) from local operator and profile rosters, runs on-demand channel write/read health checks, and converts `/task` commands or composer dispatches into synced SQLite tasks plus one-click employee (`wa.me`) and WhatsApp Group (`chat.whatsapp.com`) announcements.
+- **Customizable Inventory, Connected Websites, Logo ERP & Trendyol Sync**: Supports user-defined custom product attributes (`attributes_json`), linked multi-channel stock rules (`shared`, safety `buffer`, `dedicated`), atomic channel stock deduction with an immutable `stock_movements` audit ledger, Logo Tiger 3 / GO 3 (`LG_XXX_ITEMS` / Objects REST `api/v1.0/items`) XML/JSON/CSV mapping, Trendyol Seller API `price-and-inventory` batch pushes (with 15-minute duplicate skip protection), and token-authenticated inbound website checkout webhooks (`/api/webhooks/channel-order`).
+- **Open-Source Domain & People Intelligence (Zero Synthetic Metrics)**: Replaces guessed traffic/backlink multipliers with live public standards: IETF RDAP registration records, Certificate Transparency logs (`crt.sh`), Tranco Top 1M research rankings, CommonCrawl CDX index counts, live `/sitemap.xml` URL counts, optional OpenPageRank, and Schema.org JSON-LD `Person`/contact extraction from audited public pages.
 - **OpenFreeMap 3D Territory & Route Planner**: Interactive MapLibre GL JS viewer (`Liberty`, `Positron`, `Dark`, `Bright`, `Fiord` vector styles) with background Nominatim geocoding and nearest-neighbor multi-stop field routing.
 - **B2B Mail Studio, SMTP Diagnostics & IMAP Tracker**: Spintax-enabled sector templates (`Clean Logo`, `Plain Text`, `Newsletter`), live SMTP SSL/STARTTLS authentication checks, anti-spam scoring, live Cloudflare DNS (`MX`, `SPF`, `DMARC`) checks, human-paced SMTP drip queueing with 7-day cooldown guards, `.eml` manual handoff export, and automated IMAP bounce/reply tracking.
 - **Technical SEO, GEO & AI Research Lab**: Evaluates websites for Schema.org JSON-LD entities, `llms.txt`, AI crawler rules, domain archive age (Wayback Machine), CommonCrawl footprint, OpenPageRank backlinks, CMS stack detection, side-by-side company comparison, PDF competitor briefs, and optional OpenRouter AI chat.

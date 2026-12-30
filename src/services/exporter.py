@@ -172,3 +172,37 @@ class ExporterService:
     except Exception as exc:
       logger.error("vCard export error: %s", exc)
       return False, str(exc)
+
+  @staticmethod
+  def export_logo_xml(path: str, logo_items: list[dict]) -> tuple[bool, str]:
+    """Export inventory items in Logo Tiger 3 / GO 3 compatible ITEMS XML structure."""
+    try:
+      from xml.sax.saxutils import escape as xml_escape
+
+      lines = ['<?xml version="1.0" encoding="utf-8"?>', "<ITEMS>"]
+      for it in logo_items or []:
+        code = xml_escape(str(it.get("code") or it.get("sku") or "").strip())
+        name = xml_escape(str(it.get("name") or "").strip())
+        if not code or not name:
+          continue
+        lines.extend([
+          '  <ITEM DBOP="INS">',
+          f"    <CARD_TYPE>{int(it.get('cardType', 1) or 1)}</CARD_TYPE>",
+          f"    <CODE>{code}</CODE>",
+          f"    <NAME>{name}</NAME>",
+          f"    <UNITSET_CODE>{xml_escape(str(it.get('unitCode') or 'ADET'))}</UNITSET_CODE>",
+          f"    <PRODUCER_CODE>{xml_escape(str(it.get('producerCode') or ''))}</PRODUCER_CODE>",
+          f"    <AUXIL_CODE>{xml_escape(str(it.get('specCode') or ''))}</AUXIL_CODE>",
+          f"    <GROUP_CODE>{xml_escape(str(it.get('stGrpCode') or ''))}</GROUP_CODE>",
+          f"    <VAT>{int(float(it.get('vat', 20) or 20))}</VAT>",
+          f"    <ONHAND>{int(float(it.get('onHand', 0) or 0))}</ONHAND>",
+          f"    <SALE_PRICE>{float(it.get('salePrice', 0) or 0):.2f}</SALE_PRICE>",
+          "  </ITEM>",
+        ])
+      lines.append("</ITEMS>")
+      with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+      return True, f"Exported {len(logo_items or [])} Logo XML item(s): {path}"
+    except Exception as exc:
+      logger.error("Logo XML export error: %s", exc)
+      return False, str(exc)

@@ -32,6 +32,9 @@
     teamChannel: "general",
     teamPollTimer: null,
     lastTeamHealth: null,
+    invTab: "stock",
+    lastTrendyolDryRun: null,
+    lastPeopleIntel: null,
   };
 
   const NAV_GROUPS = [
@@ -41,6 +44,7 @@
         { id: "dashboard", title: "Overview", badgeKey: "" },
         { id: "hub", title: "Tool Hub", badgeKey: "" },
         { id: "team", title: "Team Chat", badgeKey: "" },
+        { id: "inventory", title: "Inventory & Sync", badgeKey: "" },
         { id: "crm", title: "CRM Pipeline", badgeKey: "leads" },
         { id: "tasks", title: "Tasks", badgeKey: "tasks" },
       ],
@@ -87,6 +91,12 @@
       { id: "tasks", label: "Follow-Up Tasks", target: "tasks" },
       { id: "crm", label: "CRM Pipeline", target: "crm" },
     ],
+    inventory: [
+      { id: "stock", label: "Stock & Custom Fields", action: () => setInvTab("stock") },
+      { id: "channels", label: "Websites & Trendyol", action: () => setInvTab("channels") },
+      { id: "logo", label: "Logo ERP Bridge", action: () => setInvTab("logo") },
+      { id: "ledger", label: "Movement Ledger", action: () => setInvTab("ledger") },
+    ],
     crm: [
       { id: "kanban", label: "Kanban Board", action: () => setCrmMode("kanban") },
       { id: "table", label: "List View", action: () => setCrmMode("table") },
@@ -131,11 +141,11 @@
       color: "#0e4a9e",
       tools: [
         { title: "Kanban & Pipeline Board", desc: "Move accounts smoothly from New to Won with instant SQLite persistence.", view: "crm" },
+        { title: "Customizable Stock & Sync", desc: "Manage multi-channel SKUs, Logo ERP XML/REST, Trendyol stock, and website webhooks.", view: "inventory" },
         { title: "Team Chat & WA Dispatch", desc: "Coordinate employees, auto-group teams, and send tasks straight to WhatsApp groups.", view: "team" },
         { title: "Follow-Up Task Manager", desc: "Track scheduled calls, deadlines, and priority outreach actions.", view: "tasks" },
         { title: "Executive Overview", desc: "Review pipeline counts, score tiers, and recent outbound activity.", view: "dashboard" },
         { title: "3D OpenFreeMap Territory", desc: "Inspect lead clusters on vector terrain and build shortest field routes.", view: "map" },
-        { title: "Multi-Company Profiles", desc: "Switch sender brand, SMTP server, and signature via .env config.", view: "settings" },
       ],
     },
     {
@@ -205,6 +215,7 @@
       competitors: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle>',
       chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
       team: '<path d="M17 11a4 4 0 0 0-8 0"></path><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
+      inventory: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line>',
       settings: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
     };
     return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${map[id] || map.dashboard}</svg>`;
@@ -400,6 +411,7 @@
       .map((t, idx) => {
         const isActive =
           (state.view === "crm" && t.id === state.crmMode) ||
+          (state.view === "inventory" && t.id === state.invTab) ||
           (t.target && t.target === state.view) ||
           (!t.target && !t.action && idx === 0);
         return `<button type="button" class="fx-subtab ${isActive ? "active" : ""}" data-tab-idx="${idx}">${esc(t.label)}</button>`;
@@ -416,6 +428,12 @@
 
   function setCrmMode(mode) {
     state.crmMode = mode;
+    renderSubnav();
+    renderView();
+  }
+
+  function setInvTab(tab) {
+    state.invTab = tab;
     renderSubnav();
     renderView();
   }
@@ -453,6 +471,7 @@
       dashboard: renderDashboard,
       hub: renderHub,
       team: renderTeam,
+      inventory: renderInventory,
       crm: renderCrm,
       tasks: renderTasks,
       scrape: renderScrape,
@@ -1409,6 +1428,520 @@
     startTeamPolling();
   }
 
+  // ── 3C. Customizable Inventory, Websites, Trendyol & Logo ERP ─
+  function renderInventory(root) {
+    const inv = (state.bootstrap && state.bootstrap.inventory) || { custom_fields: [], items: [], channels: [], movements: [], summary: {} };
+    const cfields = inv.custom_fields || [];
+    const items = inv.items || [];
+    const channels = inv.channels || [];
+    const movements = inv.movements || [];
+    const summary = inv.summary || {};
+    const tab = state.invTab || "stock";
+
+    const kpiHtml = `
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label">Total SKUs</div><div class="kpi-value">${summary.total_skus ?? items.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Master Units</div><div class="kpi-value">${summary.total_units ?? 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Low Stock Alerts</div><div class="kpi-value">${summary.low_stock_skus ?? 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Sales Channels</div><div class="kpi-value">${summary.active_channels ?? channels.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Pending Channel Sync</div><div class="kpi-value">${summary.pending_syncs ?? 0}</div></div>
+      </div>
+      <div class="crm-toolbar">
+        <div class="segmented">
+          <button type="button" class="inv-tab-btn ${tab === "stock" ? "active" : ""}" data-itab="stock">Stock &amp; Custom Fields</button>
+          <button type="button" class="inv-tab-btn ${tab === "channels" ? "active" : ""}" data-itab="channels">Websites &amp; Trendyol</button>
+          <button type="button" class="inv-tab-btn ${tab === "logo" ? "active" : ""}" data-itab="logo">Logo ERP Bridge</button>
+          <button type="button" class="inv-tab-btn ${tab === "ledger" ? "active" : ""}" data-itab="ledger">Movement Ledger (${movements.length})</button>
+        </div>
+        <div class="export-group">
+          <a href="/api/export/inventory.xlsx" class="btn btn-secondary btn-sm">Stock XLSX</a>
+          <a href="/api/export/inventory.csv" class="btn btn-secondary btn-sm">Stock CSV</a>
+          <a href="/api/export/stock-movements.csv" class="btn btn-secondary btn-sm">Ledger CSV</a>
+          <a href="/api/export/logo-items.xml" class="btn btn-secondary btn-sm">Logo XML</a>
+        </div>
+      </div>
+    `;
+
+    let bodyHtml = "";
+    if (tab === "stock") {
+      bodyHtml = `
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-head">
+            <h3 class="card-title">Channel-Linked Stock Deduction &amp; Order Entry</h3>
+            <span class="approval-meta">Deducting stock on any connected channel automatically recalculates Website, Trendyol &amp; CRM allocations</span>
+          </div>
+          <div class="team-assign-grid">
+            <label>SKU *
+              <select id="mvSku">
+                ${items.map((it) => `<option value="${esc(it.sku)}">${esc(it.sku)} — ${esc(it.name)} (On hand: ${it.quantity})</option>`).join("") || `<option value="">Add an SKU first</option>`}
+              </select>
+            </label>
+            <label>Sales Channel
+              <select id="mvChannel">
+                <option value="direct">B2B Direct / CRM</option>
+                ${channels.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)} (${esc(c.channel_type)})</option>`).join("")}
+              </select>
+            </label>
+            <label>Movement Type
+              <select id="mvType">
+                <option value="SALE">Sale / Deduct Stock</option>
+                <option value="WEBSITE_ORDER">Website Checkout Order</option>
+                <option value="TRENDYOL_ORDER">Trendyol Marketplace Order</option>
+                <option value="RESTOCK">Restock / Purchase Receipt</option>
+                <option value="RETURN">Customer Return</option>
+              </select>
+            </label>
+            <label>Quantity &amp; Order Ref
+              <div class="toolbar-row">
+                <input id="mvQty" type="number" min="1" value="1" style="width:85px" />
+                <input id="mvRef" type="text" placeholder="ORD-1024" style="flex:1;min-width:90px" />
+                <button id="mvApplyBtn" class="btn btn-teal btn-sm" type="button" ${items.length ? "" : "disabled"}>Apply</button>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px">
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">Add / Update SKU</h3></div>
+            <div class="form-grid">
+              <label>SKU Code *<input id="invSku" type="text" placeholder="e.g. FX-PANEL-01" /></label>
+              <label>Barcode / EAN (Trendyol &amp; Logo)<input id="invBarcode" type="text" placeholder="8690001000012" /></label>
+              <label>Product Name *<input id="invName" type="text" placeholder="Acoustic Aluminum Panel 120cm" /></label>
+              <label>Category / Logo STGRPCODE<input id="invCat" type="text" value="General" /></label>
+              <label>Warehouse<input id="invWh" type="text" value="Main Warehouse" /></label>
+              <label>Master Quantity<input id="invQty" type="number" min="0" value="25" /></label>
+              <label>Sale Price<input id="invPrice" type="number" min="0" step="0.01" value="149.00" /></label>
+              <label>Min Alert Threshold<input id="invMin" type="number" min="0" value="5" /></label>
+              ${cfields
+                .map(
+                  (f) => `<label>${esc(f.label)}<input class="inv-custom-inp" data-ckey="${esc(f.key)}" type="${f.type === "number" ? "number" : "text"}" placeholder="Custom value" /></label>`
+                )
+                .join("")}
+            </div>
+            <button id="invSaveBtn" class="btn btn-primary" type="button">Save Product &amp; Sync Channels</button>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">Customize Product Attributes</h3>
+              <button id="cfSaveBtn" class="btn btn-secondary btn-sm" type="button">Save Schema</button>
+            </div>
+            <p class="approval-meta" style="margin-bottom:10px">Define custom inventory attributes (size, material, color, serial spec) matching your exact ERP workflow.</p>
+            <div id="cfRows">
+              ${cfields
+                .map(
+                  (f, idx) => `<div class="toolbar-row" style="margin-bottom:6px">
+                    <input class="cf-label" data-idx="${idx}" type="text" value="${esc(f.label)}" placeholder="Attribute Label" style="flex:1" />
+                    <select class="cf-type" data-idx="${idx}">
+                      <option value="text" ${f.type === "text" ? "selected" : ""}>Text</option>
+                      <option value="number" ${f.type === "number" ? "selected" : ""}>Number</option>
+                    </select>
+                    <button type="button" class="btn btn-danger btn-sm cf-del-btn" data-idx="${idx}">Del</button>
+                  </div>`
+                )
+                .join("")}
+            </div>
+            <div class="toolbar-row" style="margin-top:8px">
+              <input id="cfNewLabel" type="text" placeholder="New attribute (e.g. Color Finish)" style="flex:1" />
+              <select id="cfNewType"><option value="text">Text</option><option value="number">Number</option></select>
+              <button id="cfAddBtn" class="btn btn-teal btn-sm" type="button">+ Add Field</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Live Inventory &amp; Channel Stock Allocation</h3></div>
+          <div class="table-wrap">
+            <table class="bx-table">
+              <thead>
+                <tr>
+                  <th>SKU / Barcode</th>
+                  <th>Product Name</th>
+                  <th>Warehouse</th>
+                  <th>Master Qty</th>
+                  <th>Linked Channels Stock</th>
+                  ${cfields.map((f) => `<th>${esc(f.label)}</th>`).join("")}
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${items
+                  .map(
+                    (it) => `<tr>
+                      <td><div class="inv-mono">${esc(it.sku)}</div><div class="approval-meta">${esc(it.barcode || "-")}</div></td>
+                      <td><strong>${esc(it.name)}</strong><div class="approval-meta">${esc(it.category)} | Sale: ${Number(it.sale_price || 0).toFixed(2)}</div></td>
+                      <td>${esc(it.warehouse)}</td>
+                      <td><strong>${it.quantity} ${esc(it.unit)}</strong></td>
+                      <td>${
+                        (it.channel_links || [])
+                          .map((l) => `<span class="inv-channel-pill">${esc(l.channel_name || l.channel_slug)}: <span class="badge ${l.sync_status === "synced" ? "badge-ok" : "badge-info"}">${l.channel_qty}</span></span>`)
+                          .join("") || `<span class="badge badge-muted">No channels linked yet</span>`
+                      }</td>
+                      ${cfields.map((f) => `<td>${esc((it.attributes || {})[f.key] ?? "-")}</td>`).join("")}
+                      <td><span class="badge ${it.low_stock ? "badge-danger" : "badge-ok"}">${it.low_stock ? "Low Stock" : "In Stock"}</span></td>
+                      <td><button type="button" class="btn btn-danger btn-sm inv-del-btn" data-sku="${esc(it.sku)}">Del</button></td>
+                    </tr>`
+                  )
+                  .join("") || `<tr><td colspan="${7 + cfields.length}">Add an SKU above or import Logo Yazilim items to start tracking stock across channels.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    } else if (tab === "channels") {
+      const originBase = window.location.origin;
+      bodyHtml = `
+        <div class="grid-2" style="margin-bottom:14px">
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">Connect Website, Admin Panel or Marketplace</h3></div>
+            <div class="form-grid">
+              <label>Channel Name *<input id="chName" type="text" placeholder="e.g. Company Storefront or Trendyol TR" /></label>
+              <label>Connector Type
+                <select id="chType">
+                  <option value="website">Company Website / Webhook</option>
+                  <option value="woocommerce">WooCommerce Store REST</option>
+                  <option value="trendyol">Trendyol Seller API</option>
+                  <option value="logo_erp">Logo Objects REST API</option>
+                  <option value="custom_api">Custom Admin Store API</option>
+                </select>
+              </label>
+              <label>Website or API Base URL<input id="chUrl" type="url" placeholder="https://mystore.com or https://apigw.trendyol.com" /></label>
+              <label>Seller ID / Firm No (Trendyol / Logo)<input id="chSeller" type="text" placeholder="e.g. 123456" /></label>
+              <label>Stock Sync Rule
+                <select id="chMode">
+                  <option value="shared">Shared Pool (Real-Time Equal Stock)</option>
+                  <option value="buffer">Shared Minus Safety Buffer</option>
+                  <option value="dedicated">Dedicated Channel Allocation</option>
+                </select>
+              </label>
+              <label>Safety Buffer (Units Kept Offline)<input id="chBuffer" type="number" min="0" value="0" /></label>
+              <label>API Key / Token (Saved Gitignored)<input id="chApiKey" type="password" placeholder="Optional API Key" /></label>
+              <label>API Secret (Saved Gitignored)<input id="chApiSecret" type="password" placeholder="Optional API Secret" /></label>
+            </div>
+            <button id="chAddBtn" class="btn btn-primary" type="button">Save &amp; Link Channel</button>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">Inbound Website Order Webhook</h3></div>
+            <p class="status-note">Send real checkout orders from your website admin panel (WordPress, Next.js, PHP, Shopify/Trendyol worker) directly into Findix 24 to deduct stock across every linked marketplace atomically.</p>
+            <div class="inv-webhook-box" style="margin-top:10px">
+              <div><strong>Endpoint:</strong> <span class="inv-mono">POST ${esc(originBase)}/api/webhooks/channel-order</span></div>
+              <div style="margin-top:4px"><strong>Header:</strong> <span class="inv-mono">X-Findix-Token: &lt;channel webhook token&gt;</span></div>
+              <div style="margin-top:4px"><strong>JSON Body:</strong> <span class="inv-mono">{"order_ref":"WEB-101","items":[{"sku":"FX-01","qty":2}]}</span></div>
+            </div>
+            ${
+              state.lastTrendyolDryRun
+                ? `<div class="manual-preview-box" style="margin-top:10px">
+                    <div class="badge badge-info">Last Trendyol Dry-Run Payload (${state.lastTrendyolDryRun.count || 0} items)</div>
+                    <pre style="margin:0;font-size:11.5px;overflow:auto;max-height:130px">${esc(JSON.stringify(state.lastTrendyolDryRun, null, 2))}</pre>
+                  </div>`
+                : ""
+            }
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Connected Channels (${channels.length})</h3></div>
+          <div class="table-wrap">
+            <table class="bx-table">
+              <thead>
+                <tr>
+                  <th>Channel</th>
+                  <th>Endpoint / Seller</th>
+                  <th>Sync Mode</th>
+                  <th>Webhook Token</th>
+                  <th>Credentials &amp; Last Check</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${channels
+                  .map(
+                    (c) => `<tr>
+                      <td><strong>${esc(c.name)}</strong><div class="approval-meta">${esc(c.channel_type)} | SKUs: ${c.linked_skus || 0}</div></td>
+                      <td><div>${esc(c.base_url || "Webhook / Local")}</div><div class="approval-meta">${c.seller_id ? "Seller/ID: " + esc(c.seller_id) : ""}</div></td>
+                      <td><span class="badge badge-info">${esc(c.sync_mode)}${c.sync_mode === "buffer" ? " (-" + (c.safety_buffer || 0) + ")" : ""}</span></td>
+                      <td><span class="inv-mono">${esc((c.webhook_token || "").slice(0, 12))}...</span> <button type="button" class="btn btn-secondary btn-sm ch-copy-tok" data-tok="${esc(c.webhook_token || "")}">Copy</button></td>
+                      <td><div>${esc(c.credential_hint || "Not set")}</div><div class="approval-meta">${esc(c.last_status || c.last_sync_at || "Idle")}</div></td>
+                      <td>
+                        <div class="toolbar-row">
+                          <button type="button" class="btn btn-secondary btn-sm ch-test-btn" data-slug="${esc(c.slug)}">Test</button>
+                          ${c.channel_type === "trendyol" ? `<button type="button" class="btn btn-secondary btn-sm ch-dry-btn" data-slug="${esc(c.slug)}">Dry-Run</button>` : ""}
+                          <button type="button" class="btn btn-teal btn-sm ch-sync-btn" data-slug="${esc(c.slug)}">Sync Now</button>
+                          <button type="button" class="btn btn-danger btn-sm ch-del-btn" data-slug="${esc(c.slug)}">Del</button>
+                        </div>
+                      </td>
+                    </tr>`
+                  )
+                  .join("") || `<tr><td colspan="6">No website or marketplace channels connected yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    } else if (tab === "logo") {
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">Logo Yazilim ERP Bridge (Tiger 3 / GO 3)</h3>
+              <span class="badge badge-ok">LG_XXX_ITEMS Schema</span>
+            </div>
+            <p class="status-note">Maps Logo Objects REST (<code>/api/v1.0/items</code>) and Logo XML/CSV exports directly into Findix 24 inventory and linked marketplaces.</p>
+            <div class="kv-list" style="margin:12px 0">
+              <div class="kv-key">Logo <code>code</code></div><div class="kv-val">SKU Code &amp; <code>logo_code</code></div>
+              <div class="kv-key">Logo <code>name</code></div><div class="kv-val">Product Title</div>
+              <div class="kv-key">Logo <code>producerCode</code></div><div class="kv-val">Barcode (Shared with Trendyol)</div>
+              <div class="kv-key">Logo <code>stGrpCode / specCode</code></div><div class="kv-val">Category &amp; Custom Spec Attribute</div>
+              <div class="kv-key">Logo <code>onHand / warehouse</code></div><div class="kv-val">Master Quantity &amp; Warehouse</div>
+            </div>
+            <a href="/api/export/logo-items.xml" class="btn btn-secondary btn-sm">Download Logo ITEMS XML Export</a>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">Import Logo XML / JSON / CSV Items</h3></div>
+            <label class="full-label">
+              Paste Logo XML (<code>&lt;ITEMS&gt;&lt;ITEM&gt;...&lt;/ITEM&gt;&lt;/ITEMS&gt;</code>), REST JSON, or CSV rows
+              <textarea id="logoRawTxt" rows="9" placeholder="CODE;NAME;PRODUCERCODE;STGRPCODE;SPECODE;ONHAND;SALEPRICE&#10;LG-101;Acoustic Oak Panel;8690001001015;PANELS;OAK-120;40;189.00"></textarea>
+            </label>
+            <div class="toolbar-row" style="margin-top:10px">
+              <input id="logoWh" type="text" value="Logo Main Warehouse" placeholder="Target Warehouse" style="width:180px" />
+              <button id="logoImpBtn" class="btn btn-primary" type="button">Map &amp; Import Into Inventory</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Immutable Stock Movement Audit Ledger</h3></div>
+          <div class="table-wrap">
+            <table class="bx-table">
+              <thead>
+                <tr><th>Timestamp</th><th>SKU</th><th>Channel</th><th>Type</th><th>Delta</th><th>Before -&gt; After</th><th>Order Ref</th><th>Operator</th><th>Note</th></tr>
+              </thead>
+              <tbody>
+                ${movements
+                  .map(
+                    (m) => `<tr>
+                      <td>${esc(m.created_at)}</td>
+                      <td><span class="inv-mono">${esc(m.sku)}</span></td>
+                      <td>${esc(m.channel_slug || "-")}</td>
+                      <td><span class="badge badge-info">${esc(m.movement_type)}</span></td>
+                      <td><span class="badge ${m.delta_qty < 0 ? "badge-danger" : "badge-ok"}">${m.delta_qty > 0 ? "+" + m.delta_qty : m.delta_qty}</span></td>
+                      <td>${m.balance_before} -&gt; <strong>${m.balance_after}</strong></td>
+                      <td>${esc(m.order_ref || "-")}</td>
+                      <td>${esc(m.operator || "-")}</td>
+                      <td>${esc(m.note || "")}</td>
+                    </tr>`
+                  )
+                  .join("") || `<tr><td colspan="9">No stock movements recorded yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    root.innerHTML = kpiHtml + bodyHtml;
+
+    root.querySelectorAll(".inv-tab-btn").forEach((b) => {
+      b.onclick = () => setInvTab(b.dataset.itab);
+    });
+
+    if (tab === "stock") {
+      $("invSaveBtn").onclick = async () => {
+        const attrs = {};
+        root.querySelectorAll(".inv-custom-inp").forEach((inp) => {
+          if (inp.value.trim() !== "") attrs[inp.dataset.ckey] = inp.value.trim();
+        });
+        try {
+          const res = await apiPost("/api/inventory/items", {
+            sku: $("invSku").value,
+            barcode: $("invBarcode").value,
+            name: $("invName").value,
+            category: $("invCat").value,
+            warehouse: $("invWh").value,
+            quantity: Number($("invQty").value || 0),
+            sale_price: Number($("invPrice").value || 0),
+            min_stock: Number($("invMin").value || 5),
+            attributes: attrs,
+          });
+          state.bootstrap.inventory = res.inventory;
+          showToast(`Saved SKU ${res.item.sku} and synchronized channels.`, "success");
+          renderInventory(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+
+      $("mvApplyBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/inventory/order", {
+            sku: $("mvSku").value,
+            channel_slug: $("mvChannel").value,
+            movement_type: $("mvType").value,
+            qty: Number($("mvQty").value || 1),
+            order_ref: $("mvRef").value,
+          });
+          state.bootstrap.inventory = res.inventory;
+          showToast(res.message, "success");
+          renderInventory(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+
+      root.querySelectorAll(".inv-del-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          const res = await apiPost("/api/inventory/items/delete", { sku: btn.dataset.sku });
+          state.bootstrap.inventory = res.inventory;
+          showToast(`Deleted SKU ${btn.dataset.sku}.`);
+          renderInventory(root);
+        };
+      });
+
+      const collectFields = () => {
+        const next = [];
+        root.querySelectorAll(".cf-label").forEach((el) => {
+          const idx = el.dataset.idx;
+          const lbl = el.value.trim();
+          const tpEl = root.querySelector(`.cf-type[data-idx="${idx}"]`);
+          if (lbl) next.push({ label: lbl, type: tpEl ? tpEl.value : "text" });
+        });
+        return next;
+      };
+
+      $("cfAddBtn").onclick = async () => {
+        const lbl = $("cfNewLabel").value.trim();
+        if (!lbl) return showToast("Enter an attribute name.", true);
+        const fields = collectFields();
+        fields.push({ label: lbl, type: $("cfNewType").value });
+        const res = await apiPost("/api/inventory/custom-fields", { fields });
+        state.bootstrap.inventory = res.inventory;
+        showToast("Custom stock attribute added.", "success");
+        renderInventory(root);
+      };
+
+      $("cfSaveBtn").onclick = async () => {
+        const res = await apiPost("/api/inventory/custom-fields", { fields: collectFields() });
+        state.bootstrap.inventory = res.inventory;
+        showToast("Custom stock schema updated.", "success");
+        renderInventory(root);
+      };
+
+      root.querySelectorAll(".cf-del-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          const rmIdx = String(btn.dataset.idx);
+          const fields = [];
+          root.querySelectorAll(".cf-label").forEach((el) => {
+            if (String(el.dataset.idx) !== rmIdx && el.value.trim()) {
+              const tpEl = root.querySelector(`.cf-type[data-idx="${el.dataset.idx}"]`);
+              fields.push({ label: el.value.trim(), type: tpEl ? tpEl.value : "text" });
+            }
+          });
+          const res = await apiPost("/api/inventory/custom-fields", { fields });
+          state.bootstrap.inventory = res.inventory;
+          renderInventory(root);
+        };
+      });
+    } else if (tab === "channels") {
+      $("chAddBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/inventory/channels", {
+            name: $("chName").value,
+            channel_type: $("chType").value,
+            base_url: $("chUrl").value,
+            seller_id: $("chSeller").value,
+            sync_mode: $("chMode").value,
+            safety_buffer: Number($("chBuffer").value || 0),
+            api_key: $("chApiKey").value,
+            api_secret: $("chApiSecret").value,
+          });
+          state.bootstrap.inventory = res.inventory;
+          showToast(`Connected channel: ${res.channel.name}.`, "success");
+          renderInventory(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+
+      root.querySelectorAll(".ch-copy-tok").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(btn.dataset.tok || "");
+            showToast("Webhook token copied.", "success");
+          } catch (_) {
+            showToast("Token: " + (btn.dataset.tok || ""));
+          }
+        };
+      });
+
+      root.querySelectorAll(".ch-test-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/inventory/channels/test", { slug: btn.dataset.slug });
+            state.bootstrap.inventory = res.inventory;
+            showToast(res.message, "success");
+            renderInventory(root);
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        };
+      });
+
+      root.querySelectorAll(".ch-dry-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/inventory/sync-channel", { slug: btn.dataset.slug, dry_run: true });
+            state.lastTrendyolDryRun = res.details;
+            showToast(res.message, "success");
+            renderInventory(root);
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        };
+      });
+
+      root.querySelectorAll(".ch-sync-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/inventory/sync-channel", { slug: btn.dataset.slug });
+            state.bootstrap.inventory = res.inventory;
+            showToast(res.message, "success");
+            renderInventory(root);
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        };
+      });
+
+      root.querySelectorAll(".ch-del-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          const res = await apiPost("/api/inventory/channels/delete", { slug: btn.dataset.slug });
+          state.bootstrap.inventory = res.inventory;
+          renderInventory(root);
+        };
+      });
+    } else if (tab === "logo") {
+      $("logoImpBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/inventory/logo-import", {
+            raw_text: $("logoRawTxt").value,
+            warehouse: $("logoWh").value,
+          });
+          state.bootstrap.inventory = res.inventory;
+          showToast(`Imported ${res.imported} Logo ERP item(s) and updated channel links.`, "success");
+          setInvTab("stock");
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    }
+  }
+
   // ── 4. Tasks ────────────────────────────────────────────────
   function renderTasks(root) {
     const tasks = state.bootstrap.tasks || [];
@@ -2054,42 +2587,123 @@
     };
   }
 
-  // ── 11. Domain & Traffic ────────────────────────────────────
+  // ── 11. Domain & Open-Source People/Authority Intelligence ──
   function renderDomain(root) {
     const d = state.lastDomainData;
+    const p = (d && d.people_intel) || state.lastPeopleIntel;
+    const tr = (d && d.traffic) || {};
+    const crt = tr.crtsh || {};
+    const tranco = tr.tranco || {};
+    const bl = (d && d.backlinks) || {};
+
     root.innerHTML = `
       <div class="card" style="margin-bottom:14px">
-        <div class="card-head"><h3 class="card-title">Domain Authority &amp; Traffic Intelligence</h3></div>
+        <div class="card-head">
+          <h3 class="card-title">Open-Source Domain &amp; People Intelligence</h3>
+          <span class="approval-meta">Zero synthetic estimates — live RDAP, Tranco Top 1M, crt.sh CT logs, CommonCrawl &amp; Schema.org JSON-LD extraction</span>
+        </div>
         <div class="toolbar-row">
           <input id="domUrl" type="url" value="${esc(defaultSiteDomain())}" style="flex:1" />
           <input id="domKw" type="text" placeholder="SERP keyword (optional)" style="width:240px" />
-          <button id="domRunBtn" class="btn btn-primary" type="button">Inspect Domain</button>
+          <button id="domRunBtn" class="btn btn-primary" type="button">Inspect Live Open Data</button>
+          <button id="domPeopleBtn" class="btn btn-teal" type="button">Extract People &amp; Contacts</button>
         </div>
       </div>
       ${
         d
-          ? `<div class="grid-3">
-              <div class="card"><div class="kpi-label">Domain Authority</div><div class="kpi-value">${(d.authority && d.authority.da_score) ?? 0}</div><p class="approval-meta">${esc((d.authority && d.authority.level) || "")}</p></div>
-              <div class="card"><div class="kpi-label">Archive Age</div><div class="kpi-value">${(d.age && d.age.age_years) ?? 0} yrs</div><p class="approval-meta">First seen: ${esc((d.age && d.age.first_seen) || "Unknown")}</p></div>
-              <div class="card"><div class="kpi-label">Est. Backlinks</div><div class="kpi-value">${(d.backlinks && d.backlinks.estimated_backlinks) ?? 0}</div><p class="approval-meta">CMS: ${esc((d.traffic && d.traffic.cms) || "Detected")}</p></div>
+          ? `<div class="kpi-grid">
+              <div class="kpi-card"><div class="kpi-label">Technical Authority</div><div class="kpi-value">${(d.authority && d.authority.da_score) ?? 0}</div><p class="approval-meta">${esc((d.authority && d.authority.level) || "")}</p></div>
+              <div class="kpi-card"><div class="kpi-label">RDAP / Archive Age</div><div class="kpi-value">${(d.age && d.age.age_years) ?? 0} yrs</div><p class="approval-meta">${esc((d.age && d.age.first_seen) || "Unknown")} (${esc((d.age && d.age.source) || "")})</p></div>
+              <div class="kpi-card"><div class="kpi-label">CommonCrawl Blocks</div><div class="kpi-value">${bl.commoncrawl_urls ?? bl.estimated_backlinks ?? 0}</div><p class="approval-meta">CMS: ${esc(tr.cms || "Measured")}</p></div>
+              <div class="kpi-card"><div class="kpi-label">crt.sh Subdomains</div><div class="kpi-value">${bl.ct_subdomains ?? crt.subdomain_count ?? 0}</div><p class="approval-meta">${crt.cert_count || 0} SSL certs indexed</p></div>
+              <div class="kpi-card"><div class="kpi-label">Tranco 1M Rank</div><div class="kpi-value">${tranco.ranked ? "#" + tranco.rank : "Unranked"}</div><p class="approval-meta">Sitemap: ${tr.sitemap_urls || 0} URLs</p></div>
+            </div>
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-head"><h3 class="card-title">Verified Open-Source Signals</h3></div>
+              <ul class="rec-list">${(bl.sources || []).map((s) => `<li>${esc(s)}</li>`).join("") || `<li>No external signals recorded yet.</li>`}</ul>
             </div>`
-          : `<div class="empty-box">Analyze domain age, estimated backlinks, CommonCrawl presence, CMS stack, and live SERP ranking.</div>`
+          : `<div class="empty-box" style="margin-bottom:14px">Run a live lookup to inspect RDAP registration age, Tranco rank, crt.sh SSL subdomains, CommonCrawl footprint, and verified team contacts.</div>`
+      }
+      ${
+        p && !p.error
+          ? `<div class="osint-grid">
+              <div class="card">
+                <div class="card-head"><h3 class="card-title">Extracted People (${(p.people || []).length})</h3></div>
+                ${
+                  (p.people || []).length
+                    ? (p.people || []).map((per) => `<div class="approval-item"><div><div class="approval-title">${esc(per.name)}</div><div class="approval-meta">${esc(per.role)}${per.email ? " | " + esc(per.email) : ""}</div></div><span class="badge badge-info">${esc(per.source)}</span></div>`).join("")
+                    : `<p class="approval-meta">No Schema.org Person entries declared on public pages.</p>`
+                }
+              </div>
+              <div class="card">
+                <div class="card-head"><h3 class="card-title">Verified Public Contacts</h3></div>
+                <div class="kv-list">
+                  <div class="kv-key">Emails</div><div class="kv-val">${esc((p.emails || []).join(", ") || "None found")}</div>
+                  <div class="kv-key">Phones</div><div class="kv-val">${esc((p.phones || []).join(", ") || "None found")}</div>
+                  <div class="kv-key">RDAP Registrar</div><div class="kv-val">${esc((p.rdap && p.rdap.registrar) || "Privacy-redacted")}</div>
+                </div>
+                <div class="chip-list" style="margin-top:10px">
+                  ${(p.socials || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="data-chip">${esc(s.platform)}</a>`).join("")}
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-head"><h3 class="card-title">CRM Action &amp; Checked Pages</h3></div>
+                <p class="approval-meta">Audited ${(p.checked_pages || []).length} live page(s) from ${esc(p.domain)}:</p>
+                <div class="chip-list">${(p.checked_pages || []).map((u) => `<span class="data-chip">${esc(u)}</span>`).join("")}</div>
+                <button id="domSaveLeadBtn" class="btn btn-teal btn-sm" style="margin-top:12px" type="button">Save Extracted Contact to CRM</button>
+              </div>
+            </div>`
+          : ""
       }
     `;
 
     $("domRunBtn").onclick = async () => {
       try {
-        showToast("Inspecting domain footprint...");
+        showToast("Querying RDAP, crt.sh, Tranco & CommonCrawl...");
         const res = await apiPost("/api/domain/analyze", {
           url: $("domUrl").value,
           keyword: $("domKw").value,
         });
         state.lastDomainData = res.data;
+        state.lastPeopleIntel = res.data.people_intel || null;
         renderDomain(root);
       } catch (e) {
         showToast(e.message, true);
       }
     };
+
+    $("domPeopleBtn").onclick = async () => {
+      try {
+        showToast("Extracting verified people, JSON-LD & public contacts...");
+        const res = await apiPost("/api/intel/people", { url: $("domUrl").value });
+        state.lastPeopleIntel = res;
+        if (state.lastDomainData) state.lastDomainData.people_intel = res;
+        renderDomain(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    if ($("domSaveLeadBtn") && p) {
+      $("domSaveLeadBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/leads", {
+            business_name: p.domain,
+            email: (p.emails || [])[0] || "",
+            phone: (p.phones || [])[0] || "",
+            website: p.url || $("domUrl").value,
+            stage: "New",
+            source: "open_intel",
+            notes: (p.people || []).map((per) => `${per.name} (${per.role})`).join("; "),
+          });
+          state.bootstrap.leads = res.leads;
+          updateChrome();
+          showToast(`Saved ${p.domain} with verified public contacts to CRM.`, "success");
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    }
   }
 
   // ── 12. Regional Competitor Audit ───────────────────────────

@@ -258,6 +258,80 @@ class Database:
           )
         ''')
 
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS inventory_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sku TEXT UNIQUE NOT NULL,
+            barcode TEXT DEFAULT '',
+            name TEXT NOT NULL,
+            category TEXT DEFAULT 'General',
+            warehouse TEXT DEFAULT 'Main Warehouse',
+            quantity INTEGER DEFAULT 0,
+            reserved_qty INTEGER DEFAULT 0,
+            min_stock INTEGER DEFAULT 5,
+            unit TEXT DEFAULT 'PCS',
+            cost_price REAL DEFAULT 0.0,
+            sale_price REAL DEFAULT 0.0,
+            list_price REAL DEFAULT 0.0,
+            logo_code TEXT DEFAULT '',
+            logo_spec_code TEXT DEFAULT '',
+            attributes_json TEXT DEFAULT '{}',
+            updated_at TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS sales_channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            slug TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            channel_type TEXT DEFAULT 'website',
+            base_url TEXT DEFAULT '',
+            webhook_token TEXT DEFAULT '',
+            seller_id TEXT DEFAULT '',
+            warehouse TEXT DEFAULT 'Main Warehouse',
+            sync_mode TEXT DEFAULT 'shared',
+            safety_buffer INTEGER DEFAULT 0,
+            auto_deduct INTEGER DEFAULT 1,
+            is_active INTEGER DEFAULT 1,
+            last_sync_at TEXT DEFAULT '',
+            last_status TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS channel_stock_links (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sku TEXT NOT NULL,
+            channel_slug TEXT NOT NULL,
+            remote_sku TEXT DEFAULT '',
+            channel_qty INTEGER DEFAULT 0,
+            channel_price REAL DEFAULT 0.0,
+            last_pushed_qty INTEGER DEFAULT -1,
+            sync_status TEXT DEFAULT 'pending',
+            updated_at TEXT DEFAULT '',
+            UNIQUE(sku, channel_slug)
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS stock_movements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sku TEXT NOT NULL,
+            channel_slug TEXT DEFAULT '',
+            movement_type TEXT NOT NULL,
+            delta_qty INTEGER NOT NULL,
+            balance_before INTEGER NOT NULL,
+            balance_after INTEGER NOT NULL,
+            order_ref TEXT DEFAULT '',
+            operator TEXT DEFAULT '',
+            note TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, due_date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_user)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage)")
@@ -271,6 +345,11 @@ class Database:
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_team_channels_slug ON team_channels(slug)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_team_messages_channel ON team_messages(channel_slug, id DESC)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_team_messages_task ON team_messages(task_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_inventory_sku ON inventory_items(sku)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_inventory_barcode ON inventory_items(barcode)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_channel_stock_sku ON channel_stock_links(sku, channel_slug)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stock_movements_sku ON stock_movements(sku, id DESC)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stock_movements_channel ON stock_movements(channel_slug, id DESC)")
 
         conn.commit()
         logger.info("Database tables and indexes verified.")
@@ -1318,6 +1397,523 @@ class Database:
       logger.error("Delete team message error: %s", exc)
       return False
 
+  # ── Customizable Inventory, Sales Channels & Atomic Stock Ledger ──────────
+  _DEFAULT_INVENTORY_FIELDS = (
+    {"key": "dimensions", "label": "Dimensions / Size", "type": "text"},
+    {"key": "material", "label": "Material / Finish", "type": "text"},
+    {"key": "warranty_months", "label": "Warranty (Months)", "type": "number"},
+  )
+
+  def get_inventory_custom_fields(self) -> list[dict]:
+    """Return user-defined custom product attribute columns stored in workspace_settings."""
+    raw = self.get_setting("inventory_custom_fields", "")
+    if not raw:
+      return [dict(f) for f in self._DEFAULT_INVENTORY_FIELDS]
+    try:
+      parsed = json.loads(raw)
+      if isinstance(parsed, list):
+        out: list[dict] = []
+        for f in parsed:
+          if isinstance(f, dict) and (f.get("key") or f.get("label")):
+            k = re.sub(r"[^a-z0-9_]+", "_", str(f.get("key") or f.get("label")).strip().lower()).strip("_")
+            if k:
+              out.append({
+                "key": k,
+                "label": str(f.get("label") or k.replace("_", " ").title()).strip(),
+                "type": str(f.get("type") or "text").strip() if f.get("type") in ("text", "number") else "text",
+              })
+        return out
+    except Exception:
+      pass
+    return [dict(f) for f in self._DEFAULT_INVENTORY_FIELDS]
+
+  def set_inventory_custom_fields(self, fields: list[dict]) -> list[dict]:
+    """Persist custom inventory attribute definitions cleanly."""
+    normalized: list[dict] = []
+    seen: set[str] = set()
+    for f in fields or []:
+      if not isinstance(f, dict):
+        continue
+      raw_k = str(f.get("key") or f.get("label") or "").strip().lower()
+      k = re.sub(r"[^a-z0-9_]+", "_", raw_k).strip("_")
+      if not k or k in seen:
+        continue
+      seen.add(k)
+      normalized.append({
+        "key": k,
+        "label": str(f.get("label") or k.replace("_", " ").title()).strip(),
+        "type": str(f.get("type") or "text").strip() if f.get("type") in ("text", "number") else "text",
+      })
+    self.set_setting("inventory_custom_fields", json.dumps(normalized, ensure_ascii=False))
+    return normalized
+
+  @staticmethod
+  def _decode_inventory_row(row: sqlite3.Row, channel_links: list[dict] | None = None) -> dict:
+    item = dict(row)
+    raw_attr = item.get("attributes_json") or "{}"
+    try:
+      attrs = json.loads(raw_attr) if isinstance(raw_attr, str) else dict(raw_attr)
+      item["attributes"] = attrs if isinstance(attrs, dict) else {}
+    except Exception:
+      item["attributes"] = {}
+    item["available_qty"] = max(0, int(item.get("quantity") or 0) - int(item.get("reserved_qty") or 0))
+    item["low_stock"] = int(item.get("quantity") or 0) <= int(item.get("min_stock") or 0)
+    item["channel_links"] = list(channel_links or [])
+    return item
+
+  def _recalc_channel_links_tx(
+    self,
+    cursor: sqlite3.Cursor,
+    sku: str,
+    master_qty: int,
+    sale_price: float,
+    now_ts: str,
+    deducted_channel: str = "",
+    deduct_delta: int = 0,
+  ) -> None:
+    """Recompute synced stock levels for all active sales channels within an active transaction."""
+    channels = cursor.execute("SELECT * FROM sales_channels WHERE is_active = 1").fetchall()
+    for ch in channels:
+      cslug = ch["slug"]
+      mode = (ch["sync_mode"] or "shared").lower()
+      buf = max(0, int(ch["safety_buffer"] or 0))
+      existing = cursor.execute(
+        "SELECT * FROM channel_stock_links WHERE sku=? AND channel_slug=?",
+        (sku, cslug),
+      ).fetchone()
+
+      if mode == "dedicated" and existing is not None:
+        cur_ch_qty = int(existing["channel_qty"] or 0)
+        if cslug == deducted_channel and deduct_delta != 0:
+          new_ch_qty = max(0, cur_ch_qty + deduct_delta)
+        else:
+          new_ch_qty = cur_ch_qty
+      elif mode == "buffer":
+        new_ch_qty = max(0, master_qty - buf)
+      else:
+        new_ch_qty = max(0, master_qty)
+
+      remote_sku = (existing["remote_sku"] if existing and existing["remote_sku"] else sku)
+      last_pushed = int(existing["last_pushed_qty"]) if existing and existing["last_pushed_qty"] is not None else -1
+      ch_price = float(existing["channel_price"]) if existing and float(existing["channel_price"] or 0) > 0 else float(sale_price or 0.0)
+      status = "synced" if last_pushed == new_ch_qty else "pending"
+
+      cursor.execute(
+        '''
+        INSERT INTO channel_stock_links (sku, channel_slug, remote_sku, channel_qty, channel_price, last_pushed_qty, sync_status, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(sku, channel_slug) DO UPDATE SET
+          channel_qty=excluded.channel_qty,
+          channel_price=excluded.channel_price,
+          sync_status=excluded.sync_status,
+          updated_at=excluded.updated_at
+        ''',
+        (sku, cslug, remote_sku, new_ch_qty, ch_price, last_pushed, status, now_ts),
+      )
+
+  def upsert_sales_channel(
+    self,
+    slug: str,
+    name: str,
+    channel_type: str = "website",
+    base_url: str = "",
+    seller_id: str = "",
+    warehouse: str = "Main Warehouse",
+    sync_mode: str = "shared",
+    safety_buffer: int = 0,
+    auto_deduct: bool = True,
+    is_active: bool = True,
+    webhook_token: str | None = None,
+  ) -> dict | None:
+    """Create or update a sales/ERP integration channel and link existing inventory SKUs."""
+    clean_slug = re.sub(r"[^a-z0-9_-]+", "-", (slug or name or "").strip().lower()).strip("-")
+    if not clean_slug:
+      return None
+    clean_name = (name or clean_slug).strip()
+    valid_types = ("website", "trendyol", "logo_erp", "woocommerce", "shopify", "custom_api", "b2b_crm")
+    ctype = channel_type if channel_type in valid_types else "website"
+    cmode = sync_mode if sync_mode in ("shared", "buffer", "dedicated") else "shared"
+    buf = max(0, int(safety_buffer or 0))
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+      with self._get_connection() as conn:
+        cur = conn.cursor()
+        existing = cur.execute("SELECT * FROM sales_channels WHERE slug=?", (clean_slug,)).fetchone()
+        tok = (
+          webhook_token.strip()
+          if webhook_token
+          else (existing["webhook_token"] if existing and existing["webhook_token"] else secrets.token_urlsafe(24))
+        )
+        cur.execute(
+          '''
+          INSERT INTO sales_channels (
+            slug, name, channel_type, base_url, webhook_token, seller_id,
+            warehouse, sync_mode, safety_buffer, auto_deduct, is_active
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(slug) DO UPDATE SET
+            name=excluded.name,
+            channel_type=excluded.channel_type,
+            base_url=excluded.base_url,
+            webhook_token=excluded.webhook_token,
+            seller_id=excluded.seller_id,
+            warehouse=excluded.warehouse,
+            sync_mode=excluded.sync_mode,
+            safety_buffer=excluded.safety_buffer,
+            auto_deduct=excluded.auto_deduct,
+            is_active=excluded.is_active
+          ''',
+          (
+            clean_slug,
+            clean_name,
+            ctype,
+            (base_url or "").strip(),
+            tok,
+            (seller_id or "").strip(),
+            (warehouse or "Main Warehouse").strip(),
+            cmode,
+            buf,
+            1 if auto_deduct else 0,
+            1 if is_active else 0,
+          ),
+        )
+        for inv in cur.execute("SELECT sku, quantity, sale_price FROM inventory_items").fetchall():
+          self._recalc_channel_links_tx(cur, inv["sku"], int(inv["quantity"] or 0), float(inv["sale_price"] or 0.0), now_ts)
+        conn.commit()
+        row = cur.execute("SELECT * FROM sales_channels WHERE slug=?", (clean_slug,)).fetchone()
+        return dict(row) if row else None
+    except Exception as exc:
+      logger.error("Upsert sales channel error: %s", exc)
+      return None
+
+  def get_sales_channels(self) -> list[dict]:
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute(
+          '''
+          SELECT c.*,
+            (SELECT COUNT(*) FROM channel_stock_links l WHERE l.channel_slug = c.slug) AS linked_skus,
+            (SELECT COUNT(*) FROM channel_stock_links l WHERE l.channel_slug = c.slug AND l.sync_status = 'pending') AS pending_syncs
+          FROM sales_channels c
+          ORDER BY c.id ASC
+          '''
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as exc:
+      logger.error("List sales channels error: %s", exc)
+      return []
+
+  def get_sales_channel(self, slug: str) -> dict | None:
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT * FROM sales_channels WHERE slug=?", ((slug or "").strip().lower(),)).fetchone()
+        return dict(row) if row else None
+    except Exception:
+      return None
+
+  def get_sales_channel_by_token(self, token: str) -> dict | None:
+    tok = (token or "").strip()
+    if not tok:
+      return None
+    try:
+      with self._get_connection() as conn:
+        for row in conn.execute("SELECT * FROM sales_channels WHERE is_active = 1").fetchall():
+          stored = str(row["webhook_token"] or "")
+          if stored and hmac.compare_digest(stored, tok):
+            return dict(row)
+        return None
+    except Exception:
+      return None
+
+  def delete_sales_channel(self, slug: str) -> bool:
+    clean_slug = (slug or "").strip().lower()
+    if not clean_slug:
+      return False
+    try:
+      with self._get_connection() as conn:
+        conn.execute("DELETE FROM channel_stock_links WHERE channel_slug=?", (clean_slug,))
+        cur = conn.execute("DELETE FROM sales_channels WHERE slug=?", (clean_slug,))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Delete sales channel error: %s", exc)
+      return False
+
+  def update_sales_channel_sync_status(self, slug: str, status_msg: str) -> None:
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+      with self._get_connection() as conn:
+        conn.execute(
+          "UPDATE sales_channels SET last_sync_at=?, last_status=? WHERE slug=?",
+          (now_ts, (status_msg or "")[:240], (slug or "").strip().lower()),
+        )
+        conn.commit()
+    except Exception as exc:
+      logger.error("Update sales channel status error: %s", exc)
+
+  def upsert_inventory_item(self, data: dict) -> dict | None:
+    """Create or update an inventory SKU with customizable attributes and sync channel allocations."""
+    sku = str(data.get("sku") or data.get("code") or "").strip().upper()
+    name = str(data.get("name") or "").strip()
+    if not sku or not name:
+      return None
+
+    qty = max(0, int(float(data.get("quantity", 0) or 0)))
+    reserved = max(0, int(float(data.get("reserved_qty", 0) or 0)))
+    min_st = max(0, int(float(data.get("min_stock", 5) or 0)))
+    cost_p = max(0.0, float(data.get("cost_price", 0.0) or 0.0))
+    sale_p = max(0.0, float(data.get("sale_price", 0.0) or 0.0))
+    list_p = max(sale_p, float(data.get("list_price", sale_p) or sale_p))
+    attrs = data.get("attributes") if isinstance(data.get("attributes"), dict) else {}
+    attrs_json = json.dumps(attrs, ensure_ascii=False)
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    try:
+      with self._get_connection() as conn:
+        cur = conn.cursor()
+        existing = cur.execute("SELECT quantity FROM inventory_items WHERE sku=?", (sku,)).fetchone()
+        prev_qty = int(existing["quantity"] or 0) if existing else 0
+        cur.execute(
+          '''
+          INSERT INTO inventory_items (
+            sku, barcode, name, category, warehouse, quantity, reserved_qty, min_stock,
+            unit, cost_price, sale_price, list_price, logo_code, logo_spec_code, attributes_json, updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(sku) DO UPDATE SET
+            barcode=excluded.barcode,
+            name=excluded.name,
+            category=excluded.category,
+            warehouse=excluded.warehouse,
+            quantity=excluded.quantity,
+            reserved_qty=excluded.reserved_qty,
+            min_stock=excluded.min_stock,
+            unit=excluded.unit,
+            cost_price=excluded.cost_price,
+            sale_price=excluded.sale_price,
+            list_price=excluded.list_price,
+            logo_code=excluded.logo_code,
+            logo_spec_code=excluded.logo_spec_code,
+            attributes_json=excluded.attributes_json,
+            updated_at=excluded.updated_at
+          ''',
+          (
+            sku,
+            str(data.get("barcode") or data.get("producerCode") or "").strip(),
+            name,
+            str(data.get("category") or data.get("stGrpCode") or "General").strip() or "General",
+            str(data.get("warehouse") or "Main Warehouse").strip() or "Main Warehouse",
+            qty,
+            reserved,
+            min_st,
+            str(data.get("unit") or data.get("unitCode") or "PCS").strip().upper() or "PCS",
+            cost_p,
+            sale_p,
+            list_p,
+            str(data.get("logo_code") or data.get("code") or sku).strip(),
+            str(data.get("logo_spec_code") or data.get("specCode") or "").strip(),
+            attrs_json,
+            now_ts,
+          ),
+        )
+        if existing is None or prev_qty != qty:
+          delta = qty - prev_qty
+          cur.execute(
+            '''
+            INSERT INTO stock_movements (sku, channel_slug, movement_type, delta_qty, balance_before, balance_after, order_ref, operator, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''',
+            (
+              sku,
+              str(data.get("source_channel") or "admin").strip(),
+              str(data.get("movement_type") or ("INITIAL" if existing is None else "ADJUST")).strip(),
+              delta,
+              prev_qty,
+              qty,
+              str(data.get("order_ref") or "").strip(),
+              str(data.get("operator") or "system").strip(),
+              str(data.get("note") or ("Initial SKU setup" if existing is None else "SKU balance updated")).strip(),
+            ),
+          )
+        self._recalc_channel_links_tx(cur, sku, qty, sale_p, now_ts)
+        conn.commit()
+        return self.get_inventory_item(sku)
+    except Exception as exc:
+      logger.error("Upsert inventory item error: %s", exc)
+      return None
+
+  def get_inventory_item(self, sku: str) -> dict | None:
+    clean_sku = (sku or "").strip().upper()
+    if not clean_sku:
+      return None
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT * FROM inventory_items WHERE sku=?", (clean_sku,)).fetchone()
+        if not row:
+          return None
+        links = [
+          dict(l)
+          for l in conn.execute(
+            "SELECT l.*, c.name AS channel_name, c.channel_type, c.sync_mode, c.safety_buffer "
+            "FROM channel_stock_links l LEFT JOIN sales_channels c ON c.slug = l.channel_slug "
+            "WHERE l.sku=? ORDER BY l.channel_slug ASC",
+            (clean_sku,),
+          ).fetchall()
+        ]
+        return self._decode_inventory_row(row, links)
+    except Exception:
+      return None
+
+  def get_inventory_items(self) -> list[dict]:
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute("SELECT * FROM inventory_items ORDER BY updated_at DESC, sku ASC").fetchall()
+        link_rows = conn.execute(
+          "SELECT l.*, c.name AS channel_name, c.channel_type, c.sync_mode, c.safety_buffer "
+          "FROM channel_stock_links l LEFT JOIN sales_channels c ON c.slug = l.channel_slug "
+          "ORDER BY l.channel_slug ASC"
+        ).fetchall()
+        links_by_sku: dict[str, list[dict]] = {}
+        for lr in link_rows:
+          d = dict(lr)
+          links_by_sku.setdefault(d["sku"], []).append(d)
+        return [self._decode_inventory_row(r, links_by_sku.get(r["sku"], [])) for r in rows]
+    except Exception as exc:
+      logger.error("Get inventory items error: %s", exc)
+      return []
+
+  def delete_inventory_item(self, sku: str) -> bool:
+    clean_sku = (sku or "").strip().upper()
+    if not clean_sku:
+      return False
+    try:
+      with self._get_connection() as conn:
+        conn.execute("DELETE FROM channel_stock_links WHERE sku=?", (clean_sku,))
+        conn.execute("DELETE FROM stock_movements WHERE sku=?", (clean_sku,))
+        cur = conn.execute("DELETE FROM inventory_items WHERE sku=?", (clean_sku,))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Delete inventory item error: %s", exc)
+      return False
+
+  def record_channel_stock_movement(
+    self,
+    sku: str,
+    delta_qty: int,
+    channel_slug: str = "direct",
+    movement_type: str = "SALE",
+    order_ref: str = "",
+    operator: str = "operator",
+    note: str = "",
+    allow_negative: bool = False,
+  ) -> tuple[bool, str, dict | None]:
+    """
+    Atomically apply a stock deduction/restock for a given sales channel, write an
+    immutable ledger row, and recalculate synced quantities across all linked channels.
+    """
+    clean_sku = (sku or "").strip().upper()
+    clean_ch = (channel_slug or "direct").strip().lower()
+    if not clean_sku:
+      return False, "SKU is required.", None
+    try:
+      delta = int(delta_qty)
+    except (TypeError, ValueError):
+      return False, "Quantity delta must be an integer.", None
+    if delta == 0:
+      return False, "Quantity delta cannot be zero.", None
+
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+      with self._get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.cursor()
+        row = cur.execute("SELECT * FROM inventory_items WHERE sku=?", (clean_sku,)).fetchone()
+        if not row:
+          conn.rollback()
+          return False, f"SKU '{clean_sku}' not found.", None
+        bal_before = int(row["quantity"] or 0)
+        bal_after = bal_before + delta
+        if bal_after < 0 and not allow_negative:
+          conn.rollback()
+          return False, f"Insufficient stock for {clean_sku} (available: {bal_before}, requested: {abs(delta)}).", None
+
+        cur.execute("UPDATE inventory_items SET quantity=?, updated_at=? WHERE sku=?", (bal_after, now_ts, clean_sku))
+        mcur = cur.execute(
+          '''
+          INSERT INTO stock_movements (sku, channel_slug, movement_type, delta_qty, balance_before, balance_after, order_ref, operator, note)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''',
+          (
+            clean_sku,
+            clean_ch,
+            (movement_type or "SALE").strip().upper(),
+            delta,
+            bal_before,
+            bal_after,
+            (order_ref or "").strip(),
+            (operator or "operator").strip(),
+            (note or "").strip(),
+          ),
+        )
+        self._recalc_channel_links_tx(
+          cur,
+          clean_sku,
+          bal_after,
+          float(row["sale_price"] or 0.0),
+          now_ts,
+          deducted_channel=clean_ch,
+          deduct_delta=delta,
+        )
+        conn.commit()
+        mv = dict(cur.execute("SELECT * FROM stock_movements WHERE id=?", (int(mcur.lastrowid),)).fetchone())
+      item = self.get_inventory_item(clean_sku)
+      return True, f"Updated {clean_sku}: {bal_before} -> {bal_after} via {clean_ch}.", {"item": item, "movement": mv}
+    except Exception as exc:
+      logger.error("Stock movement transaction error: %s", exc)
+      return False, str(exc), None
+
+  def mark_channel_links_pushed(self, channel_slug: str, pushed_qty_by_sku: dict[str, int]) -> int:
+    """Update last_pushed_qty and mark channel allocations synced after an API push."""
+    cslug = (channel_slug or "").strip().lower()
+    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    updated = 0
+    try:
+      with self._get_connection() as conn:
+        for sku, q in (pushed_qty_by_sku or {}).items():
+          cur = conn.execute(
+            "UPDATE channel_stock_links SET last_pushed_qty=?, sync_status='synced', updated_at=? WHERE channel_slug=? AND sku=?",
+            (int(q), now_ts, cslug, str(sku).strip().upper()),
+          )
+          updated += int(cur.rowcount or 0)
+        conn.commit()
+    except Exception as exc:
+      logger.error("Mark channel pushed error: %s", exc)
+    return updated
+
+  def get_stock_movements(self, sku: str = "", channel_slug: str = "", limit: int = 150) -> list[dict]:
+    lim = max(1, min(int(limit or 150), 500))
+    clauses: list[str] = []
+    params: list[object] = []
+    if (sku or "").strip():
+      clauses.append("sku=?")
+      params.append(sku.strip().upper())
+    if (channel_slug or "").strip():
+      clauses.append("channel_slug=?")
+      params.append(channel_slug.strip().lower())
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(lim)
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute(
+          f"SELECT * FROM stock_movements {where_sql} ORDER BY id DESC LIMIT ?",
+          tuple(params),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as exc:
+      logger.error("Get stock movements error: %s", exc)
+      return []
+
   # ── Hot Backup, Health Diagnostics & Portable Bundle ──────────────────────
   def create_backup(self, dest_path: str) -> tuple[bool, str]:
     """Create a transactionally consistent online SQLite backup from WAL state."""
@@ -1343,7 +1939,7 @@ class Database:
         check_row = conn.execute("PRAGMA quick_check").fetchone()
         mode_row = conn.execute("PRAGMA journal_mode").fetchone()
         tables = {}
-        for tbl in ("leads", "tasks", "mail_queue", "campaign_logs", "timeline_logs", "users", "team_channels", "team_messages"):
+        for tbl in ("leads", "tasks", "mail_queue", "campaign_logs", "timeline_logs", "users", "team_channels", "team_messages", "inventory_items", "sales_channels", "stock_movements"):
           row = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()
           tables[tbl] = int(row[0]) if row else 0
       size_bytes = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
@@ -1369,6 +1965,9 @@ class Database:
         timeline = [dict(r) for r in conn.execute("SELECT * FROM timeline_logs ORDER BY id DESC LIMIT 1000").fetchall()]
         channels = [self._decode_channel_row(r) for r in conn.execute("SELECT * FROM team_channels ORDER BY id ASC").fetchall()]
         messages = [dict(r) for r in conn.execute("SELECT * FROM team_messages ORDER BY id DESC LIMIT 1000").fetchall()]
+        inventory = [dict(r) for r in conn.execute("SELECT * FROM inventory_items ORDER BY sku ASC").fetchall()]
+        sales_channels = [dict(r) for r in conn.execute("SELECT * FROM sales_channels ORDER BY id ASC").fetchall()]
+        movements = [dict(r) for r in conn.execute("SELECT * FROM stock_movements ORDER BY id DESC LIMIT 1000").fetchall()]
       return {
         "exported_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "health": self.get_db_health(),
@@ -1378,6 +1977,9 @@ class Database:
         "timeline_logs": timeline,
         "team_channels": channels,
         "team_messages": messages,
+        "inventory_items": inventory,
+        "sales_channels": sales_channels,
+        "stock_movements": movements,
       }
     except Exception as exc:
       logger.error("Snapshot export error: %s", exc)
