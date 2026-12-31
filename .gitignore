@@ -46,3 +46,8 @@ Thumbs.db
 .idea/
 .coverage
 htmlcov/
+
+# Remotion logo motion tooling
+node_modules/
+tools/logo-motion/node_modules/
+tools/logo-motion/out/

@@ -675,7 +675,7 @@
     if (auth.auth_required && !auth.authenticated) {
       root.innerHTML = `
         <div class="card" style="max-width:480px;margin:48px auto;text-align:center">
-          <img src="/api/brand-logo" alt="Findix365" style="width:52px;height:52px;border-radius:12px;margin:0 auto 10px" />
+          <div class="fx-dialog-wordmark fx-lock-wordmark" aria-label="Findix365">Findix<span>365</span></div>
           <h2 class="card-title">${esc(tr("lock_title", "Workspace Login Required"))}</h2>
           <p class="status-note">${esc(tr("lock_desc", "Local operator authentication is enabled for this Findix365 database."))}</p>
           <button id="lockedSignInBtn" class="btn btn-primary" type="button" style="margin-top:12px">${esc(tr("lock_btn", "Open Operator Sign In"))}</button>
@@ -997,8 +997,8 @@
                     items
                       .map((l) => {
                         const dealAmt = Number(l.estimated_value || 0);
-                        const mailLink = l.email ? `<a class="kanban-mini-ic" href="mailto:${esc(l.email)}" title="${esc(l.email)}" onclick="event.stopPropagation()">@</a>` : "";
-                        const telLink = l.phone ? `<a class="kanban-mini-ic" href="tel:${esc(l.phone)}" title="${esc(l.phone)}" onclick="event.stopPropagation()">T</a>` : "";
+                        const mailLink = l.email ? `<a class="kanban-mini-ic" href="mailto:${esc(l.email)}" title="${esc(l.email)}">@</a>` : "";
+                        const telLink = l.phone ? `<a class="kanban-mini-ic" href="tel:${esc(l.phone)}" title="${esc(l.phone)}">T</a>` : "";
                         return `<div class="kanban-card" draggable="true" data-bname="${esc(l.business_name)}">
                           <div class="kanban-card-title">${esc(l.business_name)}</div>
                           ${dealAmt > 0 ? `<div class="kanban-deal-val">${esc(formatUsd(dealAmt))}</div>` : ""}
@@ -1026,7 +1026,10 @@
         };
       });
       root.querySelectorAll(".kanban-card").forEach((card) => {
-        card.onclick = () => openDrawer(card.dataset.bname);
+        card.onclick = (ev) => {
+          if (ev.target && ev.target.closest && ev.target.closest(".kanban-mini-ic")) return;
+          openDrawer(card.dataset.bname);
+        };
         card.ondragstart = (ev) => ev.dataTransfer.setData("text/plain", card.dataset.bname);
       });
       root.querySelectorAll("[data-drop-stage]").forEach((col) => {

@@ -394,6 +394,9 @@ class Findix24Server:
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", cache_control)
                 self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("X-Frame-Options", "SAMEORIGIN")
+                self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+                self.send_header("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
                 for hk, hv in hdrs.items():
                     self.send_header(hk, hv)
                 self.end_headers()
@@ -403,7 +406,14 @@ class Findix24Server:
                 raw = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
                 self._send_bytes(code, "application/json; charset=utf-8", raw, extra_headers=extra_headers, start_t=start_t)
 
-            def _serve_file(self, file_path: Path, default_type: str, start_t: float | None = None):
+            def _serve_file(
+                self,
+                file_path: Path,
+                default_type: str,
+                start_t: float | None = None,
+                cache_control: str = "no-cache",
+                extra_headers: dict | None = None,
+            ):
                 entry = server_ref._static_cache.get(file_path, default_type)
                 if entry is None:
                     self._send_json(404, {"error": f"Static asset not found: {file_path.name}"}, start_t=start_t)
@@ -413,8 +423,14 @@ class Findix24Server:
                 if if_none and etag_matches(if_none, etag):
                     self.send_response(304)
                     self.send_header("ETag", etag)
-                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Cache-Control", cache_control)
                     self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("X-Frame-Options", "SAMEORIGIN")
+                    self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+                    self.send_header("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+                    if extra_headers:
+                        for hk, hv in extra_headers.items():
+                            self.send_header(hk, hv)
                     for hk, hv in self._timing_headers(start_t).items():
                         self.send_header(hk, hv)
                     self.end_headers()
@@ -422,6 +438,8 @@ class Findix24Server:
                 use_gz = bool(entry["gz"]) and accepts_gzip(self.headers)
                 payload = entry["gz"] if use_gz else entry["raw"]
                 extra = {"ETag": etag, "Vary": "Accept-Encoding"}
+                if extra_headers:
+                    extra.update(extra_headers)
                 if use_gz:
                     extra["Content-Encoding"] = "gzip"
                 self._send_bytes(
@@ -430,7 +448,7 @@ class Findix24Server:
                     payload,
                     extra_headers=extra,
                     allow_gzip=False,
-                    cache_control="no-cache",
+                    cache_control=cache_control,
                     start_t=start_t,
                 )
 
@@ -450,13 +468,43 @@ class Findix24Server:
 
                 try:
                     if path in ("/", "/index.html"):
-                        self._serve_file(static_dir / "index.html", "text/html; charset=utf-8", start_t=t0)
+                        spa_csp = (
+                            "default-src 'self'; "
+                            "script-src 'self'; "
+                            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                            "font-src 'self' https://fonts.gstatic.com; "
+                            "img-src 'self' data: https:; "
+                            "frame-src 'self'; "
+                            "connect-src 'self'; "
+                            "object-src 'none'; "
+                            "base-uri 'self'; "
+                            "form-action 'self'"
+                        )
+                        self._serve_file(
+                            static_dir / "index.html",
+                            "text/html; charset=utf-8",
+                            start_t=t0,
+                            extra_headers={"Content-Security-Policy": spa_csp},
+                        )
                     elif path == "/styles.css":
                         self._serve_file(static_dir / "styles.css", "text/css; charset=utf-8", start_t=t0)
                     elif path == "/i18n.js":
                         self._serve_file(static_dir / "i18n.js", "application/javascript; charset=utf-8", start_t=t0)
                     elif path == "/app.js":
                         self._serve_file(static_dir / "app.js", "application/javascript; charset=utf-8", start_t=t0)
+                    elif path in (
+                        "/fonts/Outfit-300.ttf",
+                        "/fonts/Outfit-400.ttf",
+                        "/fonts/Outfit-700.ttf",
+                        "/fonts/Outfit-800.ttf",
+                    ):
+                        font_name = path.rsplit("/", 1)[-1]
+                        self._serve_file(
+                            Path(get_resource_path(f"assets/fonts/{font_name}")),
+                            "font/ttf",
+                            start_t=t0,
+                            cache_control="public, max-age=86400",
+                        )
                     elif path == "/map-viewer":
                         viewer_path = Path(get_resource_path("assets/map_viewer/index.html"))
                         self._serve_file(viewer_path, "text/html; charset=utf-8", start_t=t0)
@@ -466,15 +514,20 @@ class Findix24Server:
                         self._send_json(200, server_ref.get_bootstrap(token=sess_tok), start_t=t0)
                     elif path == "/api/brand-logo":
                         logo_p = Path(get_resource_path("assets/brand/findix365-logo.png"))
-                        self._serve_file(logo_p, "image/png", start_t=t0)
+                        self._serve_file(logo_p, "image/png", start_t=t0, cache_control="private, max-age=300")
                     elif path == "/api/brand-banner":
                         theme = query.get("theme", ["light"])[0]
                         fname = "findix365-logo-dark.png" if theme == "dark" else "findix365-logo-light.png"
-                        self._serve_file(Path(get_resource_path(f"assets/brand/{fname}")), "image/png", start_t=t0)
+                        self._serve_file(
+                            Path(get_resource_path(f"assets/brand/{fname}")),
+                            "image/png",
+                            start_t=t0,
+                            cache_control="private, max-age=300",
+                        )
                     elif path == "/favicon.ico":
                         ico_p = Path(get_resource_path("assets/brand/findix365.ico"))
                         if ico_p.is_file():
-                            self._serve_file(ico_p, "image/x-icon", start_t=t0)
+                            self._serve_file(ico_p, "image/x-icon", start_t=t0, cache_control="private, max-age=300")
                         else:
                             data, ctype, etag = server_ref.get_company_logo_entry(None)
                             self._send_bytes(200, ctype, data, {"ETag": etag}, cache_control="private, max-age=300", start_t=t0)
@@ -769,7 +822,7 @@ class Findix24Server:
                         self._send_json(404, {"error": f"Unknown GET endpoint: {path}"})
                 except Exception as exc:
                     logger.error("GET %s failed: %s", path, exc, exc_info=True)
-                    self._send_json(500, {"error": str(exc)})
+                    self._send_json(500, {"error": "Internal server error."})
 
             def _check_same_origin_post(self, path: str, content_length: int) -> tuple[bool, int, str]:
                 if path == "/api/webhooks/channel-order":
@@ -956,7 +1009,7 @@ class Findix24Server:
                     self._send_json(status_code, resp, start_t=t_post)
                 except Exception as exc:
                     logger.error("POST %s failed: %s", path, exc, exc_info=True)
-                    self._send_json(500, {"error": str(exc)})
+                    self._send_json(500, {"error": "Internal server error."})
 
         self._httpd = FastThreadingHTTPServer((bind_host, int(port)), RequestHandler)
         self.host = bind_host
@@ -2964,7 +3017,8 @@ class Findix24Server:
                 self._ttl_cache.clear()
                 self._invalidate_logo_cache()
             except Exception as exc:
-                return 500, {"error": str(exc)}
+                logger.error("Cache clear failed: %s", exc, exc_info=True)
+                return 500, {"error": "Internal server error."}
             return 200, {"ok": True, "stats": maps_cache.stats()}
 
         if path == "/api/system/optimize":
