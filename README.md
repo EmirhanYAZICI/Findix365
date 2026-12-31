@@ -155,21 +155,25 @@ Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA 
 
 All screenshots use anonymized demo data (`Acme Systems Group`).
 
-| Analytics Dashboard (Dark Indigo) | Analytics Dashboard (Light) |
+| Analytics Dashboard (Dark + Dotted World Map) | Analytics Dashboard (Light + Midnight Sidebar) |
 | :---: | :---: |
-| ![Analytics Dashboard Dark](docs/screenshots/dashboard-velzon-dark.png) | ![Analytics Dashboard Light](docs/screenshots/dashboard-velzon-light.png) |
+| ![Analytics Dashboard Dark](docs/screenshots/dashboard-dark.png) | ![Analytics Dashboard Light](docs/screenshots/dashboard-light.png) |
 
-| Real PNG Integrations Catalog | OpenFreeMap 3D (Indigo Dark) |
+| Google Search Console Analytics & Charts | SEO Keyword & Trend Planner |
 | :---: | :---: |
-| ![Real PNG Integrations](docs/screenshots/integrations-real-png-dark.png) | ![OpenFreeMap Indigo Dark](docs/screenshots/map-indigo-dark.png) |
+| ![Google Search Console](docs/screenshots/seo-gsc-dark.png) | ![Keyword Planner](docs/screenshots/seo-keywords-dark.png) |
 
-| CRM Kanban Pipeline | Operational AI Assistant |
+| Tool Hub (Dark Mode) | CRM Kanban Pipeline |
 | :---: | :---: |
-| ![CRM Pipeline](docs/screenshots/crm-pipeline.png) | ![AI Assistant](docs/screenshots/ai-assistant.png) |
+| ![Tool Hub](docs/screenshots/tool-hub.png) | ![CRM Pipeline](docs/screenshots/crm-pipeline.png) |
 
-| Modular Enterprise ERP Suite | Own-Website SEO Tracker |
+| Real PNG Integrations Catalog | OpenFreeMap 3D (Borderless Dark) |
 | :---: | :---: |
-| ![ERP Suite](docs/screenshots/erp-suite.png) | ![SEO Tracker](docs/screenshots/seo-tracker.png) |
+| ![Real PNG Integrations](docs/screenshots/integrations-real-png-dark.png) | ![OpenFreeMap Dark](docs/screenshots/map-indigo-dark.png) |
+
+| Operational AI Assistant | Own-Website SEO Tracker |
+| :---: | :---: |
+| ![AI Assistant](docs/screenshots/ai-assistant.png) | ![SEO Tracker](docs/screenshots/seo-tracker.png) |
 
 | Lead Discovery & Import Preview | Brand Logo Studio |
 | :---: | :---: |

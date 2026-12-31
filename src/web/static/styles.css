@@ -6336,3 +6336,166 @@ html[data-theme="light"] .fx-user-avatar {
 .toolbar-row > *, .map-pipeline-bar > * { max-width: 100%; }
 .map-pipeline-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .bx-table-wrap, .table-wrap { max-width: 100%; overflow-x: auto; }
+.kanban-card-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kanban-card { overflow: hidden; }
+
+/* ── v6.2.0: 3-Swatch Blue Palette, Dark Contrast Fixes, Real Dotted World Map, GSC & Keyword Planner ── */
+:root {
+  /* Swatch 1: #140db5 -> #020d32 -> #bac6ea (Midnight Indigo + Ice Periwinkle) */
+  --fx-sw1-dark: #020d32;
+  --fx-sw1-indigo: #140db5;
+  --fx-sw1-ice: #bac6ea;
+  /* Swatch 2: #a3daff -> #1777f1 -> #0837a0 (Sky Ice -> Vivid Azure -> Deep Cobalt) */
+  --fx-btn-grad: linear-gradient(135deg, #2185f5 0%, #1777f1 46%, #0837a0 100%);
+  --fx-btn-grad-hover: linear-gradient(135deg, #3a97ff 0%, #1f84ff 48%, #0a44bf 100%);
+  /* Swatch 3: #003494 -> #0166f7 -> #0b9fff -> #15c0ff (Ocean Blue -> Electric Cyan) */
+  --fx-chart-grad: linear-gradient(90deg, #003494 0%, #0166f7 48%, #0b9fff 78%, #15c0ff 100%);
+  --fx-navy-grad: linear-gradient(168deg, #140db5 0%, #081252 38%, #020d32 76%, #0837a0 100%);
+  --fx-hero-grad: linear-gradient(132deg, #140db5 0%, #020d32 58%, #0837a0 100%);
+  --fx-ice-box: linear-gradient(145deg, #f4f8ff 0%, #e7effc 58%, #cfdcf4 100%);
+  --fx-ice-card: linear-gradient(180deg, #ffffff 0%, #eef4fc 100%);
+}
+
+/* Fix ALL invisible/low-contrast dark-mode text caught in screenshot #1 (Tool Hub, Shortcuts, OS Credits, KV) */
+html[data-theme="dark"] .hub-all-link,
+html[data-theme="dark"] .hub-section-divider,
+html[data-theme="dark"] .hub-section-divider strong,
+html[data-theme="dark"] .hub-detail-title,
+html[data-theme="dark"] .hub-tile-title,
+html[data-theme="dark"] .hub-cat-pill strong,
+html[data-theme="dark"] .hub-chevron,
+html[data-theme="dark"] .os-credit-item strong,
+html[data-theme="dark"] .kv-val,
+html[data-theme="dark"] .approval-item > div {
+  color: #e6ecf5 !important;
+}
+html[data-theme="dark"] .hub-all-link:hover { color: #15c0ff !important; }
+html[data-theme="dark"] .hub-all-link svg { color: #0b9fff !important; }
+html[data-theme="dark"] .hub-section-divider { border-top-color: rgba(255, 255, 255, 0.08) !important; }
+html[data-theme="dark"] .hub-tile {
+  background: #1b2027 !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+  color: #e6ecf5 !important;
+}
+html[data-theme="dark"] .hub-tile:hover {
+  background: #242b35 !important;
+  border-color: rgba(11, 159, 255, 0.4) !important;
+}
+html[data-theme="dark"] .hub-tile-desc,
+html[data-theme="dark"] .hub-detail-sub,
+html[data-theme="dark"] .os-credit-item span,
+html[data-theme="dark"] .kv-key {
+  color: #9aa7b8 !important;
+}
+html[data-theme="dark"] .os-credit-item {
+  background: #1b2027 !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+html[data-theme="dark"] .os-credit-item:hover {
+  background: #242b35 !important;
+  border-color: rgba(11, 159, 255, 0.4) !important;
+}
+html[data-theme="dark"] .data-chip {
+  background: #222933 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  color: #c9d6e8 !important;
+}
+html[data-theme="dark"] .approval-item {
+  color: #e6ecf5 !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+html[data-theme="dark"] .empty-box { color: #9aa7b8 !important; }
+html[data-theme="dark"] .db-card-sub,
+html[data-theme="dark"] .vz-kpi-lbl,
+html[data-theme="dark"] .vz-kpi-meta,
+html[data-theme="dark"] .vz-metric-lbl,
+html[data-theme="dark"] .vz-hm-day,
+html[data-theme="dark"] .vz-hm-col-lbl { color: #94a2b4 !important; }
+
+/* Real Dotted World Map (shadcn-ui style) */
+.vz-map-box { padding: 10px; border-radius: 6px; }
+.vz-map-svg { width: 100%; height: 146px; display: block; }
+html[data-theme="dark"] .vz-map-box {
+  background: #181c22 !important;
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+}
+.vz-world-dot { transition: fill 120ms ease; }
+.vz-map-pin-label { font-size: 9px; font-weight: 600; paint-order: stroke; }
+
+/* SEO Sub-Tabs (Site Tracker | Google Search Console | Keyword Planner) */
+.seo-tabs-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 14px;
+  border-radius: 9px;
+  background: var(--fx-surface-2);
+  border: 1px solid var(--fx-border);
+  flex-wrap: wrap;
+}
+html[data-theme="dark"] .seo-tabs-bar {
+  background: #1b2027;
+  border-color: rgba(255, 255, 255, 0.06);
+}
+html[data-theme="light"] .seo-tabs-bar {
+  background: #e7effc;
+  border: 0;
+}
+.seo-tab-btn {
+  border: 0;
+  background: transparent;
+  color: var(--fx-text-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.seo-tab-btn:hover { background: var(--fx-surface-3); color: var(--fx-text); }
+.seo-tab-btn.active {
+  background: var(--fx-btn-grad);
+  color: #ffffff !important;
+}
+.gsc-chart-svg { width: 100%; height: 220px; display: block; }
+.kw-trend-svg { width: 100%; height: 190px; display: block; }
+.kw-intent-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--fx-surface-2);
+  margin: 8px 0 10px;
+}
+.intent-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.intent-pill.transactional { background: rgba(1, 102, 247, 0.16); color: #0166f7; }
+.intent-pill.commercial { background: rgba(11, 159, 255, 0.16); color: #0284c7; }
+.intent-pill.informational { background: rgba(148, 163, 184, 0.18); color: #475569; }
+html[data-theme="dark"] .intent-pill.transactional { background: rgba(1, 102, 247, 0.25); color: #a3daff; }
+html[data-theme="dark"] .intent-pill.commercial { background: rgba(21, 192, 255, 0.2); color: #15c0ff; }
+html[data-theme="dark"] .intent-pill.informational { background: rgba(186, 198, 234, 0.16); color: #bac6ea; }
+.gsc-dim-tabs { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.gsc-dim-btn {
+  border: 1px solid var(--fx-border);
+  background: var(--fx-surface-2);
+  color: var(--fx-text-2);
+  padding: 4px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gsc-dim-btn.active {
+  background: var(--fx-btn-grad);
+  border-color: transparent;
+  color: #ffffff;
+}
