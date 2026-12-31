@@ -1,34 +1,34 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="tr">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Findix24 - OpenFreeMap</title>
+  <title>Findix24 - OpenFreeMap 3D</title>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous" />
   <style>
     :root {
-      --bg-app: #f4f5f7;
+      --navy: #061b3a;
+      --navy-mid: #0a2e52;
+      --aqua: #06b6d4;
+      --aqua-bright: #22d3ee;
+      --aqua-deep: #0891b2;
+      --teal: #14b8a6;
+      --sky: #0ea5e9;
+      --bg-app: #eef7fa;
       --bg-surface: #ffffff;
-      --bg-subtle: #f8fafc;
-      --bg-hover: #f1f5f9;
-      --border: #e2e8f0;
-      --border-strong: #cbd5e1;
-      --text-primary: #0f172a;
-      --text-secondary: #475569;
-      --text-muted: #64748b;
-      --accent: #2563eb;
-      --accent-hover: #1d4ed8;
-      --teal: #3a8796;
-      --hot: #6c67ab;
-      --hot-bg: transparent;
-      --ok: #2e7b63;
-      --ok-bg: transparent;
-      --info: #436c9e;
-      --info-bg: transparent;
+      --bg-subtle: #f2fbfd;
+      --bg-hover: #e3f6fa;
+      --border: #cbeaf0;
+      --border-strong: #9fd7e3;
+      --text-primary: #072033;
+      --text-secondary: #355468;
+      --text-muted: #527488;
+      --hot: #0e7490;
+      --ok: #0d9488;
+      --info: #0284c7;
       --danger: #9e4b62;
-      --radius: 6px;
-      --header-h: 52px;
-      --sidebar-w: 304px;
+      --radius: 8px;
+      --sidebar-w: 312px;
     }
 
     * { box-sizing: border-box; }
@@ -39,10 +39,15 @@
       height: 100%;
       overflow: hidden;
       font-family: "Inter", "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-      font-size: 14px;
-      line-height: 1.5;
+      font-size: 13.5px;
+      line-height: 1.45;
       background: var(--bg-app);
       color: var(--text-primary);
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
     }
 
     .sr-only {
@@ -58,37 +63,40 @@
     }
 
     .topbar {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: var(--header-h);
-      background: var(--bg-surface);
-      border-bottom: 1px solid var(--border);
+      position: relative;
+      flex-shrink: 0;
+      min-height: 50px;
+      background: linear-gradient(90deg, #061b3a 0%, #093556 54%, #09788b 100%);
+      border-bottom: 1.5px solid rgba(34, 211, 238, 0.45);
+      box-shadow: 0 4px 16px rgba(6, 27, 58, 0.2);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 0 16px;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      padding: 7px 10px;
       z-index: 20;
     }
 
     .toolbar-group {
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: nowrap;
+      gap: 5px;
+      flex-wrap: wrap;
+      min-width: 0;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       font-weight: 700;
-      font-size: 13px;
-      color: var(--text-primary);
-      padding-right: 12px;
-      border-right: 1px solid var(--border);
+      font-size: 12.5px;
+      letter-spacing: -0.01em;
+      color: #ecfeff;
+      padding-right: 8px;
+      margin-right: 1px;
+      border-right: 1px solid rgba(103, 232, 249, 0.28);
       white-space: nowrap;
     }
 
@@ -96,14 +104,15 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #16a34a;
-      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.16);
+      background: var(--aqua-bright);
+      box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.28), 0 0 10px rgba(34, 211, 238, 0.72);
     }
 
     .segmented {
       display: inline-flex;
-      background: var(--bg-subtle);
-      border: 1px solid var(--border);
+      flex-wrap: wrap;
+      background: rgba(6, 24, 48, 0.56);
+      border: 1px solid rgba(103, 232, 249, 0.28);
       border-radius: var(--radius);
       padding: 2px;
       gap: 2px;
@@ -112,78 +121,128 @@
     select, input, button {
       font-family: inherit;
       font-size: 12px;
-      border-radius: var(--radius);
+      border-radius: 7px;
       border: 1px solid var(--border-strong);
       background: var(--bg-surface);
       color: var(--text-primary);
-      padding: 6px 10px;
+      padding: 5px 9px;
       line-height: 1.3;
+    }
+
+    .topbar select {
+      background: rgba(6, 24, 48, 0.72);
+      color: #ecfeff;
+      border: 1px solid rgba(103, 232, 249, 0.36);
+      max-width: 148px;
+      font-size: 11.5px;
+      padding: 4px 7px;
+    }
+    .topbar select option {
+      background: #082038;
+      color: #ecfeff;
     }
 
     select:focus-visible,
     input:focus-visible,
     button:focus-visible {
-      outline: 2px solid var(--accent);
+      outline: 2px solid var(--aqua-bright);
       outline-offset: 1px;
     }
 
     button {
       cursor: pointer;
       font-weight: 600;
-      transition: background-color 0.12s ease, border-color 0.12s ease;
+      transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
     }
     button:hover { background: var(--bg-hover); }
+
+    .topbar button {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(103, 232, 249, 0.34);
+      color: #ecfeff;
+      white-space: nowrap;
+    }
+    .topbar button:hover {
+      background: rgba(34, 211, 238, 0.2);
+      border-color: rgba(165, 243, 252, 0.72);
+      color: #ffffff;
+    }
 
     .segmented button {
       border: 0;
       background: transparent;
-      color: var(--text-secondary);
-      padding: 5px 10px;
-      border-radius: 4px;
+      color: rgba(236, 254, 255, 0.84);
+      padding: 4px 8px;
+      font-size: 11.5px;
+      border-radius: 5px;
     }
-    .segmented button:hover { background: var(--border); color: var(--text-primary); }
+    .segmented button:hover {
+      background: rgba(34, 211, 238, 0.18);
+      color: #ffffff;
+    }
     .segmented button.active {
-      background: var(--bg-surface);
-      color: var(--accent);
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      background: linear-gradient(180deg, #22d3ee 0%, #06b6d4 100%);
+      color: #04222c;
+      font-weight: 700;
+      box-shadow: 0 2px 10px rgba(34, 211, 238, 0.36);
     }
 
-    button.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #ffffff;
+    button.primary,
+    .topbar button.primary {
+      background: linear-gradient(180deg, #22d3ee 0%, #06b6d4 52%, #0891b2 100%);
+      border: 1px solid rgba(165, 243, 252, 0.75);
+      color: #04222c;
+      font-weight: 700;
+      box-shadow: 0 2px 10px rgba(6, 182, 212, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
     }
-    button.primary:hover { background: var(--accent-hover); }
+    button.primary:hover,
+    .topbar button.primary:hover {
+      background: linear-gradient(180deg, #67e8f9 0%, #22d3ee 52%, #06b6d4 100%);
+      color: #031922;
+    }
 
-    button.active-toggle {
-      background: #0f172a;
-      border-color: #0f172a;
-      color: #ffffff;
+    button.active-toggle,
+    .topbar button.active-toggle {
+      background: linear-gradient(180deg, #2dd4bf 0%, #0d9488 100%);
+      border-color: rgba(153, 246, 228, 0.72);
+      color: #042422;
+      font-weight: 700;
+      box-shadow: 0 2px 10px rgba(20, 184, 166, 0.36);
     }
 
     button.warn {
-      background: #eef2f9;
-      border-color: #cbd5e8;
-      color: #2f4e80;
+      background: #e6f9fc;
+      border-color: #67e8f9;
+      color: #0e7490;
     }
-    button.warn:hover { background: #e2e9f5; }
+    button.warn:hover {
+      background: #cffafe;
+      border-color: #22d3ee;
+    }
 
     .search-box {
       display: flex;
       align-items: center;
       gap: 6px;
+      margin-left: auto;
+      flex-shrink: 0;
     }
     .search-box input {
-      width: 210px;
-      background: var(--bg-subtle);
+      width: 170px;
+      background: rgba(6, 24, 48, 0.68);
+      border: 1px solid rgba(103, 232, 249, 0.36);
+      color: #ecfeff;
+      font-size: 11.5px;
+      padding: 4px 9px;
+    }
+    .search-box input::placeholder {
+      color: rgba(207, 250, 254, 0.68);
     }
 
     .workspace {
-      position: fixed;
-      top: var(--header-h);
-      left: 0;
-      right: 0;
-      bottom: 0;
+      position: relative;
+      flex: 1;
+      min-height: 0;
       display: flex;
     }
 
@@ -195,12 +254,13 @@
       display: flex;
       flex-direction: column;
       z-index: 10;
+      flex-shrink: 0;
     }
 
     .stats-strip {
-      padding: 12px 16px;
+      padding: 12px 14px;
       border-bottom: 1px solid var(--border);
-      background: var(--bg-subtle);
+      background: linear-gradient(180deg, #effcfe 0%, #f8fdff 100%);
     }
 
     .stats-grid {
@@ -212,9 +272,13 @@
     .stat-box {
       background: var(--bg-surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 8px;
+      border-top: 3px solid var(--aqua);
+      border-radius: 7px;
+      padding: 8px 9px;
+      box-shadow: 0 2px 6px rgba(6, 182, 212, 0.08);
     }
+    .stat-box.hot { border-top-color: var(--sky); }
+    .stat-box.route { border-top-color: var(--teal); }
     .stat-val {
       font-size: 16px;
       font-weight: 700;
@@ -222,7 +286,8 @@
       color: var(--text-primary);
     }
     .stat-lbl {
-      font-size: 11px;
+      font-size: 10.5px;
+      font-weight: 600;
       color: var(--text-muted);
       margin-top: 2px;
     }
@@ -230,9 +295,9 @@
     .unlocated-bar {
       margin-top: 10px;
       padding: 8px 10px;
-      background: var(--bg-subtle);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
+      background: #ecfeff;
+      border: 1px solid #a5f3fc;
+      border-radius: 7px;
       display: none;
       align-items: center;
       justify-content: space-between;
@@ -240,28 +305,31 @@
     }
 
     .list-header {
-      padding: 10px 16px 6px;
+      padding: 10px 14px 6px;
       font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
       text-transform: uppercase;
-      color: var(--text-muted);
+      color: var(--aqua-deep);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
     }
 
     .list-wrap {
       flex: 1;
       overflow-y: auto;
-      padding: 4px 12px 12px;
+      padding: 4px 12px 14px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 7px;
     }
 
     .lead-item {
       width: 100%;
       text-align: left;
       padding: 10px 12px;
-      border-radius: var(--radius);
+      border-radius: 8px;
       background: var(--bg-surface);
       border: 1px solid var(--border);
       display: flex;
@@ -269,17 +337,18 @@
       gap: 4px;
     }
     .lead-item:hover {
-      background: var(--bg-subtle);
-      border-color: var(--accent);
+      background: #f0fcff;
+      border-color: var(--aqua);
+      box-shadow: 0 3px 10px rgba(6, 182, 212, 0.14);
     }
 
     .lead-title {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--text-primary);
     }
     .lead-sub {
-      font-size: 11px;
+      font-size: 11.5px;
       color: var(--text-secondary);
       display: flex;
       align-items: center;
@@ -292,8 +361,8 @@
       border: 0;
       background: transparent;
       border-radius: 0;
-      font-size: 11px;
-      font-weight: 600;
+      font-size: 11.5px;
+      font-weight: 700;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
@@ -302,23 +371,47 @@
     .badge-info { color: var(--info); }
 
     .empty-state {
-      padding: 24px 12px;
+      padding: 20px 12px;
       text-align: center;
       color: var(--text-muted);
       border: 1px dashed var(--border-strong);
       border-radius: var(--radius);
       background: var(--bg-subtle);
       line-height: 1.5;
+      font-size: 12.5px;
     }
 
     .map-stage {
       flex: 1;
       position: relative;
       height: 100%;
+      min-width: 0;
+      background: #d8eef4;
     }
     #map {
       width: 100%;
       height: 100%;
+    }
+
+    .offline-banner {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: linear-gradient(135deg, rgba(6, 27, 58, 0.92), rgba(8, 145, 178, 0.88));
+      color: #ecfeff;
+      text-align: center;
+    }
+    .offline-card {
+      max-width: 420px;
+      background: rgba(6, 27, 58, 0.72);
+      border: 1px solid rgba(103, 232, 249, 0.45);
+      border-radius: 12px;
+      padding: 20px 24px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
     }
 
     .toast {
@@ -327,31 +420,39 @@
       right: 16px;
       z-index: 30;
       display: none;
-      background: #0f172a;
-      color: #f8fafc;
+      background: #061b3a;
+      color: #ecfeff;
+      border: 1px solid rgba(34, 211, 238, 0.55);
       padding: 10px 14px;
       border-radius: var(--radius);
       font-size: 12px;
       font-weight: 500;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+      box-shadow: 0 6px 18px rgba(6, 27, 58, 0.32);
     }
 
     .maplibregl-popup-content {
       background: var(--bg-surface);
       color: var(--text-primary);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
+      border: 1px solid var(--border-strong);
+      border-top: 3px solid var(--aqua);
+      border-radius: 10px;
       padding: 12px 14px;
-      min-width: 230px;
-      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+      min-width: 235px;
+      box-shadow: 0 10px 24px rgba(6, 27, 58, 0.18);
       font-family: inherit;
     }
 
+    .maplibregl-ctrl-group {
+      border: 1px solid rgba(6, 182, 212, 0.35);
+      box-shadow: 0 4px 12px rgba(6, 27, 58, 0.16);
+    }
+
     @media (max-width: 960px) {
-      .topbar { height: auto; flex-wrap: wrap; padding: 8px 12px; }
-      .workspace { position: static; height: calc(100vh - 92px); flex-direction: column-reverse; }
-      .sidebar { width: 100%; height: 42%; border-right: 0; border-top: 1px solid var(--border); }
-      .map-stage { height: 58%; }
+      .workspace { flex-direction: column-reverse; }
+      .sidebar { width: 100%; height: 40%; border-right: 0; border-top: 1px solid var(--border); }
+      .map-stage { height: 60%; }
+      .search-box { margin-left: 0; width: 100%; }
+      .search-box input { flex: 1; width: auto; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -359,23 +460,18 @@
       button { transition: none; }
     }
 
-    body.embed-mode .sidebar { display: none; }
     body.embed-mode .topbar {
-      height: 38px;
-      padding: 0 8px;
-      gap: 6px;
+      padding: 6px 10px;
+      min-height: 46px;
+      gap: 6px 10px;
     }
-    body.embed-mode .brand,
-    body.embed-mode #modeSelect,
-    body.embed-mode #btnOrbit { display: none; }
-    body.embed-mode .search-box input { width: 135px; padding: 4px 8px; }
-    body.embed-mode .workspace {
-      position: fixed;
-      top: 38px;
-      height: calc(100vh - 38px);
-      flex-direction: row;
-    }
-    body.embed-mode .map-stage { width: 100%; height: 100%; }
+    body.embed-mode .brand { font-size: 12.5px; padding-right: 8px; }
+    body.embed-mode .topbar select { max-width: 170px; font-size: 11.5px; padding: 4px 7px; }
+    body.embed-mode .segmented button { font-size: 11.5px; padding: 4px 8px; }
+    body.embed-mode .search-box input { width: 155px; padding: 4px 8px; font-size: 11.5px; }
+    body.embed-mode .sidebar { width: 268px; }
+    body.embed-mode .stats-strip { padding: 10px 12px; }
+    body.embed-mode .stat-val { font-size: 15px; }
   </style>
 </head>
 <body>
@@ -385,67 +481,75 @@
         <span class="dot-live" aria-hidden="true"></span>
         <span>OpenFreeMap CRM</span>
       </div>
-      <label class="sr-only" for="modeSelect">Data Mode</label>
-      <select id="modeSelect" aria-label="Data Mode">
-        <option value="all">All (CRM + Live + Competitors)</option>
-        <option value="crm">CRM Leads</option>
-        <option value="scrape">Scraper (Live)</option>
-        <option value="dashboard">Opportunity Density</option>
-        <option value="competitor">Competitor Footprint</option>
+      <label class="sr-only" for="modeSelect" id="lblMode">Veri Modu</label>
+      <select id="modeSelect" aria-label="Veri Modu">
+        <option value="all" id="optModeAll">Tümü (CRM + Canlı + Rakip)</option>
+        <option value="crm" id="optModeCrm">CRM Kayıtları</option>
+        <option value="scrape" id="optModeScrape">Canlı Keşif</option>
+        <option value="dashboard" id="optModeDash">Fırsat Yoğunluğu</option>
+        <option value="competitor" id="optModeComp">Rakip Dağılımı</option>
       </select>
-      <label class="sr-only" for="styleSelect">Map Style</label>
-      <select id="styleSelect" aria-label="OpenFreeMap Style">
-        <option value="liberty">Liberty (3D Detailed)</option>
-        <option value="positron">Positron (Light Corporate)</option>
-        <option value="dark">Dark (Dark Analytics)</option>
-        <option value="bright">Bright (High Contrast)</option>
-        <option value="fiord">Fiord (Night Blue)</option>
+      <label class="sr-only" for="styleSelect" id="lblStyle">Harita Stili</label>
+      <select id="styleSelect" aria-label="OpenFreeMap Stili">
+        <option value="liberty" id="optStyleLiberty">Liberty (3D Detaylı)</option>
+        <option value="positron" id="optStylePositron">Positron (Açık Kurumsal)</option>
+        <option value="dark" id="optStyleDark">Dark (Koyu Analitik)</option>
+        <option value="bright" id="optStyleBright">Bright (Yüksek Kontrast)</option>
+        <option value="fiord" id="optStyleFiord">Fiord (Gece Mavisi)</option>
       </select>
-      <div class="segmented" role="group" aria-label="View Modes">
-        <button id="btnViewPins" class="active" type="button">Pins &amp; Clusters</button>
-        <button id="btnViewHeat" type="button">Heatmap</button>
-        <button id="btnView3D" type="button">3D Buildings</button>
-        <button id="btnViewRoute" type="button">Discovery Route</button>
+      <div class="segmented" role="group" aria-label="Görünüm Modları" id="grpViews">
+        <button id="btnViewPins" class="active" type="button">Pinler &amp; Kümeler</button>
+        <button id="btnViewHeat" type="button">Isı Haritası</button>
+        <button id="btnView3D" type="button">3D Binalar</button>
+        <button id="btnViewRoute" type="button">Keşif Rotası</button>
       </div>
-      <button id="btnOrbit" type="button" aria-pressed="false">Orbit</button>
+      <button id="btnOrbit" type="button" aria-pressed="false">Yörünge</button>
     </div>
 
     <div class="search-box">
-      <label class="sr-only" for="areaQuery">Sector to search in current map view</label>
-      <input id="areaQuery" type="text" placeholder="Search area (e.g. architecture, contractor)" />
-      <button id="btnSearchArea" class="primary" type="button">Search Area</button>
+      <label class="sr-only" for="areaQuery" id="lblArea">Harita görünümünde aranacak sektör</label>
+      <input id="areaQuery" type="text" placeholder="Bölgede ara (ör. mimarlık)" />
+      <button id="btnSearchArea" class="primary" type="button">Bölgede Ara</button>
     </div>
   </header>
 
   <main class="workspace">
-    <aside class="sidebar" aria-label="Mapped Locations">
+    <aside class="sidebar" id="asideLocations" aria-label="Haritadaki Konumlar">
       <div class="stats-strip">
         <div class="stats-grid">
           <div class="stat-box">
             <div class="stat-val" id="statMapped">0</div>
-            <div class="stat-lbl">Mapped</div>
+            <div class="stat-lbl" id="lblMapped">Konumlu</div>
           </div>
-          <div class="stat-box">
+          <div class="stat-box hot">
             <div class="stat-val" id="statHot" style="color: var(--hot);">0</div>
-            <div class="stat-lbl">Hot (70+)</div>
+            <div class="stat-lbl" id="lblHot">Sıcak (70+)</div>
           </div>
-          <div class="stat-box">
+          <div class="stat-box route">
             <div class="stat-val" id="statRoute" style="color: var(--ok);">0 km</div>
-            <div class="stat-lbl">Route</div>
+            <div class="stat-lbl" id="lblRoute">Rota</div>
           </div>
         </div>
         <div id="unlocatedBar" class="unlocated-bar" role="status">
-          <span id="unlocatedText" style="font-size:11px; color:#3f5878;"></span>
-          <button id="btnGeocode" class="warn" type="button" style="padding:4px 8px; font-size:11px;">Resolve Coords</button>
+          <span id="unlocatedText" style="font-size:11px; color:#0e7490;"></span>
+          <button id="btnGeocode" class="warn" type="button" style="padding:4px 8px; font-size:11px;">Konumları Çöz</button>
         </div>
       </div>
 
-      <div class="list-header">Mapped Records</div>
+      <div class="list-header">
+        <span id="lblListHeader">Haritadaki Kayıtlar</span>
+      </div>
       <div class="list-wrap" id="leadList" role="region" aria-live="polite"></div>
     </aside>
 
-    <section class="map-stage" aria-label="Interactive Map">
+    <section class="map-stage" aria-label="Etkileşimli Harita">
       <div id="map"></div>
+      <div class="offline-banner" id="offlineBanner" role="alert">
+        <div class="offline-card">
+          <div style="font-weight:700; font-size:15px; margin-bottom:6px;" id="offlineTitle">Harita Motoru Yüklenemedi</div>
+          <div style="font-size:12.5px; color:#cffafe; line-height:1.5;" id="offlineBody">MapLibre GL JS dosyasına erişilemiyor. Lütfen internet bağlantınızı kontrol edin ve sayfayı yenileyin.</div>
+        </div>
+      </div>
       <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
     </section>
   </main>
@@ -456,6 +560,135 @@
     if (qs.get("embed") === "1") {
       document.body.classList.add("embed-mode");
     }
+    const lang = qs.get("lang") === "en" ? "en" : "tr";
+    document.documentElement.lang = lang;
+
+    const I18N = {
+      tr: {
+        mode_all: "Tümü (CRM + Canlı + Rakip)",
+        mode_crm: "CRM Kayıtları",
+        mode_scrape: "Canlı Keşif",
+        mode_dash: "Fırsat Yoğunluğu",
+        mode_comp: "Rakip Dağılımı",
+        style_liberty: "Liberty (3D Detaylı)",
+        style_positron: "Positron (Açık Kurumsal)",
+        style_dark: "Dark (Koyu Analitik)",
+        style_bright: "Bright (Yüksek Kontrast)",
+        style_fiord: "Fiord (Gece Mavisi)",
+        view_pins: "Pinler & Kümeler",
+        view_heat: "Isı Haritası",
+        view_3d: "3D Binalar",
+        view_route: "Keşif Rotası",
+        orbit: "Yörünge",
+        area_ph: "Bölgede ara (ör. mimarlık)",
+        search_area: "Bölgede Ara",
+        stat_mapped: "Konumlu",
+        stat_hot: "Sıcak (70+)",
+        stat_route: "Rota",
+        geocode_btn: "Konumları Çöz",
+        list_header: "Haritadaki Kayıtlar",
+        empty: "Henüz konumlu kayıt yok. Müşteri Keşfi ekranından OSM/Harita araması başlatın veya Konumları Çöz düğmesini kullanın.",
+        no_contact: "İletişim yok",
+        stage_lbl: "Aşama",
+        score_lbl: "Skor",
+        phone_lbl: "Telefon",
+        email_lbl: "E-posta",
+        addr_lbl: "Adres",
+        notes_lbl: "Notlar",
+        open_site: "Web Sitesini Aç",
+        pts: "puan",
+        resolving: (n) => `Konumlar çözümleniyor (${n} kaldı)...`,
+        missing_coords: (n) => `${n} kaydın konumu eksik`,
+        geocode_started: "Eksik adreslerin koordinatları arka planda çözümleniyor...",
+        search_empty: "Aramak istediğiniz sektörü girin (ör. mimarlık, makina).",
+        search_queued: (q) => `'${q}' için bölge araması kuyruğa eklendi.`,
+        offline_title: "Harita Motoru Yüklenemedi",
+        offline_body: "MapLibre GL JS dosyasına erişilemiyor. Lütfen internet bağlantınızı kontrol edin ve sayfayı yenileyin.",
+        business_fallback: "İşletme"
+      },
+      en: {
+        mode_all: "All (CRM + Live + Competitors)",
+        mode_crm: "CRM Leads",
+        mode_scrape: "Scraper (Live)",
+        mode_dash: "Opportunity Density",
+        mode_comp: "Competitor Footprint",
+        style_liberty: "Liberty (3D Detailed)",
+        style_positron: "Positron (Light Corporate)",
+        style_dark: "Dark (Dark Analytics)",
+        style_bright: "Bright (High Contrast)",
+        style_fiord: "Fiord (Night Blue)",
+        view_pins: "Pins & Clusters",
+        view_heat: "Heatmap",
+        view_3d: "3D Buildings",
+        view_route: "Discovery Route",
+        orbit: "Orbit",
+        area_ph: "Search area (e.g. architecture)",
+        search_area: "Search Area",
+        stat_mapped: "Mapped",
+        stat_hot: "Hot (70+)",
+        stat_route: "Route",
+        geocode_btn: "Resolve Coords",
+        list_header: "Mapped Records",
+        empty: "No mapped coordinates yet. Run an OSM/Maps search in Lead Discovery or click Resolve Coords for existing addresses.",
+        no_contact: "No contact",
+        stage_lbl: "Stage",
+        score_lbl: "Score",
+        phone_lbl: "Phone",
+        email_lbl: "Email",
+        addr_lbl: "Address",
+        notes_lbl: "Notes",
+        open_site: "Open Website",
+        pts: "pts",
+        resolving: (n) => `Resolving coordinates (${n} left)...`,
+        missing_coords: (n) => `${n} record(s) missing coordinates`,
+        geocode_started: "Resolving missing address coordinates in background...",
+        search_empty: "Enter a search keyword (e.g. architecture, contractor).",
+        search_queued: (q) => `Queued area search for '${q}'.`,
+        offline_title: "Map Engine Unavailable",
+        offline_body: "MapLibre GL JS failed to load. Please check your network connection and reload.",
+        business_fallback: "Business"
+      }
+    };
+    const T = I18N[lang];
+    const STAGE_TR = {
+      "New": "Yeni",
+      "Interested": "İlgili",
+      "In Discussion": "Görüşmede",
+      "Proposal Sent": "Teklif Gönderildi",
+      "Follow-Up": "Takip",
+      "Won": "Kazanıldı",
+      "Lost": "Kaybedildi"
+    };
+    const stageLabel = (s) => (lang === "tr" ? (STAGE_TR[s] || s || "Yeni") : (s || "New"));
+
+    function applyLocale() {
+      document.getElementById("optModeAll").textContent = T.mode_all;
+      document.getElementById("optModeCrm").textContent = T.mode_crm;
+      document.getElementById("optModeScrape").textContent = T.mode_scrape;
+      document.getElementById("optModeDash").textContent = T.mode_dash;
+      document.getElementById("optModeComp").textContent = T.mode_comp;
+      document.getElementById("optStyleLiberty").textContent = T.style_liberty;
+      document.getElementById("optStylePositron").textContent = T.style_positron;
+      document.getElementById("optStyleDark").textContent = T.style_dark;
+      document.getElementById("optStyleBright").textContent = T.style_bright;
+      document.getElementById("optStyleFiord").textContent = T.style_fiord;
+      document.getElementById("btnViewPins").textContent = T.view_pins;
+      document.getElementById("btnViewHeat").textContent = T.view_heat;
+      document.getElementById("btnView3D").textContent = T.view_3d;
+      document.getElementById("btnViewRoute").textContent = T.view_route;
+      document.getElementById("btnOrbit").textContent = T.orbit;
+      document.getElementById("areaQuery").placeholder = T.area_ph;
+      document.getElementById("btnSearchArea").textContent = T.search_area;
+      document.getElementById("lblMapped").textContent = T.stat_mapped;
+      document.getElementById("lblHot").textContent = T.stat_hot;
+      document.getElementById("lblRoute").textContent = T.stat_route;
+      document.getElementById("btnGeocode").textContent = T.geocode_btn;
+      document.getElementById("lblListHeader").textContent = T.list_header;
+      document.getElementById("offlineTitle").textContent = T.offline_title;
+      document.getElementById("offlineBody").textContent = T.offline_body;
+    }
+    applyLocale();
+
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let activeMode = qs.get("mode") || "all";
     let activeView = qs.get("view") || (activeMode === "dashboard" ? "heat" : "pins");
@@ -487,15 +720,17 @@
     }
 
     if (typeof maplibregl === "undefined") {
-      showToast("MapLibre GL JS failed to load (check network connection).", 10000);
+      document.getElementById("offlineBanner").style.display = "flex";
+      showToast(T.offline_title, 10000);
+      throw new Error("MapLibre GL JS unavailable");
     }
 
     const map = new maplibregl.Map({
       container: "map",
       style: STYLES[activeStyle],
-      center: [-74.006, 40.7128],
-      zoom: 9.5,
-      pitch: activeView === "3d" ? 55 : 20,
+      center: [28.9784, 41.0082],
+      zoom: 10,
+      pitch: activeView === "3d" ? 55 : 22,
       bearing: 0,
       antialias: true
     });
@@ -507,20 +742,20 @@
       title.style.fontWeight = "700";
       title.style.fontSize = "14px";
       title.style.marginBottom = "4px";
-      title.style.color = "#0f172a";
-      title.textContent = props.name || "Business";
+      title.style.color = "#072033";
+      title.textContent = props.name || T.business_fallback;
       wrap.appendChild(title);
 
       const meta = document.createElement("div");
       meta.style.fontSize = "12px";
-      meta.style.color = "#475569";
+      meta.style.color = "#355468";
       meta.style.lineHeight = "1.5";
       const lines = [
-        `Stage: ${props.stage || "New"} | Score: ${props.score || 0}`,
-        props.phone ? `Phone: ${props.phone}` : "",
-        props.email ? `Email: ${props.email}` : "",
-        props.address ? `Address: ${props.address}` : "",
-        props.notes ? `Notes: ${props.notes}` : ""
+        `${T.stage_lbl}: ${stageLabel(props.stage)} | ${T.score_lbl}: ${props.score || 0}`,
+        props.phone ? `${T.phone_lbl}: ${props.phone}` : "",
+        props.email ? `${T.email_lbl}: ${props.email}` : "",
+        props.address ? `${T.addr_lbl}: ${props.address}` : "",
+        props.notes ? `${T.notes_lbl}: ${props.notes}` : ""
       ].filter(Boolean);
       lines.forEach((line) => {
         const d = document.createElement("div");
@@ -534,11 +769,11 @@
         a.href = props.website;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
-        a.textContent = "Open Website";
+        a.textContent = T.open_site;
         a.style.display = "inline-block";
-        a.style.marginTop = "6px";
-        a.style.color = "#2563eb";
-        a.style.fontWeight = "600";
+        a.style.marginTop = "7px";
+        a.style.color = "#0891b2";
+        a.style.fontWeight = "700";
         a.style.fontSize = "12px";
         wrap.appendChild(a);
       }
@@ -584,10 +819,10 @@
             type: "fill-extrusion",
             minzoom: 14,
             paint: {
-              "fill-extrusion-color": activeStyle === "dark" || activeStyle === "fiord" ? "#334155" : "#cbd5e1",
+              "fill-extrusion-color": activeStyle === "dark" || activeStyle === "fiord" ? "#155e75" : "#b8dce6",
               "fill-extrusion-height": ["coalesce", ["get", "render_height"], 12],
               "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-              "fill-extrusion-opacity": 0.72
+              "fill-extrusion-opacity": 0.74
             }
           },
           labelLayer ? labelLayer.id : undefined
@@ -602,9 +837,17 @@
           layout: { visibility: "none" },
           paint: {
             "heatmap-weight": ["interpolate", ["linear"], ["get", "score"], 0, 0.2, 100, 1.0],
-            "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 15, 2.2],
-            "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 5, 18, 15, 36],
-            "heatmap-opacity": 0.82
+            "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 5, 0.85, 15, 2.3],
+            "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 5, 18, 15, 38],
+            "heatmap-color": [
+              "interpolate", ["linear"], ["heatmap-density"],
+              0, "rgba(6, 182, 212, 0)",
+              0.25, "rgba(14, 165, 233, 0.45)",
+              0.5, "rgba(6, 182, 212, 0.75)",
+              0.75, "rgba(20, 184, 166, 0.9)",
+              1, "rgba(103, 232, 249, 1)"
+            ],
+            "heatmap-opacity": 0.86
           }
         });
       }
@@ -616,10 +859,10 @@
           source: "route",
           layout: { "line-join": "round", "line-cap": "round", visibility: "none" },
           paint: {
-            "line-color": "#15803d",
-            "line-width": 4,
+            "line-color": "#06b6d4",
+            "line-width": 4.5,
             "line-dasharray": [2, 1.5],
-            "line-opacity": 0.9
+            "line-opacity": 0.94
           }
         });
       }
@@ -631,10 +874,10 @@
           source: "pulse-point",
           paint: {
             "circle-radius": 18,
-            "circle-color": "#2563eb",
-            "circle-opacity": 0.30,
+            "circle-color": "#22d3ee",
+            "circle-opacity": 0.34,
             "circle-stroke-width": 2,
-            "circle-stroke-color": "#1d4ed8"
+            "circle-stroke-color": "#0891b2"
           }
         });
       }
@@ -646,10 +889,10 @@
           source: "leads",
           filter: ["has", "point_count"],
           paint: {
-            "circle-color": ["step", ["get", "point_count"], "#4a73ab", 10, "#6c67ab", 30, "#2c4b7a"],
+            "circle-color": ["step", ["get", "point_count"], "#06b6d4", 10, "#0891b2", 30, "#0a3f63"],
             "circle-radius": ["step", ["get", "point_count"], 17, 10, 22, 30, 28],
-            "circle-stroke-width": 2,
-            "circle-stroke-color": "#ffffff"
+            "circle-stroke-width": 2.5,
+            "circle-stroke-color": "#ecfeff"
           }
         });
       }
@@ -678,12 +921,12 @@
             "circle-color": [
               "case",
               ["==", ["get", "source"], "competitor"], "#9e4b62",
-              ["==", ["get", "stage"], "Won"], "#38876d",
-              ["==", ["get", "hot"], true], "#6c67ab",
-              "#4a73ab"
+              ["==", ["get", "stage"], "Won"], "#14b8a6",
+              ["==", ["get", "hot"], true], "#06b6d4",
+              "#0ea5e9"
             ],
-            "circle-radius": ["case", ["==", ["get", "hot"], true], 9, 7],
-            "circle-stroke-width": 2,
+            "circle-radius": ["case", ["==", ["get", "hot"], true], 9.5, 7.5],
+            "circle-stroke-width": 2.5,
             "circle-stroke-color": "#ffffff"
           }
         });
@@ -724,8 +967,8 @@
       const tick = (now) => {
         if (map.getLayer("pulse-ring")) {
           const t = (now % 1600) / 1600;
-          map.setPaintProperty("pulse-ring", "circle-radius", 12 + t * 28);
-          map.setPaintProperty("pulse-ring", "circle-opacity", Math.max(0.05, 0.5 * (1 - t)));
+          map.setPaintProperty("pulse-ring", "circle-radius", 12 + t * 30);
+          map.setPaintProperty("pulse-ring", "circle-opacity", Math.max(0.06, 0.52 * (1 - t)));
         }
         pulseFrame = requestAnimationFrame(tick);
       };
@@ -761,8 +1004,8 @@
       if (state.stats.unlocated > 0) {
         unlocBar.style.display = "flex";
         document.getElementById("unlocatedText").textContent = state.stats.geocoding
-          ? `Resolving coordinates (${state.stats.unlocated} left)...`
-          : `${state.stats.unlocated} record(s) missing coordinates`;
+          ? T.resolving(state.stats.unlocated)
+          : T.missing_coords(state.stats.unlocated);
       } else {
         unlocBar.style.display = "none";
       }
@@ -773,7 +1016,7 @@
       if (!features.length) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
-        empty.textContent = "No mapped coordinates yet. Run an OSM/Maps search in Lead Scraper or click Resolve Coords for existing addresses.";
+        empty.textContent = T.empty;
         list.appendChild(empty);
         return;
       }
@@ -784,7 +1027,7 @@
         const row = document.createElement("button");
         row.type = "button";
         row.className = "lead-item";
-        row.setAttribute("aria-label", `${p.name}, stage ${p.stage}, score ${p.score}`);
+        row.setAttribute("aria-label", `${p.name}, ${T.stage_lbl} ${stageLabel(p.stage)}, ${T.score_lbl} ${p.score}`);
 
         const t = document.createElement("div");
         t.className = "lead-title";
@@ -795,12 +1038,12 @@
         sub.className = "lead-sub";
 
         const left = document.createElement("span");
-        left.textContent = `${p.stage} | ${p.phone || p.email || "No contact"}`;
+        left.textContent = `${stageLabel(p.stage)} | ${p.phone || p.email || T.no_contact}`;
         sub.appendChild(left);
 
         const badge = document.createElement("span");
         badge.className = "badge " + (p.hot ? "badge-hot" : (p.stage === "Won" ? "badge-ok" : "badge-info"));
-        badge.textContent = `${p.score} pts`;
+        badge.textContent = `${p.score} ${T.pts}`;
         sub.appendChild(badge);
         row.appendChild(sub);
 
@@ -860,7 +1103,7 @@
         } else if ((!initialFitted || forceFit) && state.geojson.features.length > 0) {
           const bounds = new maplibregl.LngLatBounds();
           state.geojson.features.forEach((f) => bounds.extend(f.geometry.coordinates));
-          map.fitBounds(bounds, { padding: { top: 40, bottom: 40, left: 40, right: 40 }, maxZoom: 14.5, duration: reducedMotion ? 0 : 800 });
+          map.fitBounds(bounds, { padding: { top: 56, bottom: 72, left: 48, right: 76 }, maxZoom: 14.5, duration: reducedMotion ? 0 : 800 });
           initialFitted = true;
         }
       } catch (e) {
@@ -919,14 +1162,14 @@
 
     document.getElementById("btnGeocode").addEventListener("click", async () => {
       await fetch("/api/geocode-missing", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-      showToast("Resolving missing address coordinates in background...");
+      showToast(T.geocode_started);
       syncState(false);
     });
 
     document.getElementById("btnSearchArea").addEventListener("click", async () => {
       const q = document.getElementById("areaQuery").value.trim();
       if (!q) {
-        showToast("Enter a search keyword (e.g. architecture, contractor).");
+        showToast(T.search_empty);
         return;
       }
       const b = map.getBounds();
@@ -937,7 +1180,7 @@
         body: JSON.stringify({ query: q, bbox })
       });
       if (resp.ok) {
-        showToast(`Queued area search for '${q}'.`);
+        showToast(T.search_queued(q));
       }
     });
   </script>
