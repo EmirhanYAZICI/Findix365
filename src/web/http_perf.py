@@ -37,6 +37,8 @@ def accepts_gzip(headers: Any) -> bool:
     enc = (headers.get("Accept-Encoding") or "").lower() if headers is not None else ""
     if not enc:
         return False
+    explicit_gzip: float | None = None
+    wildcard_q: float | None = None
     for part in enc.split(","):
         token = part.strip()
         if not token:
@@ -53,9 +55,13 @@ def accepts_gzip(headers: Any) -> bool:
                 except ValueError:
                     q = 0.0
         if coding == "gzip":
-            return q > 0.0
-        if coding == "*" and q > 0.0:
-            return True
+            explicit_gzip = q
+        elif coding == "*":
+            wildcard_q = q
+    if explicit_gzip is not None:
+        return explicit_gzip > 0.0
+    if wildcard_q is not None:
+        return wildcard_q > 0.0
     return False
 
 
@@ -143,11 +149,23 @@ class StaticAssetCache:
                 return {"content_type": ctype, "etag": etag, "raw": raw, "gz": gz}
 
         raw = file_path.read_bytes()
-        mime, _ = mimetypes.guess_type(key)
-        ctype = mime or default_type
-        if ctype.startswith("text/") or ctype == "application/javascript":
-            if "charset=" not in ctype:
-                ctype = f"{ctype}; charset=utf-8"
+        suffix = file_path.suffix.lower()
+        forced_types = {
+            ".js": "application/javascript; charset=utf-8",
+            ".mjs": "application/javascript; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".html": "text/html; charset=utf-8",
+            ".svg": "image/svg+xml",
+            ".json": "application/json; charset=utf-8",
+        }
+        if suffix in forced_types:
+            ctype = forced_types[suffix]
+        else:
+            mime, _ = mimetypes.guess_type(key)
+            ctype = mime or default_type
+            if ctype.startswith("text/") or ctype == "application/javascript":
+                if "charset=" not in ctype:
+                    ctype = f"{ctype}; charset=utf-8"
         etag = f'"{hashlib.sha1(raw).hexdigest()[:20]}"'
         gz = compress_gzip(raw, level=5) if (len(raw) >= 1024 and is_compressible(ctype)) else b""
         if gz and len(gz) >= len(raw):

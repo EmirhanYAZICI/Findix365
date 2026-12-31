@@ -404,7 +404,9 @@ def render_html_template(
 
     rendered = NEWSLETTER_HTML_BASE
     rendered = rendered.replace("{{COLOR}}",        color)
-    rendered = rendered.replace("{{LOGO_URL}}",     esc(str(profile.get("logo_url", "")), quote=True))
+    raw_logo_url = str(profile.get("logo_url", "") or "").strip()
+    safe_logo_url = raw_logo_url if raw_logo_url.lower().startswith(("https://", "http://", "data:image/")) else ""
+    rendered = rendered.replace("{{LOGO_URL}}",     esc(safe_logo_url, quote=True))
     rendered = rendered.replace("{{COMPANY_NAME}}", esc(str(profile.get("display_name", ""))))
     rendered = rendered.replace("{{PHONE}}",        esc(str(profile.get("phone", ""))))
     rendered = rendered.replace("{{EMAIL}}",        esc(str(profile.get("smtp_email", ""))))

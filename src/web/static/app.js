@@ -3350,10 +3350,14 @@
         payload[role] = payload[role] || {};
         if (el.value.trim()) payload[role].key = el.value.trim();
       });
-      const res = await apiPost("/api/api-keys/save", { api_keys: payload });
-      state.bootstrap.api_keys = res.api_keys;
-      showToast("OpenRouter models and keys saved to local overrides.", "success");
-      renderSettings(root);
+      try {
+        const res = await apiPost("/api/api-keys/save", { api_keys: payload });
+        state.bootstrap.api_keys = res.api_keys;
+        showToast("OpenRouter models and keys saved to local overrides.", "success");
+        renderSettings(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
     };
 
     $("stTestKeyBtn").onclick = async () => {
@@ -3430,10 +3434,14 @@
     }
 
     $("stClearCacheBtn").onclick = async () => {
-      const res = await apiPost("/api/cache/clear", {});
-      state.bootstrap.cache_stats = res.stats;
-      showToast("Maps cache cleared.");
-      renderSettings(root);
+      try {
+        const res = await apiPost("/api/cache/clear", {});
+        state.bootstrap.cache_stats = res.stats;
+        showToast("Maps cache cleared.", "success");
+        renderSettings(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
     };
   }
 
@@ -3667,6 +3675,7 @@
     $("sbBtnMap").onclick = () => navigate("map");
 
     $("globalSearch").oninput = () => {
+      if (state.view !== "dashboard" && state.view !== "crm") return;
       if (state.searchTimer) clearTimeout(state.searchTimer);
       state.searchTimer = setTimeout(() => renderView(), 120);
     };
