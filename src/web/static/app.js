@@ -458,10 +458,10 @@
     if (state.logoCacheKey !== logoKey) {
       state.logoCacheKey = logoKey;
       const logoSrc = `/api/company-logo?company=${encodeURIComponent(comp)}&v=${state.logoVersion}`;
-      $("topbarLogo").src = logoSrc;
-      $("sidebarLogo").src = logoSrc;
+      if ($("topbarLogo")) $("topbarLogo").src = logoSrc;
+      if ($("sidebarLogo")) $("sidebarLogo").src = logoSrc;
     }
-    $("sidebarCompanyName").textContent = prof.display_name || comp;
+    if ($("sidebarCompanyName")) $("sidebarCompanyName").textContent = prof.display_name || comp;
     $("sbCompany").textContent = prof.display_name || comp;
     $("sbBrandDot").style.background = prof.color || "#22c55e";
 
