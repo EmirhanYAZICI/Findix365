@@ -1607,15 +1607,16 @@ table.bx-table tr:hover td { background: #f8fbff; }
   gap: 10px;
 }
 .territory-kpi {
-  background: #ffffff;
-  border: 1px solid #cbeaf0;
-  border-top: 3px solid #06b6d4;
+  background: var(--fx-surface);
+  border: 1px solid var(--fx-border);
   border-radius: 10px;
-  padding: 10px 12px;
-  box-shadow: 0 3px 10px rgba(6, 27, 58, 0.05);
+  padding: 12px 14px;
+  box-shadow: none;
 }
-.territory-kpi.teal { border-top-color: #14b8a6; }
-.territory-kpi.sky { border-top-color: #0ea5e9; }
+.territory-kpi.teal,
+.territory-kpi.sky {
+  border-color: var(--fx-border);
+}
 .territory-kpi-lbl {
   font-size: 11px;
   font-weight: 700;
@@ -2978,8 +2979,9 @@ body.fx-compact .bx-content {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px 12px;
   margin-bottom: 16px;
+  min-width: 0;
 }
 .db-title {
   margin: 0;
@@ -3064,6 +3066,10 @@ body.fx-compact .bx-content {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 14px;
+  min-width: 0;
+}
+@media (max-width: 1240px) {
+  .db-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .db-kpi-card {
   background: #ffffff;
@@ -3234,23 +3240,32 @@ body.fx-compact .bx-content {
 .db-tag {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 3px 9px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
+  gap: 6px;
+  padding: 2px 0;
+  border-radius: 0;
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  border: 0;
+  background: transparent;
   color: #475569;
 }
-.db-tag.t-new { background: #f1f5f9; border-color: #dce3ec; color: #475569; }
-.db-tag.t-interested { background: #eef3f8; border-color: #d3dfec; color: #2c5b8f; }
-.db-tag.t-discussion { background: #edf5f6; border-color: #cee2e5; color: #1d6f7b; }
-.db-tag.t-proposal { background: #f1f1f7; border-color: #d9dae8; color: #4c5280; }
-.db-tag.t-followup { background: #f2f4f8; border-color: #d6dce6; color: #3e526e; }
-.db-tag.t-won { background: #edf5f2; border-color: #cce1d9; color: #236752; }
-.db-tag.t-lost { background: #f7eff1; border-color: #e6d1d7; color: #7e4454; }
+.db-tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.db-tag.t-new { background: transparent; border: 0; color: #5b6b80; }
+.db-tag.t-interested { background: transparent; border: 0; color: #365f8d; }
+.db-tag.t-discussion { background: transparent; border: 0; color: #1e6e76; }
+.db-tag.t-proposal { background: transparent; border: 0; color: #525782; }
+.db-tag.t-followup { background: transparent; border: 0; color: #445a78; }
+.db-tag.t-won { background: transparent; border: 0; color: #246a54; }
+.db-tag.t-lost { background: transparent; border: 0; color: #824757; }
 
 .db-chart-wrap {
   position: relative;
@@ -4208,14 +4223,17 @@ html[data-theme="light"] .db-view-btn { color: #ffffff; }
 .db-op-dot.plus { background: var(--fx-accent); border-color: var(--fx-accent); color: var(--fx-bg); }
 html[data-theme="light"] .db-op-dot.plus { color: #ffffff; }
 html[data-theme="dark"] .db-tag {
-  background: #18181e;
-  border-color: #2b2b34;
-  color: #d4d4dc;
+  background: transparent;
+  border: 0;
+  color: #c4c4cc;
 }
-html[data-theme="dark"] .db-tag.t-won { background: rgba(47, 125, 104, 0.16); border-color: rgba(103, 185, 159, 0.28); color: #8fd1bc; }
-html[data-theme="dark"] .db-tag.t-discussion { background: rgba(74, 176, 170, 0.16); border-color: rgba(74, 176, 170, 0.3); color: #8cd1cd; }
-html[data-theme="dark"] .db-tag.t-interested { background: rgba(100, 130, 170, 0.18); border-color: rgba(130, 160, 200, 0.3); color: #a8c0de; }
-html[data-theme="dark"] .db-tag.t-lost { background: rgba(140, 82, 99, 0.18); border-color: rgba(180, 118, 134, 0.3); color: #dfadb9; }
+html[data-theme="dark"] .db-tag.t-new { background: transparent; border: 0; color: #9ea3ad; }
+html[data-theme="dark"] .db-tag.t-won { background: transparent; border: 0; color: #84c5ad; }
+html[data-theme="dark"] .db-tag.t-discussion { background: transparent; border: 0; color: #7cc2be; }
+html[data-theme="dark"] .db-tag.t-interested { background: transparent; border: 0; color: #97b5d6; }
+html[data-theme="dark"] .db-tag.t-proposal { background: transparent; border: 0; color: #b1b4cf; }
+html[data-theme="dark"] .db-tag.t-followup { background: transparent; border: 0; color: #9fb0c7; }
+html[data-theme="dark"] .db-tag.t-lost { background: transparent; border: 0; color: #cda0ac; }
 html[data-theme="dark"] .db-trend-line { stroke: #d4d4dc; }
 html[data-theme="dark"] .db-trend-dot { fill: #0d0d10; stroke: #d4d4dc; }
 html[data-theme="dark"] .db-donut-svg circle[stroke="#f1f5f9"] { stroke: #1d1d24; }
@@ -4413,8 +4431,8 @@ html[data-theme="dark"] .kanban-list.drag-over {
 html[data-theme="dark"] .kanban-col-head-bx {
   background: #141418 !important;
   color: #f4f4f5;
-  border-top: 2px solid var(--stage-accent, #4ab0aa);
-  border-bottom: 1px solid #202026;
+  border-top: 0;
+  border-bottom: 1px solid #232329;
 }
 html[data-theme="dark"] .kanban-col-head-bx .kanban-count {
   color: #a1a1aa;
@@ -4950,3 +4968,93 @@ html[data-theme="dark"] .cf-viewport {
   color: var(--fx-muted);
 }
 .cf-stats { font-weight: 600; color: var(--fx-text-2); font-variant-numeric: tabular-nums; }
+
+/* ── v4.6.0: Open-Source Ecosystem Card, Config Help Bubbles & Plain Text Polish ── */
+.os-credits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.os-credit-item {
+  border: 1px solid var(--fx-border);
+  border-radius: 8px;
+  background: var(--fx-surface-2);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+  color: var(--fx-text);
+  transition: border-color 120ms ease;
+}
+.os-credit-item:hover { border-color: var(--fx-teal); }
+.os-credit-item strong { font-size: 12.5px; color: var(--fx-text); }
+.os-credit-item span { font-size: 11px; color: var(--fx-muted); line-height: 1.4; }
+.cfg-help-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--fx-border-strong);
+  background: var(--fx-surface-2);
+  color: var(--fx-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: help;
+  padding: 0;
+  margin-left: 6px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.cfg-help-btn:hover,
+.cfg-help-btn:focus-visible {
+  border-color: var(--fx-teal);
+  color: var(--fx-teal);
+  background: var(--fx-surface-3);
+}
+.territory-kpi-lbl { color: var(--fx-muted); }
+.territory-kpi-val { color: var(--fx-text); }
+.territory-kpi { box-shadow: none !important; }
+html[data-theme="dark"] .territory-kpi {
+  background: #111114;
+  border-color: #232329;
+}
+html[data-theme="dark"] .db-kpi-card {
+  border-color: #232329;
+}
+html[data-theme="dark"] .badge {
+  color: #a1a1aa;
+}
+html[data-theme="dark"] .tour-popover {
+  background: #141418;
+  border: 1px solid #2e2e38;
+  color: #f4f4f5;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
+}
+html[data-theme="dark"] .tour-title { color: #fafafa; }
+html[data-theme="dark"] .tour-body { color: #c4c4cc; }
+html[data-theme="dark"] .tour-step-badge {
+  background: rgba(74, 176, 170, 0.16);
+  color: #7cc2be;
+  border: 1px solid rgba(74, 176, 170, 0.3);
+}
+html[data-theme="dark"] .tour-skip-btn { color: #a1a1aa; }
+html[data-theme="dark"] .tour-skip-btn:hover { color: #fafafa; }
+html[data-theme="dark"] .tour-dot { background: #34343f; }
+html[data-theme="dark"] .tour-dot.active { background: #4ab0aa; }
+html[data-theme="dark"] .tour-highlight {
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.66), 0 0 0 2px #4ab0aa;
+}
+html[data-theme="dark"] .kanban-card-title { color: #f4f4f5; }
+.kanban-stage-title { gap: 7px; }
+.kanban-stage-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--stage-accent, #6b7d96);
+  flex-shrink: 0;
+}
+.db-cal-cell.lvl-1, .db-cal-cell.lvl-2, .db-cal-cell.lvl-3 { border-color: var(--fx-border); }
