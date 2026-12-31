@@ -21,6 +21,132 @@ from src.services.templates import (
 
 logger = get_logger("mailer")
 
+MAIL_PROVIDER_PRESETS: dict[str, dict] = {
+  "zoho_com": {
+    "id": "zoho_com",
+    "label": "Zoho Mail (Global .com)",
+    "smtp_host": "smtp.zoho.com",
+    "smtp_port": 465,
+    "imap_host": "imap.zoho.com",
+    "imap_port": 993,
+    "use_ssl": True,
+    "note": "Use a Zoho App Password when 2FA is enabled.",
+  },
+  "zoho_eu": {
+    "id": "zoho_eu",
+    "label": "Zoho Mail (Europe .eu)",
+    "smtp_host": "smtp.zoho.eu",
+    "smtp_port": 465,
+    "imap_host": "imap.zoho.eu",
+    "imap_port": 993,
+    "use_ssl": True,
+    "note": "Recommended for EU/TR Zoho Mail accounts hosted in Europe.",
+  },
+  "zoho_in": {
+    "id": "zoho_in",
+    "label": "Zoho Mail (India .in)",
+    "smtp_host": "smtp.zoho.in",
+    "smtp_port": 465,
+    "imap_host": "imap.zoho.in",
+    "imap_port": 993,
+    "use_ssl": True,
+    "note": "Use a Zoho App Password when 2FA is enabled.",
+  },
+  "gmail": {
+    "id": "gmail",
+    "label": "Google / Gmail",
+    "smtp_host": "smtp.gmail.com",
+    "smtp_port": 587,
+    "imap_host": "imap.gmail.com",
+    "imap_port": 993,
+    "use_ssl": False,
+    "note": "Requires a 16-character Google App Password (2-Step Verification).",
+  },
+  "office365": {
+    "id": "office365",
+    "label": "Microsoft 365 / Outlook",
+    "smtp_host": "smtp.office365.com",
+    "smtp_port": 587,
+    "imap_host": "outlook.office365.com",
+    "imap_port": 993,
+    "use_ssl": False,
+    "note": "Enable SMTP AUTH in Microsoft 365 Admin Center for the mailbox.",
+  },
+  "yandex": {
+    "id": "yandex",
+    "label": "Yandex Mail",
+    "smtp_host": "smtp.yandex.com",
+    "smtp_port": 465,
+    "imap_host": "imap.yandex.com",
+    "imap_port": 993,
+    "use_ssl": True,
+    "note": "Use an App Password generated in Yandex ID Security settings.",
+  },
+  "custom": {
+    "id": "custom",
+    "label": "Custom SMTP / IMAP",
+    "smtp_host": "",
+    "smtp_port": 465,
+    "imap_host": "",
+    "imap_port": 993,
+    "use_ssl": True,
+    "note": "Enter your hosting provider SMTP/IMAP server details.",
+  },
+}
+
+
+def resolve_mail_defaults(sender: str = "", host: str = "", port=None, ssl: bool | None = None) -> tuple[str, int, bool]:
+  """Resolve SMTP host, port, and SSL mode with Zoho region, Gmail, Office 365, and Yandex support."""
+  sender_low = str(sender or "").strip().lower()
+  host_str = str(host or "").strip()
+  host_low = host_str.lower()
+
+  port_val = port
+  use_ssl = ssl
+
+  if host_low in MAIL_PROVIDER_PRESETS and host_low != "custom":
+    preset = MAIL_PROVIDER_PRESETS[host_low]
+    return preset["smtp_host"], int(preset["smtp_port"]), bool(preset["use_ssl"])
+
+  if not host_str or host_low == "webmail":
+    if "gmail.com" in sender_low:
+      return "smtp.gmail.com", 587, False
+    if "zoho.eu" in sender_low:
+      return "smtp.zoho.eu", 465, True
+    if "zoho.in" in sender_low:
+      return "smtp.zoho.in", 465, True
+    if "zoho.com.au" in sender_low:
+      return "smtp.zoho.com.au", 465, True
+    if "zoho." in sender_low:
+      return "smtp.zoho.com", 465, True
+    if any(d in sender_low for d in ("outlook.com", "hotmail.com", "live.com", "office365.com")):
+      return "smtp.office365.com", 587, False
+    if "yandex." in sender_low:
+      return "smtp.yandex.com", 465, True
+    if "@" in sender_low:
+      return f"mail.{sender_low.split('@', 1)[1]}", 465, True
+
+  if host_low == "gmail" or ("gmail.com" in sender_low and not host_str):
+    return "smtp.gmail.com", 587, False
+
+  if host_low == "zoho":
+    return "smtp.zoho.com", 465, True
+  if host_low == "office365":
+    return "smtp.office365.com", 587, False
+
+  try:
+    port_int = int(port_val) if port_val is not None and str(port_val).strip() != "" else (587 if "office365" in host_low else 465)
+  except (TypeError, ValueError):
+    port_int = 587 if "office365" in host_low else 465
+
+  if use_ssl is None:
+    if host_low == "smtp.office365.com" or host_low == "smtp.gmail.com":
+      use_ssl = port_int == 465
+    else:
+      use_ssl = port_int == 465
+
+  return host_str, port_int, bool(use_ssl)
+
 
 def encode_header_safe(text: str) -> str:
   """RFC 2047 UTF-8 safe subject/header encoding."""
@@ -67,23 +193,7 @@ class MailerService:
     if not sender_str or not password:
       return None, "Sender email address or SMTP password is missing."
 
-    if not host_str or host_str.lower() == "webmail":
-      if "@" in sender_str:
-        host_str = f"mail.{sender_str.split('@')[1]}"
-        port = 465
-        ssl = True
-
-    if sender_str and ("gmail.com" in sender_str.lower() or host_str.lower() == "gmail"):
-      host_str = "smtp.gmail.com"
-      port = 587
-      ssl = False
-
-    try:
-      port_int = int(port)
-    except (TypeError, ValueError):
-      port_int = 465
-
-    use_ssl = ssl if ssl is not None else (port_int == 465)
+    host_str, port_int, use_ssl = resolve_mail_defaults(sender=sender_str, host=host_str, port=port, ssl=ssl)
 
     attempt = 0
     last_error = "Unknown error"

@@ -35,101 +35,129 @@
     invTab: "stock",
     lastTrendyolDryRun: null,
     lastPeopleIntel: null,
+    intTier: "all",
+    tourIndex: 0,
+    tourActive: false,
   };
+
+  function tr(key, fallback) {
+    if (window.FindixI18n && typeof window.FindixI18n.t === "function") {
+      return window.FindixI18n.t(key, fallback);
+    }
+    return fallback != null ? fallback : key;
+  }
+
+  function currentLang() {
+    return window.FindixI18n ? window.FindixI18n.getLang() : "tr";
+  }
+
+  function formatUsd(val) {
+    const n = Number(val || 0);
+    if (!Number.isFinite(n)) return "$0";
+    return "$" + n.toLocaleString(currentLang() === "tr" ? "tr-TR" : "en-US", { maximumFractionDigits: 0 });
+  }
 
   const NAV_GROUPS = [
     {
+      labelKey: "grp_workspace",
       label: "WORKSPACE",
       items: [
-        { id: "dashboard", title: "Overview", badgeKey: "" },
-        { id: "hub", title: "Tool Hub", badgeKey: "" },
-        { id: "team", title: "Team Chat", badgeKey: "" },
-        { id: "inventory", title: "Inventory & Sync", badgeKey: "" },
-        { id: "crm", title: "CRM Pipeline", badgeKey: "leads" },
-        { id: "tasks", title: "Tasks", badgeKey: "tasks" },
+        { id: "dashboard", titleKey: "nav_dashboard", title: "Overview", badgeKey: "" },
+        { id: "hub", titleKey: "nav_hub", title: "Tool Hub", badgeKey: "" },
+        { id: "team", titleKey: "nav_team", title: "Team Chat", badgeKey: "" },
+        { id: "inventory", titleKey: "nav_inventory", title: "Inventory & Sync", badgeKey: "" },
+        { id: "crm", titleKey: "nav_crm", title: "CRM Pipeline", badgeKey: "leads" },
+        { id: "tasks", titleKey: "nav_tasks", title: "Tasks", badgeKey: "tasks" },
       ],
     },
     {
+      labelKey: "grp_discovery",
       label: "DISCOVERY & MAP",
       items: [
-        { id: "scrape", title: "Lead Discovery", badgeKey: "" },
-        { id: "map", title: "3D Territory Map", badgeKey: "" },
+        { id: "scrape", titleKey: "nav_scrape", title: "Lead Discovery", badgeKey: "" },
+        { id: "map", titleKey: "nav_map", title: "3D Territory Map", badgeKey: "" },
       ],
     },
     {
+      labelKey: "grp_outreach",
       label: "OUTREACH",
       items: [
-        { id: "mail", title: "Mail Studio", badgeKey: "" },
-        { id: "queue", title: "Outbox & IMAP", badgeKey: "queue" },
+        { id: "mail", titleKey: "nav_mail", title: "Mail Studio", badgeKey: "" },
+        { id: "queue", titleKey: "nav_queue", title: "Outbox & IMAP", badgeKey: "queue" },
       ],
     },
     {
+      labelKey: "grp_intelligence",
       label: "INTELLIGENCE",
       items: [
-        { id: "seo", title: "SEO & GEO Lab", badgeKey: "" },
-        { id: "compare", title: "Company Compare", badgeKey: "" },
-        { id: "domain", title: "Domain & Traffic", badgeKey: "" },
-        { id: "competitors", title: "Regional Audit", badgeKey: "" },
-        { id: "chat", title: "AI Site Chat", badgeKey: "" },
+        { id: "seo", titleKey: "nav_seo", title: "SEO & GEO Lab", badgeKey: "" },
+        { id: "compare", titleKey: "nav_compare", title: "Company Compare", badgeKey: "" },
+        { id: "domain", titleKey: "nav_domain", title: "Domain & Traffic", badgeKey: "" },
+        { id: "competitors", titleKey: "nav_competitors", title: "Regional Audit", badgeKey: "" },
+        { id: "chat", titleKey: "nav_chat", title: "AI Site Chat", badgeKey: "" },
       ],
     },
     {
+      labelKey: "grp_system",
       label: "SYSTEM",
-      items: [{ id: "settings", title: "Settings & .env", badgeKey: "" }],
+      items: [
+        { id: "integrations", titleKey: "nav_integrations", title: "Integrations", badgeKey: "" },
+        { id: "settings", titleKey: "nav_settings", title: "Settings & .env", badgeKey: "" },
+      ],
     },
   ];
 
   const VIEW_SUBTABS = {
     dashboard: [
-      { id: "overview", label: "Executive Summary", target: "dashboard" },
-      { id: "team", label: "Team Chat", target: "team" },
-      { id: "crm", label: "CRM Pipeline", target: "crm" },
-      { id: "tasks", label: "Follow-Up Tasks", target: "tasks" },
+      { id: "overview", labelKey: "sub_summary", label: "Executive Summary", target: "dashboard" },
+      { id: "team", labelKey: "sub_team", label: "Team Chat", target: "team" },
+      { id: "crm", labelKey: "sub_crm", label: "CRM Pipeline", target: "crm" },
+      { id: "tasks", labelKey: "sub_tasks", label: "Follow-Up Tasks", target: "tasks" },
     ],
     team: [
-      { id: "team", label: "Channels & Dispatch", target: "team" },
-      { id: "tasks", label: "Follow-Up Tasks", target: "tasks" },
-      { id: "crm", label: "CRM Pipeline", target: "crm" },
+      { id: "team", labelKey: "sub_channels_dispatch", label: "Channels & Dispatch", target: "team" },
+      { id: "tasks", labelKey: "sub_tasks", label: "Follow-Up Tasks", target: "tasks" },
+      { id: "crm", labelKey: "sub_crm", label: "CRM Pipeline", target: "crm" },
     ],
     inventory: [
-      { id: "stock", label: "Stock & Custom Fields", action: () => setInvTab("stock") },
-      { id: "channels", label: "Websites & Trendyol", action: () => setInvTab("channels") },
-      { id: "logo", label: "Logo ERP Bridge", action: () => setInvTab("logo") },
-      { id: "ledger", label: "Movement Ledger", action: () => setInvTab("ledger") },
+      { id: "stock", labelKey: "sub_inv_stock", label: "Stock & Custom Fields", action: () => setInvTab("stock") },
+      { id: "channels", labelKey: "sub_inv_channels", label: "Websites & Trendyol", action: () => setInvTab("channels") },
+      { id: "logo", labelKey: "sub_inv_logo", label: "Logo ERP Bridge", action: () => setInvTab("logo") },
+      { id: "ledger", labelKey: "sub_inv_ledger", label: "Movement Ledger", action: () => setInvTab("ledger") },
     ],
     crm: [
-      { id: "kanban", label: "Kanban Board", action: () => setCrmMode("kanban") },
-      { id: "table", label: "List View", action: () => setCrmMode("table") },
-      { id: "queue", label: "Outbox Queue", target: "queue" },
+      { id: "kanban", labelKey: "sub_kanban", label: "Kanban Board", action: () => setCrmMode("kanban") },
+      { id: "table", labelKey: "sub_list", label: "List View", action: () => setCrmMode("table") },
+      { id: "queue", labelKey: "sub_queue", label: "Outbox Queue", target: "queue" },
     ],
     mail: [
-      { id: "composer", label: "Campaign Studio", target: "mail" },
-      { id: "queue", label: "Drip Queue & IMAP", target: "queue" },
+      { id: "composer", labelKey: "sub_composer", label: "Campaign Studio", target: "mail" },
+      { id: "queue", labelKey: "sub_drip", label: "Drip Queue & IMAP", target: "queue" },
     ],
     seo: [
-      { id: "seo", label: "SEO & GEO Audit", target: "seo" },
-      { id: "compare", label: "Company Compare", target: "compare" },
-      { id: "domain", label: "Domain & Traffic", target: "domain" },
-      { id: "competitors", label: "Regional Competitors", target: "competitors" },
-      { id: "chat", label: "AI Site Chat", target: "chat" },
+      { id: "seo", labelKey: "sub_seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
+      { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
+      { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
+      { id: "chat", labelKey: "sub_chat", label: "AI Site Chat", target: "chat" },
     ],
     compare: [
-      { id: "seo", label: "SEO & GEO Audit", target: "seo" },
-      { id: "compare", label: "Company Compare", target: "compare" },
-      { id: "domain", label: "Domain & Traffic", target: "domain" },
-      { id: "competitors", label: "Regional Competitors", target: "competitors" },
+      { id: "seo", labelKey: "sub_seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
+      { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
+      { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
     ],
     domain: [
-      { id: "seo", label: "SEO & GEO Audit", target: "seo" },
-      { id: "compare", label: "Company Compare", target: "compare" },
-      { id: "domain", label: "Domain & Traffic", target: "domain" },
-      { id: "competitors", label: "Regional Competitors", target: "competitors" },
+      { id: "seo", labelKey: "sub_seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
+      { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
+      { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
     ],
     competitors: [
-      { id: "seo", label: "SEO & GEO Audit", target: "seo" },
-      { id: "compare", label: "Company Compare", target: "compare" },
-      { id: "domain", label: "Domain & Traffic", target: "domain" },
-      { id: "competitors", label: "Regional Competitors", target: "competitors" },
+      { id: "seo", labelKey: "sub_seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
+      { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
+      { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
     ],
   };
 
@@ -236,6 +264,7 @@
       chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
       team: '<path d="M17 11a4 4 0 0 0-8 0"></path><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
       inventory: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line>',
+      integrations: '<path d="M12 22v-5"></path><path d="M9 8V2"></path><path d="M15 8V2"></path><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"></path>',
       settings: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
     };
     return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${map[id] || map.dashboard}</svg>`;
@@ -331,7 +360,37 @@
     });
   }
 
+  function applyStaticI18n() {
+    const lang = currentLang();
+    const btnTr = $("btnLangTr");
+    const btnEn = $("btnLangEn");
+    if (btnTr) btnTr.classList.toggle("active", lang === "tr");
+    if (btnEn) btnEn.classList.toggle("active", lang === "en");
+
+    if ($("fxWorkStatus")) $("fxWorkStatus").textContent = tr("status_local", "LOCAL");
+    if ($("btnStartTour")) $("btnStartTour").textContent = tr("btn_tour", "Tour");
+    if ($("btnOpenHub")) $("btnOpenHub").textContent = tr("btn_tool_hub", "Tool Hub");
+    if ($("btnQuickNewLead")) $("btnQuickNewLead").textContent = tr("btn_new_lead", "+ New Lead");
+    if ($("btnOpenSettings")) $("btnOpenSettings").textContent = tr("btn_settings", "Settings");
+    if ($("globalSearch")) $("globalSearch").placeholder = tr("search_placeholder", "Search leads, emails, domains...");
+    if ($("sbBtnRefresh")) $("sbBtnRefresh").textContent = tr("sb_sync", "Sync");
+    if ($("sbBtnQueue")) $("sbBtnQueue").textContent = tr("sb_outbox", "Outbox Queue");
+    if ($("sbBtnCompare")) $("sbBtnCompare").textContent = tr("sb_compare", "Compare Sites");
+    if ($("sbBtnMap")) $("sbBtnMap").textContent = tr("sb_map", "3D Map");
+    const subEl = document.querySelector(".bx-brand-sub");
+    if (subEl) subEl.textContent = tr("app_subtitle", "Local B2B Workstation");
+    const mapSpan = document.querySelector("#btnNavOpenMap span");
+    if (mapSpan) mapSpan.textContent = tr("btn_map_shortcut", "OpenFreeMap 3D");
+    if ($("btnFullscreen")) {
+      const isFull = Boolean(document.fullscreenElement) || $("appShell").classList.contains("fx-focus-fullscreen");
+      $("btnFullscreen").title = isFull ? tr("btn_exit_fullscreen", "Exit Fullscreen") : tr("btn_fullscreen", "Fullscreen");
+    }
+    if ($("tourBackBtn")) $("tourBackBtn").textContent = tr("tour_back", "Back");
+    if ($("tourSkipBtn")) $("tourSkipBtn").textContent = tr("tour_skip", "Skip Tour");
+  }
+
   function updateChrome() {
+    applyStaticI18n();
     const bs = state.bootstrap;
     if (!bs) return;
     const auth = bs.auth || {};
@@ -340,7 +399,7 @@
       if (auth.signed_in_user) {
         opBtn.textContent = auth.signed_in_user.display_name || auth.signed_in_user.username;
       } else {
-        opBtn.textContent = auth.auth_required ? "Sign In" : "Operators";
+        opBtn.textContent = auth.auth_required ? tr("btn_sign_in", "Sign In") : tr("btn_operators", "Operators");
       }
     }
     if (auth.auth_required && !auth.authenticated) {
@@ -376,10 +435,10 @@
 
     const qs = bs.queue_status || {};
     const qCounts = qs.counts || {};
-    $("sbLeads").textContent = `${(bs.leads || []).length} leads`;
-    $("sbQueue").textContent = `Queue: ${qCounts.pending || 0} pending`;
+    $("sbLeads").textContent = `${(bs.leads || []).length} ${tr("sb_leads_suffix", "leads")}`;
+    $("sbQueue").textContent = `${tr("sb_queue_prefix", "Queue")}: ${qCounts.pending || 0} ${tr("sb_pending", "pending")}`;
     const im = bs.imap_status || {};
-    $("sbImap").textContent = im.auto_polling ? "IMAP: Auto" : `IMAP: ${im.bounces_marked || 0} bounces`;
+    $("sbImap").textContent = im.auto_polling ? tr("sb_imap_auto", "IMAP: Auto") : `IMAP: ${im.bounces_marked || 0} ${tr("sb_imap_bounces", "bounces")}`;
 
     renderSidebar();
     renderSubnav();
@@ -398,14 +457,16 @@
           const active = state.view === it.id ? "active" : "";
           const badgeVal = it.badgeKey ? counts[it.badgeKey] || 0 : 0;
           const badgeHtml = it.badgeKey && badgeVal > 0 ? `<span class="bx-nav-badge">${badgeVal}</span>` : "";
-          return `<button type="button" class="bx-nav-item ${active}" data-nav="${it.id}">
+          const labelTxt = it.titleKey ? tr(it.titleKey, it.title) : it.title;
+          return `<button type="button" class="bx-nav-item ${active}" data-nav="${it.id}" title="${esc(labelTxt)}">
             <span class="nav-ic">${navSvg(it.id)}</span>
-            <span>${esc(it.title)}</span>
+            <span>${esc(labelTxt)}</span>
             ${badgeHtml}
           </button>`;
         })
         .join("");
-      return `<div class="bx-nav-group-label">${esc(g.label)}</div>${itemsHtml}`;
+      const gLabel = g.labelKey ? tr(g.labelKey, g.label) : g.label;
+      return `<div class="bx-nav-group-label">${esc(gLabel)}</div>${itemsHtml}`;
     }).join("");
 
     const nav = $("sidebarNav");
@@ -417,7 +478,7 @@
 
   function renderSubnav() {
     const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === state.view);
-    $("topPageTitle").textContent = item ? item.title : "Workspace";
+    $("topPageTitle").textContent = item ? (item.titleKey ? tr(item.titleKey, item.title) : item.title) : tr("nav_dashboard", "Workspace");
 
     const tabs = VIEW_SUBTABS[state.view] || [];
     const subNav = $("fxSubNav");
@@ -434,7 +495,8 @@
           (state.view === "inventory" && t.id === state.invTab) ||
           (t.target && t.target === state.view) ||
           (!t.target && !t.action && idx === 0);
-        return `<button type="button" class="fx-subtab ${isActive ? "active" : ""}" data-tab-idx="${idx}">${esc(t.label)}</button>`;
+        const tabLabel = t.labelKey ? tr(t.labelKey, t.label) : t.label;
+        return `<button type="button" class="fx-subtab ${isActive ? "active" : ""}" data-tab-idx="${idx}">${esc(tabLabel)}</button>`;
       })
       .join("");
     tabsBox.querySelectorAll(".fx-subtab").forEach((btn) => {
@@ -503,6 +565,7 @@
       domain: renderDomain,
       competitors: renderCompetitors,
       chat: renderChat,
+      integrations: renderIntegrations,
       settings: renderSettings,
     };
     (views[state.view] || renderDashboard)(root);
@@ -527,23 +590,23 @@
     root.innerHTML = `
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label">Total Leads</div>
+          <div class="kpi-label">${esc(tr("kpi_total_leads", "Total Leads"))}</div>
           <div class="kpi-value">${leads.length}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Hot Leads (70+)</div>
+          <div class="kpi-label">${esc(tr("kpi_hot_leads", "Hot Leads (70+)"))}</div>
           <div class="kpi-value">${hotCount}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">With Verified Email</div>
+          <div class="kpi-label">${esc(tr("kpi_verified_email", "With Verified Email"))}</div>
           <div class="kpi-value">${emailReady}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Sent Today</div>
+          <div class="kpi-label">${esc(tr("kpi_sent_today", "Sent Today"))}</div>
           <div class="kpi-value">${bs.sent_today || 0}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Queued Outbox</div>
+          <div class="kpi-label">${esc(tr("kpi_queued_outbox", "Queued Outbox"))}</div>
           <div class="kpi-value">${qCounts.pending || 0}</div>
         </div>
       </div>
@@ -551,8 +614,8 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Pipeline Stage Distribution</h3>
-            <button id="dashGoCrm" class="btn btn-secondary btn-sm" type="button">Open CRM Board</button>
+            <h3 class="card-title">${esc(tr("dash_pipeline_dist", "Pipeline Stage Distribution"))}</h3>
+            <button id="dashGoCrm" class="btn btn-secondary btn-sm" type="button">${esc(tr("dash_open_crm", "Open CRM Board"))}</button>
           </div>
           <div>
             ${stageCounts
@@ -569,10 +632,10 @@
 
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Priority Follow-Up Tasks</h3>
+            <h3 class="card-title">${esc(tr("dash_priority_tasks", "Priority Follow-Up Tasks"))}</h3>
             <div class="toolbar-row">
-              <button id="dashGoTeam" class="btn btn-secondary btn-sm" type="button">Team Chat</button>
-              <button id="dashGoTasks" class="btn btn-secondary btn-sm" type="button">Manage Tasks (${openTasks.length})</button>
+              <button id="dashGoTeam" class="btn btn-secondary btn-sm" type="button">${esc(tr("nav_team", "Team Chat"))}</button>
+              <button id="dashGoTasks" class="btn btn-secondary btn-sm" type="button">${esc(tr("dash_manage_tasks", "Manage Tasks"))} (${openTasks.length})</button>
             </div>
           </div>
           ${
@@ -589,29 +652,29 @@
                     </div>`
                   )
                   .join("")}</div>`
-              : `<div class="empty-box">No pending tasks. Add follow-ups from the Tasks view or any CRM lead drawer.</div>`
+              : `<div class="empty-box">${esc(tr("dash_no_tasks", "No pending tasks."))}</div>`
           }
         </div>
       </div>
 
       <div class="card" style="margin-top:16px">
         <div class="card-head">
-          <h3 class="card-title">Top Qualified Prospects</h3>
+          <h3 class="card-title">${esc(tr("dash_top_prospects", "Top Qualified Prospects"))}</h3>
           <div class="toolbar-row">
-            <button id="dashGoMail" class="btn btn-primary btn-sm" type="button">Open Mail Studio</button>
-            <button id="dashGoMap" class="btn btn-secondary btn-sm" type="button">Open 3D Territory Map</button>
+            <button id="dashGoMail" class="btn btn-primary btn-sm" type="button">${esc(tr("dash_open_mail", "Open Mail Studio"))}</button>
+            <button id="dashGoMap" class="btn btn-secondary btn-sm" type="button">${esc(tr("dash_open_map", "Open 3D Territory Map"))}</button>
           </div>
         </div>
         <div class="table-wrap">
           <table class="bx-table">
             <thead>
               <tr>
-                <th>Business</th>
-                <th>Stage</th>
-                <th>Score</th>
-                <th>Email</th>
-                <th>Website</th>
-                <th>Action</th>
+                <th>${esc(tr("th_business", "Business"))}</th>
+                <th>${esc(tr("th_stage", "Stage"))}</th>
+                <th>${esc(tr("th_score", "Score"))}</th>
+                <th>${esc(tr("th_email", "Email"))}</th>
+                <th>${esc(tr("th_website", "Website"))}</th>
+                <th>${esc(tr("th_action", "Action"))}</th>
               </tr>
             </thead>
             <tbody>
@@ -627,10 +690,10 @@
                       <td>${scoreBadge(l.score)}</td>
                       <td>${esc(l.email || "-")}</td>
                       <td>${esc(l.website || "-")}</td>
-                      <td><button type="button" class="btn btn-secondary btn-sm dash-open-lead" data-bname="${esc(l.business_name)}">Inspect</button></td>
+                      <td><button type="button" class="btn btn-secondary btn-sm dash-open-lead" data-bname="${esc(l.business_name)}">${esc(tr("crm_inspect", "Inspect"))}</button></td>
                     </tr>`
                   )
-                  .join("") || `<tr><td colspan="6">No leads found yet. Use "+ New Lead" or Lead Discovery to add targets.</td></tr>`
+                  .join("") || `<tr><td colspan="6">${esc(tr("dash_empty_leads", "No leads found yet."))}</td></tr>`
               }
             </tbody>
           </table>
@@ -717,15 +780,15 @@
     const toolbar = `
       <div class="crm-toolbar">
         <div class="segmented">
-          <button type="button" class="${state.crmMode === "kanban" ? "active" : ""}" id="crmModeKanban">Kanban</button>
-          <button type="button" class="${state.crmMode === "table" ? "active" : ""}" id="crmModeTable">List</button>
+          <button type="button" class="${state.crmMode === "kanban" ? "active" : ""}" id="crmModeKanban">${esc(tr("crm_kanban", "Kanban"))}</button>
+          <button type="button" class="${state.crmMode === "table" ? "active" : ""}" id="crmModeTable">${esc(tr("crm_list", "List"))}</button>
         </div>
         <div class="toolbar-row">
           <select id="crmStageFilterSel" aria-label="Filter leads by stage">
-            <option value="All">All Stages</option>
+            <option value="All">${esc(tr("crm_all_stages", "All Stages"))}</option>
             ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.crmStageFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
           </select>
-          <button id="crmAddBtn" class="btn btn-primary btn-sm" type="button">+ New Lead</button>
+          <button id="crmAddBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("btn_new_lead", "+ New Lead"))}</button>
           <div class="export-group" role="group" aria-label="Export options">
             <button id="crmExportXlsx" class="btn btn-secondary btn-sm" type="button">XLSX</button>
             <button id="crmExportCsv" class="btn btn-secondary btn-sm" type="button">CSV</button>
@@ -739,15 +802,15 @@
       ${
         selCount > 0
           ? `<div class="bulk-bar">
-              <span class="bulk-bar-info">${selCount} lead(s) selected</span>
+              <span class="bulk-bar-info">${selCount} ${esc(tr("crm_selected_suffix", "lead(s) selected"))}</span>
               <div class="toolbar-row">
                 <select id="bulkTargetStage">
                   ${(bs.stages || []).map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}
                 </select>
-                <button id="bulkMoveBtn" class="btn btn-primary btn-sm" type="button">Move Stage</button>
-                <button id="bulkEnqueueBtn" class="btn btn-teal btn-sm" type="button">Enqueue Mail</button>
-                <button id="bulkDeleteBtn" class="btn btn-danger btn-sm" type="button">Delete</button>
-                <button id="bulkClearSelBtn" class="btn btn-secondary btn-sm" type="button">Clear</button>
+                <button id="bulkMoveBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("crm_move_stage", "Move Stage"))}</button>
+                <button id="bulkEnqueueBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("crm_enqueue_mail", "Enqueue Mail"))}</button>
+                <button id="bulkDeleteBtn" class="btn btn-danger btn-sm" type="button">${esc(tr("crm_delete", "Delete"))}</button>
+                <button id="bulkClearSelBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("crm_clear", "Clear"))}</button>
               </div>
             </div>`
           : ""
@@ -764,26 +827,35 @@
           ${stages
             .map((st) => {
               const items = visible.filter((l) => (l.stage || "New") === st);
-              const color = (bs.stage_colors || {})[st] || "#64748b";
+              const color = (bs.stage_colors || {})[st] || "#6b7d96";
+              const totalValue = items.reduce((acc, row) => acc + (Number(row.estimated_value) || 0), 0);
               return `<div class="kanban-col" data-drop-stage="${esc(st)}">
-                <div class="kanban-col-head" style="border-top:3px solid ${color}">
+                <div class="kanban-col-head-bx" style="background:${color}">
                   <span class="kanban-stage-title">${esc(st)}</span>
                   <span class="kanban-count">${items.length}</span>
+                </div>
+                <div class="kanban-stage-meta">
+                  <div class="kanban-stage-sum">${esc(formatUsd(totalValue))}</div>
+                  <button type="button" class="kanban-quick-deal" data-quick-stage="${esc(st)}">${esc(tr("crm_quick_deal", "+ Quick Deal"))}</button>
                 </div>
                 <div class="kanban-list">
                   ${
                     items
-                      .map(
-                        (l) => `<div class="kanban-card" draggable="true" data-bname="${esc(l.business_name)}">
+                      .map((l) => {
+                        const dealAmt = Number(l.estimated_value || 0);
+                        const mailLink = l.email ? `<a class="kanban-mini-ic" href="mailto:${esc(l.email)}" title="${esc(l.email)}" onclick="event.stopPropagation()">@</a>` : "";
+                        const telLink = l.phone ? `<a class="kanban-mini-ic" href="tel:${esc(l.phone)}" title="${esc(l.phone)}" onclick="event.stopPropagation()">T</a>` : "";
+                        return `<div class="kanban-card" draggable="true" data-bname="${esc(l.business_name)}">
                           <div class="kanban-card-title">${esc(l.business_name)}</div>
-                          <div class="kanban-card-meta">${esc(l.email || l.phone || l.address || "No contact info")}</div>
+                          ${dealAmt > 0 ? `<div class="kanban-deal-val">${esc(formatUsd(dealAmt))}</div>` : ""}
+                          <div class="kanban-card-meta">${esc(l.email || l.phone || l.address || tr("crm_no_contact", "No contact info"))}</div>
                           <div class="kanban-card-foot">
                             ${scoreBadge(l.score)}
-                            <span class="approval-meta">${esc(l.group_name || "")}</span>
+                            <div class="kanban-card-actions">${mailLink}${telLink}</div>
                           </div>
-                        </div>`
-                      )
-                      .join("") || `<div class="empty-box" style="padding:14px">Empty stage</div>`
+                        </div>`;
+                      })
+                      .join("") || `<div class="empty-box" style="padding:14px">${esc(tr("crm_empty_stage", "Empty stage"))}</div>`
                   }
                 </div>
               </div>`;
@@ -791,6 +863,14 @@
             .join("")}
         </div>
       `;
+      root.querySelectorAll("[data-quick-stage]").forEach((btn) => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          $("newLeadForm").reset();
+          if ($("nlStage")) $("nlStage").value = btn.dataset.quickStage;
+          $("newLeadDialog").showModal();
+        };
+      });
       root.querySelectorAll(".kanban-card").forEach((card) => {
         card.onclick = () => openDrawer(card.dataset.bname);
         card.ondragstart = (ev) => ev.dataTransfer.setData("text/plain", card.dataset.bname);
@@ -2917,6 +2997,106 @@
     };
   }
 
+  // ── 13b. Integrations Catalog & Webhook Tester ──────────────
+  function renderIntegrations(root) {
+    const cat = (state.bootstrap && state.bootstrap.integrations_catalog) || { counts: { total: 0, ready: 0, bridge: 0, enterprise: 0 }, items: [] };
+    const counts = cat.counts || {};
+    const items = (cat.items || []).filter((it) => state.intTier === "all" || it.tier === state.intTier);
+    const isTr = currentLang() === "tr";
+
+    const tierClass = (tier) => (tier === "ready" ? "badge-ok" : tier === "bridge" ? "badge-info" : "badge-muted");
+    const tierLabel = (tier) => (tier === "ready" ? tr("tier_ready", "Ready") : tier === "bridge" ? tr("tier_bridge", "Webhook / Bridge") : tr("tier_enterprise", "Enterprise / Closed"));
+
+    root.innerHTML = `
+      <div class="int-summary-row">
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_all", "All"))}</div><div class="kpi-value">${counts.total || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_ready", "Ready / Built-in"))}</div><div class="kpi-value" style="color:var(--bx-ok)">${counts.ready || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_bridge", "Webhook / API Bridge"))}</div><div class="kpi-value" style="color:#436c9e">${counts.bridge || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_enterprise", "Enterprise / Closed"))}</div><div class="kpi-value" style="color:#718299">${counts.enterprise || 0}</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">${esc(tr("int_title", "Integrations Catalog"))}</h3>
+            <p class="status-note" style="margin:4px 0 0">${esc(tr("int_subtitle", ""))}</p>
+          </div>
+          <div class="segmented">
+            <button type="button" class="int-tier-btn ${state.intTier === "all" ? "active" : ""}" data-tier="all">${esc(tr("int_filter_all", "All"))}</button>
+            <button type="button" class="int-tier-btn ${state.intTier === "ready" ? "active" : ""}" data-tier="ready">${esc(tr("int_filter_ready", "Ready"))}</button>
+            <button type="button" class="int-tier-btn ${state.intTier === "bridge" ? "active" : ""}" data-tier="bridge">${esc(tr("int_filter_bridge", "Bridge"))}</button>
+            <button type="button" class="int-tier-btn ${state.intTier === "enterprise" ? "active" : ""}" data-tier="enterprise">${esc(tr("int_filter_enterprise", "Enterprise"))}</button>
+          </div>
+        </div>
+        <div class="int-grid">
+          ${items
+            .map(
+              (it) => `<div class="int-card">
+                <div class="int-card-head">
+                  <div>
+                    <div class="int-name">${esc(it.name)}</div>
+                    <div class="int-proto">${esc(it.protocol || "")}</div>
+                  </div>
+                  <span class="badge ${tierClass(it.tier)}">${esc(tierLabel(it.tier))}</span>
+                </div>
+                <div class="int-desc">${esc(isTr ? (it.summary_tr || it.summary_en) : it.summary_en)}</div>
+                <div class="int-card-foot">
+                  <span class="approval-meta">${it.open_model ? (isTr ? "Açık / Yerel Uyumlu" : "Open / Local Ready") : esc(it.category || "")}</span>
+                  ${
+                    it.setup_view && it.setup_view !== "integrations"
+                      ? `<button type="button" class="btn btn-secondary btn-sm int-go-btn" data-view="${esc(it.setup_view)}">${esc(tr("int_configure", "Open Setup"))}</button>`
+                      : ""
+                  }
+                </div>
+              </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <h3 class="card-title">${esc(tr("int_webhook_title", "Slack / Microsoft Teams / Webhook Ping"))}</h3>
+        </div>
+        <p class="status-note" style="margin-bottom:10px">${esc(tr("int_webhook_note", ""))}</p>
+        <div class="form-grid">
+          <label>Webhook URL<input id="intWebhookUrl" type="url" placeholder="https://hooks.slack.com/services/..." /></label>
+          <label>Message<input id="intWebhookMsg" type="text" value="Findix 24 test alert: CRM &amp; team link verified." /></label>
+        </div>
+        <div class="toolbar-row" style="margin-top:8px">
+          <button id="intWebhookSendBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("int_webhook_btn", "Send Test Ping"))}</button>
+          <span id="intWebhookStatus" class="status-note"></span>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll(".int-tier-btn").forEach((b) => {
+      b.onclick = () => {
+        state.intTier = b.dataset.tier;
+        renderIntegrations(root);
+      };
+    });
+    root.querySelectorAll(".int-go-btn").forEach((b) => {
+      b.onclick = () => navigate(b.dataset.view);
+    });
+    $("intWebhookSendBtn").onclick = async () => {
+      const url = ($("intWebhookUrl").value || "").trim();
+      const msg = ($("intWebhookMsg").value || "").trim();
+      if (!url) {
+        showToast(isTr ? "Önce bir HTTPS webhook adresi girin." : "Enter an HTTPS webhook URL first.", true);
+        return;
+      }
+      try {
+        const res = await apiPost("/api/integrations/webhook-test", { url, message: msg });
+        $("intWebhookStatus").textContent = res.message || "OK";
+        showToast(res.message || "Webhook ping succeeded.", "success");
+      } catch (e) {
+        $("intWebhookStatus").textContent = e.message;
+        showToast(e.message, true);
+      }
+    };
+  }
+
   // ── 14. Settings & .env Config ──────────────────────────────
   function renderSettings(root) {
     const bs = state.bootstrap;
@@ -2926,15 +3106,24 @@
     const health = bs.db_health || {};
     const auth = bs.auth || {};
     const tblCounts = health.tables || {};
+    const mailPresets = bs.mail_provider_presets || [];
 
     root.innerHTML = `
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Company Profile &amp; SMTP</h3>
+            <h3 class="card-title">${esc(tr("settings_company_smtp", "Company Profile & SMTP"))}</h3>
             <span class="badge badge-info">${esc(comp)}</span>
           </div>
           <p class="status-note" style="margin-bottom:10px">Defaults load from local <code>.env</code>; runtime edits save to gitignored local override files (<code>profiles.json</code>).</p>
+          <div class="preset-bar">
+            <span class="preset-bar-label">${esc(tr("preset_label", "Mail Provider Preset"))} &mdash; <span style="font-weight:500;color:#4b5768">${esc(tr("preset_apply_hint", "Selecting a preset auto-fills SMTP Host, Port, and IMAP Host."))}</span></span>
+            ${mailPresets
+              .map(
+                (p) => `<button type="button" class="preset-chip mail-preset-btn" data-preset="${esc(p.id)}" title="${esc(p.note || "")}">${esc(p.label)}</button>`
+              )
+              .join("")}
+          </div>
           <div class="form-grid">
             <label>Display Name<input id="stName" type="text" value="${esc(prof.display_name || "")}" /></label>
             <label>Brand Color<input id="stColor" type="text" value="${esc(prof.color || "#0e4a9e")}" /></label>
@@ -2951,23 +3140,27 @@
           </div>
           <label class="full-label">Signature Title<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
           <div class="toolbar-row" style="margin-top:12px">
-            <button id="stSaveProfBtn" class="btn btn-primary" type="button">Save Company Profile</button>
-            <button id="stSmtpTestBtn" class="btn btn-teal btn-sm" type="button">Test SMTP Login</button>
+            <button id="stSaveProfBtn" class="btn btn-primary" type="button">${esc(tr("settings_save_profile", "Save Company Profile"))}</button>
+            <button id="stSmtpTestBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("settings_test_smtp", "Test SMTP Login"))}</button>
+            <button id="stImapTestBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_test_imap", "Test IMAP Login"))}</button>
             <label class="btn btn-secondary btn-sm" style="cursor:pointer">
-              Upload Logo
+              ${esc(tr("settings_upload_logo", "Upload Logo"))}
               <input id="stLogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" style="display:none" />
             </label>
           </div>
           <div class="toolbar-row" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
             <input id="stNewProfileName" type="text" placeholder="New company profile name" style="flex:1;min-width:180px" />
-            <button id="stCreateProfBtn" class="btn btn-secondary btn-sm" type="button">+ New Profile</button>
+            <button id="stCreateProfBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_new_profile", "+ New Profile"))}</button>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">OpenRouter AI Models</h3>
-            <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button">Clear Maps Cache (${(bs.cache_stats && bs.cache_stats.total) || 0})</button>
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <h3 class="card-title">${esc(tr("settings_openrouter", "OpenRouter AI Models"))}</h3>
+            <div class="toolbar-row" style="flex-wrap:nowrap">
+              <button id="stReplayTourBtn" class="btn btn-secondary btn-sm" type="button" style="white-space:nowrap">${esc(tr("settings_replay_tour", "Replay Guided Tour"))}</button>
+              <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button" style="white-space:nowrap">Clear Maps Cache (${(bs.cache_stats && bs.cache_stats.total) || 0})</button>
+            </div>
           </div>
           <p class="status-note" style="margin-bottom:10px">Reads <code>.env</code> defaults with local gitignored overrides (<code>api_config.json</code>).</p>
           ${Object.entries(keys)
@@ -3047,6 +3240,36 @@
         </div>
       </div>
     `;
+
+    root.querySelectorAll(".mail-preset-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const picked = mailPresets.find((p) => p.id === btn.dataset.preset);
+        if (!picked) return;
+        $("stSmtpHost").value = picked.smtp_host || "";
+        $("stSmtpPort").value = picked.smtp_port || 465;
+        $("stImapHost").value = picked.imap_host || "";
+        showToast(`${picked.label}: ${picked.note || "Preset applied."}`, "info");
+      };
+    });
+
+    $("stImapTestBtn").onclick = async () => {
+      try {
+        showToast(currentLang() === "tr" ? "IMAP bağlantısı test ediliyor..." : "Testing IMAP connection...");
+        const res = await apiPost("/api/imap/test", {
+          email: $("stMail").value,
+          password: $("stPass").value || undefined,
+          host: $("stImapHost").value || undefined,
+          port: 993,
+        });
+        showToast(res.message || "IMAP connection passed.", "success");
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    if ($("stReplayTourBtn")) {
+      $("stReplayTourBtn").onclick = () => startTour(0);
+    }
 
     $("stSaveProfBtn").onclick = async () => {
       try {
@@ -3213,9 +3436,131 @@
     };
   }
 
+  // ── Guided Onboarding Bubble Tour, Language & Fullscreen ────
+  function getTourSteps() {
+    if (window.FindixI18n && typeof window.FindixI18n.getTourSteps === "function") {
+      return window.FindixI18n.getTourSteps();
+    }
+    return [];
+  }
+
+  function positionTourStep() {
+    const steps = getTourSteps();
+    const overlay = $("tourOverlay");
+    if (!overlay || !state.tourActive || !steps.length) return;
+    const step = steps[state.tourIndex] || steps[0];
+    const target = document.querySelector(step.target);
+    const hl = $("tourHighlight");
+    const pop = $("tourPopover");
+
+    $("tourStepBadge").textContent = `${tr("tour_step_prefix", "Step")} ${state.tourIndex + 1} / ${steps.length}`;
+    $("tourTitle").textContent = step.title;
+    $("tourBody").textContent = step.body;
+    $("tourBackBtn").style.visibility = state.tourIndex === 0 ? "hidden" : "visible";
+    $("tourNextBtn").textContent = state.tourIndex === steps.length - 1 ? tr("tour_done", "Finish") : tr("tour_next", "Next");
+    $("tourDots").innerHTML = steps
+      .map((_, i) => `<span class="tour-dot ${i === state.tourIndex ? "active" : ""}"></span>`)
+      .join("");
+
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+      const rect = target.getBoundingClientRect();
+      const pad = 6;
+      hl.style.display = "block";
+      hl.style.top = `${Math.max(4, rect.top - pad)}px`;
+      hl.style.left = `${Math.max(4, rect.left - pad)}px`;
+      hl.style.width = `${Math.min(window.innerWidth - 8, rect.width + pad * 2)}px`;
+      hl.style.height = `${Math.min(window.innerHeight - 8, rect.height + pad * 2)}px`;
+
+      const popW = Math.min(340, window.innerWidth - 28);
+      const popH = 205;
+      let top = rect.bottom + 16;
+      let left = rect.left;
+      if (top + popH > window.innerHeight - 16) {
+        top = Math.max(16, rect.top - popH - 16);
+      }
+      if (rect.right + popW + 24 < window.innerWidth && rect.left < 240 && rect.top > 90) {
+        left = rect.right + 14;
+        top = Math.max(16, Math.min(window.innerHeight - popH - 16, rect.top));
+      }
+      left = Math.max(14, Math.min(window.innerWidth - popW - 14, left));
+      pop.style.top = `${top}px`;
+      pop.style.left = `${left}px`;
+    } else {
+      hl.style.display = "none";
+      pop.style.top = "50%";
+      pop.style.left = "calc(50% - 170px)";
+    }
+  }
+
+  function startTour(idx) {
+    const steps = getTourSteps();
+    if (!steps.length) return;
+    state.tourIndex = Math.max(0, Math.min(idx || 0, steps.length - 1));
+    state.tourActive = true;
+    $("tourOverlay").hidden = false;
+    positionTourStep();
+  }
+
+  async function finishTour(markCompleted) {
+    state.tourActive = false;
+    if ($("tourOverlay")) $("tourOverlay").hidden = true;
+    if (markCompleted) {
+      try {
+        localStorage.setItem("findix24_tour_done", "1");
+      } catch (_err) { /* ignore */ }
+      if (state.bootstrap && state.bootstrap.ui_prefs) {
+        state.bootstrap.ui_prefs.tour_completed = true;
+      }
+      try {
+        await apiPost("/api/ui/prefs", { tour_completed: true });
+      } catch (_err) { /* ignore when locked/offline */ }
+    }
+  }
+
+  async function switchLanguage(lang) {
+    const next = window.FindixI18n ? window.FindixI18n.setLang(lang) : lang;
+    if (state.bootstrap && state.bootstrap.ui_prefs) state.bootstrap.ui_prefs.lang = next;
+    updateChrome();
+    renderView();
+    if (state.tourActive) positionTourStep();
+    showToast(tr("lang_switched", next === "tr" ? "Dil Türkçe olarak değiştirildi." : "Language switched to English."));
+    try {
+      await apiPost("/api/ui/prefs", { lang: next });
+    } catch (_err) { /* localStorage already updated */ }
+  }
+
+  async function toggleFullscreen() {
+    const shell = $("appShell");
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch (_err) { /* fallback */ }
+      shell.classList.remove("fx-focus-fullscreen");
+    } else if (document.documentElement.requestFullscreen) {
+      try {
+        await document.documentElement.requestFullscreen();
+        shell.classList.add("fx-focus-fullscreen");
+      } catch (_err) {
+        shell.classList.toggle("fx-focus-fullscreen");
+      }
+    } else {
+      shell.classList.toggle("fx-focus-fullscreen");
+    }
+    applyStaticI18n();
+  }
+
   // ── Bootstrap & Event Wiring ────────────────────────────────
   async function refreshBootstrap() {
     state.bootstrap = await apiGet("/api/bootstrap");
+    const prefs = state.bootstrap.ui_prefs || {};
+    let localLang = "";
+    try {
+      localLang = localStorage.getItem("findix24_lang") || "";
+    } catch (_err) { /* ignore */ }
+    if (!localLang && prefs.lang && window.FindixI18n) {
+      window.FindixI18n.setLang(prefs.lang);
+    }
     updateChrome();
     renderView();
   }
@@ -3252,6 +3597,37 @@
     $("btnOperator").onclick = () => openAuthModal("login", false);
     $("btnOpenSettings").onclick = () => navigate("settings");
     $("btnNavOpenMap").onclick = () => navigate("map");
+    if ($("btnLangTr")) $("btnLangTr").onclick = () => switchLanguage("tr");
+    if ($("btnLangEn")) $("btnLangEn").onclick = () => switchLanguage("en");
+    if ($("btnStartTour")) $("btnStartTour").onclick = () => startTour(0);
+    if ($("btnFullscreen")) $("btnFullscreen").onclick = toggleFullscreen;
+    if ($("tourBackBtn")) {
+      $("tourBackBtn").onclick = () => {
+        state.tourIndex = Math.max(0, state.tourIndex - 1);
+        positionTourStep();
+      };
+    }
+    if ($("tourNextBtn")) {
+      $("tourNextBtn").onclick = () => {
+        const steps = getTourSteps();
+        if (state.tourIndex >= steps.length - 1) finishTour(true);
+        else {
+          state.tourIndex += 1;
+          positionTourStep();
+        }
+      };
+    }
+    if ($("tourSkipBtn")) $("tourSkipBtn").onclick = () => finishTour(true);
+    document.addEventListener("fullscreenchange", () => {
+      if (!document.fullscreenElement) $("appShell").classList.remove("fx-focus-fullscreen");
+      applyStaticI18n();
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && state.tourActive) finishTour(true);
+    });
+    window.addEventListener("resize", () => {
+      if (state.tourActive) positionTourStep();
+    });
     $("btnCloseDrawer").onclick = closeDrawer;
     $("drawerBackdrop").onclick = closeDrawer;
 
@@ -3342,6 +3718,15 @@
     wireGlobalEvents();
     try {
       await refreshBootstrap();
+      const auth = (state.bootstrap && state.bootstrap.auth) || {};
+      const prefs = (state.bootstrap && state.bootstrap.ui_prefs) || {};
+      let localDone = false;
+      try {
+        localDone = localStorage.getItem("findix24_tour_done") === "1";
+      } catch (_err) { /* ignore */ }
+      if ((!auth.auth_required || auth.authenticated) && !prefs.tour_completed && !localDone) {
+        setTimeout(() => startTour(0), 450);
+      }
     } catch (err) {
       $("viewRoot").innerHTML = `<div class="card"><h3>Failed to initialize Findix24</h3><p>${esc(err.message)}</p></div>`;
     }
