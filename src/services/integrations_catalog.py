@@ -235,12 +235,97 @@ INTEGRATIONS_CATALOG: list[dict] = [
 ]
 
 
+def _default_fields_for(item: dict) -> list[dict]:
+    cid = item.get("id", "")
+    if cid in ("zoho_mail", "google_gmail", "office365"):
+        return [
+            {"key": "smtp_email", "label_tr": "E-posta Adresi", "label_en": "Email Address", "type": "email", "placeholder": "iletisim@sirket.com"},
+            {"key": "smtp_password", "label_tr": "Uygulama Şifresi", "label_en": "App Password", "type": "password", "placeholder": "16 haneli uygulama şifresi"},
+            {"key": "smtp_host", "label_tr": "SMTP Sunucusu", "label_en": "SMTP Host", "type": "text", "placeholder": "smtp.zoho.eu / smtp.gmail.com"},
+            {"key": "smtp_port", "label_tr": "SMTP Port", "label_en": "SMTP Port", "type": "number", "placeholder": "465"},
+            {"key": "imap_host", "label_tr": "IMAP Sunucusu", "label_en": "IMAP Host", "type": "text", "placeholder": "imap.zoho.eu / imap.gmail.com"},
+        ]
+    if cid in ("chatgpt", "claude", "gemini", "deepseek", "grok", "perplexity"):
+        presets = {
+            "chatgpt": "openai/gpt-4o-mini",
+            "claude": "anthropic/claude-3.5-sonnet",
+            "gemini": "google/gemini-2.0-flash-001",
+            "deepseek": "deepseek/deepseek-chat",
+            "grok": "x-ai/grok-2-1212",
+            "perplexity": "perplexity/sonar",
+        }
+        return [
+            {"key": "ai_role", "label_tr": "Kullanım Alanı", "label_en": "Target Role", "type": "select",
+             "options": [("seo", "SEO & Analiz"), ("content", "AI Sohbet & İçerik"), ("crm", "CRM & Teklif"), ("fallback", "Yedek Hat")]},
+            {"key": "model", "label_tr": "Model Kodu (OpenRouter)", "label_en": "Model Slug (OpenRouter)", "type": "text", "placeholder": presets.get(cid, "openrouter/free"), "default": presets.get(cid, "")},
+            {"key": "api_key", "label_tr": "API Anahtarı (OpenRouter)", "label_en": "API Key (OpenRouter)", "type": "password", "placeholder": "OpenRouter API anahtarınız"},
+        ]
+    if cid == "trendyol":
+        return [
+            {"key": "seller_id", "label_tr": "Satıcı ID (Seller ID)", "label_en": "Seller ID", "type": "text", "placeholder": "123456"},
+            {"key": "api_key", "label_tr": "API Key", "label_en": "API Key", "type": "password", "placeholder": "Trendyol API Key"},
+            {"key": "api_secret", "label_tr": "API Secret", "label_en": "API Secret", "type": "password", "placeholder": "Trendyol API Secret"},
+            {"key": "base_url", "label_tr": "API Adresi", "label_en": "Base URL", "type": "url", "placeholder": "https://apigw.trendyol.com", "default": "https://apigw.trendyol.com"},
+        ]
+    if cid == "hepsiburada":
+        return [
+            {"key": "seller_id", "label_tr": "Mağaza ID (Merchant ID)", "label_en": "Merchant ID", "type": "text", "placeholder": "00000000-0000-0000-0000-000000000000"},
+            {"key": "api_key", "label_tr": "Servis Kullanıcı Adı (API Key)", "label_en": "Service Username", "type": "password", "placeholder": "Hepsiburada API Key"},
+            {"key": "api_secret", "label_tr": "Servis Şifresi (API Secret)", "label_en": "Service Password", "type": "password", "placeholder": "Hepsiburada API Secret"},
+            {"key": "base_url", "label_tr": "API Adresi", "label_en": "Base URL", "type": "url", "placeholder": "https://listing-external.hepsiburada.com", "default": "https://listing-external.hepsiburada.com"},
+        ]
+    if cid == "n11":
+        return [
+            {"key": "api_key", "label_tr": "AppKey", "label_en": "AppKey", "type": "password", "placeholder": "n11 AppKey"},
+            {"key": "api_secret", "label_tr": "AppSecret", "label_en": "AppSecret", "type": "password", "placeholder": "n11 AppSecret"},
+        ]
+    if cid == "shopier":
+        return [
+            {"key": "bearer_token", "label_tr": "Personal Access Token", "label_en": "Personal Access Token", "type": "password", "placeholder": "Shopier API Token"},
+            {"key": "api_secret", "label_tr": "Webhook İmza Anahtarı (opsiyonel)", "label_en": "Webhook Signing Secret", "type": "password", "placeholder": "Webhook secret"},
+        ]
+    if cid == "logo_erp":
+        return [
+            {"key": "base_url", "label_tr": "Logo REST API Adresi", "label_en": "Logo REST Base URL", "type": "url", "placeholder": "https://erp.sirket.com:32001/api/v1.0"},
+            {"key": "bearer_token", "label_tr": "Bearer Token / Anahtar", "label_en": "Bearer Token", "type": "password", "placeholder": "Logo REST token"},
+        ]
+    if cid == "woocommerce":
+        return [
+            {"key": "base_url", "label_tr": "Mağaza URL", "label_en": "Store URL", "type": "url", "placeholder": "https://magaza.com"},
+            {"key": "api_key", "label_tr": "Consumer Key (ck_...)", "label_en": "Consumer Key", "type": "password", "placeholder": "ck_..."},
+            {"key": "api_secret", "label_tr": "Consumer Secret (cs_...)", "label_en": "Consumer Secret", "type": "password", "placeholder": "cs_..."},
+        ]
+    if cid in ("slack", "teams"):
+        return [
+            {"key": "webhook_url", "label_tr": "Incoming Webhook URL", "label_en": "Incoming Webhook URL", "type": "password", "placeholder": "https://hooks.slack.com/services/..."},
+        ]
+    if cid == "meta":
+        return [
+            {"key": "pixel_id", "label_tr": "Meta Pixel ID", "label_en": "Meta Pixel ID", "type": "text", "placeholder": "123456789012345"},
+            {"key": "bearer_token", "label_tr": "Conversions API Token (opsiyonel)", "label_en": "Conversions API Token", "type": "password", "placeholder": "EAAG..."},
+        ]
+    if cid == "stripe":
+        return [
+            {"key": "api_key", "label_tr": "Stripe Secret Key", "label_en": "Stripe Secret Key", "type": "password", "placeholder": "sk_live_... veya sk_test_..."},
+            {"key": "api_secret", "label_tr": "Webhook Signing Secret", "label_en": "Webhook Signing Secret", "type": "password", "placeholder": "whsec_..."},
+        ]
+    if cid == "whatsapp":
+        return [
+            {"key": "webhook_url", "label_tr": "Varsayılan Grup Davet Linki", "label_en": "Default Group Invite Link", "type": "url", "placeholder": "https://chat.whatsapp.com/..."},
+        ]
+    return []
+
+
 def get_integrations_catalog() -> dict:
     ready = sum(1 for i in INTEGRATIONS_CATALOG if i["tier"] == "ready")
     bridge = sum(1 for i in INTEGRATIONS_CATALOG if i["tier"] == "bridge")
+    enriched = [
+        {**item, "credential_fields": item.get("credential_fields") or _default_fields_for(item)}
+        for item in INTEGRATIONS_CATALOG
+    ]
     return {
-        "counts": {"total": len(INTEGRATIONS_CATALOG), "ready": ready, "bridge": bridge, "enterprise": 0},
-        "items": INTEGRATIONS_CATALOG,
+        "counts": {"total": len(enriched), "ready": ready, "bridge": bridge, "enterprise": 0},
+        "items": enriched,
     }
 
 

@@ -61,8 +61,18 @@ def save_channel_credentials(creds: dict[str, dict]) -> None:
     json.dump(creds, f, ensure_ascii=False, indent=2)
 
 
-def set_channel_secret(slug: str, api_key: str = "", api_secret: str = "", bearer_token: str = "") -> None:
-  """Update credentials for a sales/ERP channel without losing unchanged secrets."""
+def delete_channel_secret(slug: str) -> None:
+  cslug = (slug or "").strip().lower()
+  if not cslug:
+    return
+  all_creds = load_channel_credentials()
+  if cslug in all_creds:
+    all_creds.pop(cslug, None)
+    save_channel_credentials(all_creds)
+
+
+def set_channel_secret(slug: str, api_key: str = "", api_secret: str = "", bearer_token: str = "", extra: dict | None = None) -> None:
+  """Update credentials for a sales/ERP/integration channel without losing unchanged secrets."""
   cslug = (slug or "").strip().lower()
   if not cslug:
     return
@@ -70,8 +80,17 @@ def set_channel_secret(slug: str, api_key: str = "", api_secret: str = "", beare
   entry = dict(all_creds.get(cslug) or {})
   for k_name, raw_v in (("api_key", api_key), ("api_secret", api_secret), ("bearer_token", bearer_token)):
     v = (raw_v or "").strip()
-    if v and not v.startswith("••••") and not v.startswith("configured"):
+    if v and not v.startswith("••••"):
       entry[k_name] = v
+  if isinstance(extra, dict):
+    for ek, ev in extra.items():
+      if ek in ("api_key", "api_secret", "bearer_token"):
+        continue
+      sv = str(ev if ev is not None else "").strip()
+      if sv and not sv.startswith("••••"):
+        entry[ek] = sv
+      elif ek in entry and ev == "":
+        entry.pop(ek, None)
   all_creds[cslug] = entry
   save_channel_credentials(all_creds)
 
@@ -82,14 +101,22 @@ def get_channel_secret(slug: str) -> dict:
 
 def mask_channel_secret(slug: str) -> dict:
   sec = get_channel_secret(slug)
-  key = str(sec.get("api_key") or sec.get("bearer_token") or "")
+  key = str(sec.get("api_key") or sec.get("bearer_token") or sec.get("webhook_url") or "")
   has_sec = bool(sec.get("api_secret"))
   hint = ""
   if key:
-    hint = f"{key[:3]}••••{key[-3:]}" if len(key) > 8 else "configured"
+    hint = f"••••{key[-2:]}" if len(key) > 6 else "••••"
   return {
     "has_credentials": bool(key or has_sec),
-    "credential_hint": hint or ("secret saved" if has_sec else "Not set"),
+    "credential_hint": hint or ("••••" if has_sec else "Not set"),
+    "has_api_key": bool(sec.get("api_key")),
+    "has_api_secret": has_sec,
+    "has_bearer_token": bool(sec.get("bearer_token")),
+    "seller_id": str(sec.get("seller_id") or ""),
+    "base_url": str(sec.get("base_url") or ""),
+    "webhook_url_set": bool(sec.get("webhook_url")),
+    "webhook_url_hint": f"••••{sec['webhook_url'][-6:]}" if sec.get("webhook_url") and len(sec["webhook_url"]) > 10 else ("••••" if sec.get("webhook_url") else ""),
+    "pixel_id": str(sec.get("pixel_id") or ""),
   }
 
 
@@ -119,7 +146,7 @@ def parse_logo_xml_or_csv_records(raw_text: str) -> list[dict]:
   Parse exported Logo Yazilim XML (`<ITEMS><ITEM>...</ITEM></ITEMS>`), JSON array,
   or CSV (`CODE;NAME;SPECODE;STGRPCODE;PRODUCERCODE;ONHAND;PRICE;UNITCODE`).
   """
-  text = (raw_text or "").strip()
+  text = (raw_text or "").lstrip("\ufeff").strip()
   if not text:
     return []
 
@@ -160,46 +187,53 @@ def parse_logo_xml_or_csv_records(raw_text: str) -> list[dict]:
     return []
 
 
+def _parse_locale_num(val: object) -> float:
+  raw = str(val or "0").strip()
+  if not raw:
+    return 0.0
+  if "," in raw and "." in raw:
+    if raw.rfind(",") > raw.rfind("."):
+      raw = raw.replace(".", "").replace(",", ".")
+    else:
+      raw = raw.replace(",", "")
+  elif "," in raw:
+    raw = raw.replace(",", ".")
+  try:
+    return float(raw)
+  except (TypeError, ValueError):
+    return 0.0
+
+
 def map_logo_items_to_inventory(raw_records: list[dict], warehouse: str = "Main Warehouse") -> list[dict]:
-  """Normalize Logo Tiger 3 / GO 3 item rows into Findix 24 inventory dictionaries."""
+  """Normalize Logo Tiger 3 / GO 3 item rows (XML/REST/CSV) into Findix 24 inventory dicts."""
   mapped: list[dict] = []
   for r in raw_records or []:
     if not isinstance(r, dict):
       continue
-    # Case-insensitive key lookup across REST camelCase & SQL/XML UPPERCASE
-    low = {str(k).strip().lower(): v for k, v in r.items()}
+    low = {str(k).lstrip("\ufeff").strip().lower(): v for k, v in r.items()}
     sku = str(low.get("code") or low.get("sku") or "").strip().upper()
     name = str(low.get("name") or low.get("definition") or "").strip()
     if not sku or not name:
       continue
-    try:
-      qty = int(float(str(low.get("onhand") or low.get("quantity") or low.get("actualstock") or 0).replace(",", ".")))
-    except (TypeError, ValueError):
-      qty = 0
-    try:
-      sale_p = float(str(low.get("saleprice") or low.get("price") or 0).replace(",", "."))
-    except (TypeError, ValueError):
-      sale_p = 0.0
-    try:
-      cost_p = float(str(low.get("costprice") or low.get("purchprice") or 0).replace(",", "."))
-    except (TypeError, ValueError):
-      cost_p = 0.0
+    qty = int(_parse_locale_num(low.get("onhand") or low.get("quantity") or low.get("actualstock") or 0))
+    sale_p = _parse_locale_num(low.get("saleprice") or low.get("sale_price") or low.get("price") or 0)
+    cost_p = _parse_locale_num(low.get("costprice") or low.get("cost_price") or low.get("purchprice") or 0)
 
     mapped.append({
       "sku": sku,
       "logo_code": sku,
       "name": name,
-      "barcode": str(low.get("producercode") or low.get("barcode") or "").strip(),
-      "category": str(low.get("stgrpcode") or low.get("category") or "Logo ERP").strip(),
-      "logo_spec_code": str(low.get("speccode") or low.get("specode") or "").strip(),
-      "unit": str(low.get("unitcode") or low.get("unit") or "PCS").strip().upper(),
+      "barcode": str(low.get("producercode") or low.get("producer_code") or low.get("barcode") or "").strip(),
+      "category": str(low.get("stgrpcode") or low.get("group_code") or low.get("category") or "Logo ERP").strip(),
+      "logo_spec_code": str(low.get("speccode") or low.get("specode") or low.get("auxil_code") or "").strip(),
+      "unit": str(low.get("unitcode") or low.get("unitset_code") or low.get("unit") or "PCS").strip().upper(),
       "warehouse": str(low.get("warehouse") or warehouse or "Main Warehouse").strip(),
       "quantity": max(0, qty),
       "sale_price": max(0.0, sale_p),
       "cost_price": max(0.0, cost_p),
       "attributes": {
-        "logo_card_type": str(low.get("cardtype") or "1"),
-        "logo_spec": str(low.get("speccode") or low.get("specode") or "").strip(),
+        "logo_card_type": str(low.get("cardtype") or low.get("card_type") or "1"),
+        "logo_spec": str(low.get("speccode") or low.get("specode") or low.get("auxil_code") or "").strip(),
       },
       "source_channel": "logo-erp",
       "movement_type": "LOGO_IMPORT",
@@ -224,7 +258,11 @@ def import_from_logo_rest(db, channel: dict, bearer_token: str = "") -> tuple[bo
     headers["Authorization"] = tok if tok.lower().startswith("bearer ") else f"Bearer {tok}"
 
   try:
-    resp = requests.get(endpoint, headers=headers, timeout=12)
+    resp = requests.get(endpoint, headers=headers, timeout=12, allow_redirects=False)
+    if 300 <= resp.status_code < 400:
+      msg = "Logo REST redirected unexpectedly; blocked by SSRF policy."
+      db.update_sales_channel_sync_status(channel["slug"], msg)
+      return False, msg, {}
     if resp.status_code >= 400:
       msg = f"Logo REST returned HTTP {resp.status_code}: {resp.text[:160]}"
       db.update_sales_channel_sync_status(channel["slug"], msg)
@@ -364,10 +402,14 @@ def check_website_channel(db, channel: dict) -> tuple[bool, str, dict]:
       db.update_sales_channel_sync_status(cslug, msg)
       return False, msg, {"configured": False}
     gw = (raw_url or "https://apigw.trendyol.com").rstrip("/")
+    parsed_gw = urllib.parse.urlparse(gw)
+    gw_host = (parsed_gw.hostname or "").lower()
+    if parsed_gw.scheme.lower() != "https" or not (gw_host == "trendyol.com" or gw_host.endswith(".trendyol.com")):
+      gw = "https://apigw.trendyol.com"
     test_url = f"{gw}/integration/product/sellers/{urllib.parse.quote(seller_id)}/products?page=0&size=1"
     headers = build_trendyol_headers(seller_id, creds["api_key"], creds["api_secret"])
     try:
-      r = requests.get(test_url, headers=headers, timeout=10)
+      r = requests.get(test_url, headers=headers, timeout=10, allow_redirects=False)
       ok = r.status_code == 200
       msg = f"Trendyol API authenticated (HTTP {r.status_code})." if ok else f"Trendyol HTTP {r.status_code}: {r.text[:140]}"
       db.update_sales_channel_sync_status(cslug, msg)
@@ -383,8 +425,21 @@ def check_website_channel(db, channel: dict) -> tuple[bool, str, dict]:
 
   try:
     t0 = time.perf_counter()
-    resp = requests.get(safe_url, headers={"User-Agent": "Findix24-ChannelCheck/1.0"}, timeout=10)
-    if not normalize_and_validate_url(resp.url):
+    cur_url = safe_url
+    resp = None
+    for _ in range(4):
+      resp = requests.get(cur_url, headers={"User-Agent": "Findix24-ChannelCheck/1.0"}, timeout=10, allow_redirects=False)
+      if 300 <= resp.status_code < 400 and resp.headers.get("Location"):
+        nxt = urllib.parse.urljoin(cur_url, resp.headers["Location"])
+        safe_nxt = normalize_and_validate_url(nxt)
+        if not safe_nxt:
+          msg = "Connection redirected to a disallowed non-public or unsafe URL."
+          db.update_sales_channel_sync_status(cslug, msg)
+          return False, msg, {}
+        cur_url = safe_nxt
+        continue
+      break
+    if resp is None or not normalize_and_validate_url(resp.url):
       msg = "Connection redirected to a disallowed non-public or unsafe URL."
       db.update_sales_channel_sync_status(cslug, msg)
       return False, msg, {}
@@ -575,7 +630,11 @@ def push_shopier_inventory(db, channel: dict, dry_run: bool = False) -> tuple[bo
     "User-Agent": "Findix24/3.3",
   }
   try:
-    resp = requests.get(endpoint, headers=headers, timeout=12)
+    resp = requests.get(endpoint, headers=headers, timeout=12, allow_redirects=False)
+    if 300 <= resp.status_code < 400:
+      msg = "Logo REST redirected unexpectedly; blocked by SSRF policy."
+      db.update_sales_channel_sync_status(channel["slug"], msg)
+      return False, msg, {}
     ok = resp.status_code == 200
     msg = f"Shopier API verified (HTTP {resp.status_code})." if ok else f"Shopier HTTP {resp.status_code}: {resp.text[:160]}"
     db.update_sales_channel_sync_status(cslug, msg)

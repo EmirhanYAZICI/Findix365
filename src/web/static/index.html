@@ -233,6 +233,67 @@
     </form>
   </dialog>
 
+  <dialog id="integrationDialog" class="bx-dialog" aria-labelledby="intDialogTitle">
+    <form id="intForm" class="dialog-card" method="dialog">
+      <div class="dialog-head">
+        <div style="min-width:0">
+          <h2 id="intDialogTitle">API &amp; Bağlantı Ayarları</h2>
+          <p id="intDialogSub" class="approval-meta"></p>
+        </div>
+        <button id="btnCloseInt" class="btn btn-secondary btn-sm" type="button">Kapat</button>
+      </div>
+      <div id="intDialogStatusBar" class="int-status-strip"></div>
+      <div id="intDialogFields" class="form-grid"></div>
+      <p id="intDialogFeedback" class="status-note" style="margin-top:8px;display:none"></p>
+      <div class="dialog-foot">
+        <button id="btnTestInt" class="btn btn-teal" type="button">Bağlantıyı Test Et</button>
+        <button id="btnSaveInt" class="btn btn-primary" type="submit">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="proPlanDialog" class="bx-dialog" aria-labelledby="proPlanTitle">
+    <form id="proPlanForm" class="dialog-card" method="dialog">
+      <div class="dialog-head">
+        <div>
+          <h2 id="proPlanTitle">Findix 24 Plan &amp; Ekip Koltukları</h2>
+          <p id="proPlanSub" class="approval-meta">Ücretsiz planda en fazla 5 aktif çalışan hesabı kullanılabilir.</p>
+        </div>
+        <button id="btnCloseProPlan" class="btn btn-secondary btn-sm" type="button">Kapat</button>
+      </div>
+      <div class="plan-compare-grid">
+        <div class="plan-tier-box">
+          <div class="plan-tier-name">Ücretsiz (Core)</div>
+          <div class="plan-tier-price">0 TL / ay</div>
+          <ul class="plan-tier-list">
+            <li>En fazla 5 aktif çalışan</li>
+            <li>Yerel SQLite CRM &amp; görevler</li>
+            <li>3D OpenFreeMap bölge haritası</li>
+            <li>E-posta, stok ve ekip sohbeti</li>
+          </ul>
+        </div>
+        <div class="plan-tier-box pro">
+          <div class="plan-tier-name">Pro / Ekip</div>
+          <div class="plan-tier-price">Lisans Anahtarı ile</div>
+          <ul class="plan-tier-list">
+            <li>5+ sınırsız çalışan koltuğu</li>
+            <li>Çoklu şirket profili ve yetki yönetimi</li>
+            <li>Öncelikli pazaryeri ve ERP otomasyonu</li>
+            <li>Kurumsal LAN/ofis paylaşım desteği</li>
+          </ul>
+        </div>
+      </div>
+      <label class="full-label" style="margin-top:12px">
+        Pro Lisans Anahtarı
+        <input id="proLicenseInput" type="text" placeholder="FINDIX24-PRO-25-XXXXXXXXXXXX" autocomplete="off" />
+      </label>
+      <p id="proPlanFeedback" class="status-note" style="margin-top:6px;display:none"></p>
+      <div class="dialog-foot">
+        <button id="btnActivatePro" class="btn btn-primary" type="submit">Lisansı Doğrula &amp; Etkinleştir</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="tourOverlay" class="tour-overlay" hidden aria-live="polite">
     <div id="tourHighlight" class="tour-highlight"></div>
     <div id="tourPopover" class="tour-popover" role="dialog" aria-modal="true" aria-labelledby="tourTitle">

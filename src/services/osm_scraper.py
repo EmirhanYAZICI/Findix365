@@ -73,13 +73,16 @@ class OsmScraper:
       cb(f"OSM search {idx+1}/{len(queries)}: '{query}' ({quota} businesses)...", "blue")
 
       url = "https://nominatim.openstreetmap.org/search"
+      sc_code = (APP_SETTINGS.get("search_country") or "").strip().lower()
       params = {
         "q": query,
         "format": "jsonv2",
         "addressdetails": 1,
         "extratags": 1,
-        "limit": max(quota, 10),
+        "limit": min(max(quota, 10), 50),
       }
+      if len(sc_code) == 2:
+        params["countrycodes"] = sc_code
       if viewbox and len(viewbox) == 4:
         params["viewbox"] = f"{viewbox[0]},{viewbox[1]},{viewbox[2]},{viewbox[3]}"
         params["bounded"] = 1
@@ -151,12 +154,20 @@ class OsmScraper:
 
     phone = extratags.get("phone", extratags.get("contact:phone", "Unavailable"))
     if phone and phone != "Unavailable":
-      if phone.strip().startswith("+"):
-        details["phone"] = phone
+      raw_p = phone.strip()
+      if raw_p.startswith("+"):
+        details["phone"] = raw_p
       else:
-        digits = re.sub(r"\D", "", phone)
-        cc = APP_SETTINGS.get("default_phone_code", "1")
-        details["phone"] = f"+{cc}{digits[-10:]}" if len(digits) >= 10 else phone
+        digits = re.sub(r"\D", "", raw_p)
+        sc_code = (APP_SETTINGS.get("search_country") or "").strip().upper()
+        cc_map = {"TR": "90", "DE": "49", "GB": "44", "US": "1", "AE": "971", "FR": "33", "NL": "31", "IT": "39", "ES": "34"}
+        cc = cc_map.get(sc_code, APP_SETTINGS.get("default_phone_code", "1"))
+        if digits.startswith("0") and len(digits) == 11 and cc == "90":
+          details["phone"] = f"+90{digits[1:]}"
+        elif len(digits) == 10:
+          details["phone"] = f"+{cc}{digits}"
+        else:
+          details["phone"] = raw_p
 
     web = extratags.get("website", extratags.get("contact:website", ""))
     details["website"] = web

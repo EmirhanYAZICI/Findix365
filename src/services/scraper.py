@@ -277,28 +277,39 @@ def fetch_html_limited(
 
   byte_cap = max(1024, int(max_bytes or _MAX_HTML_BYTES))
   try:
-    with session.get(safe_url, timeout=timeout, allow_redirects=True, stream=True) as resp:
-      if resp.status_code != 200:
-        return FetchedHtml("", "", int(resp.status_code or 0))
-      final_safe = normalize_and_validate_url(resp.url or safe_url)
-      if not final_safe:
-        return FetchedHtml("", "", 0)
-      ctype = (resp.headers.get("Content-Type") or "").lower()
-      if ctype and not any(t in ctype for t in ("text/html", "text/plain", "application/xhtml")):
-        return FetchedHtml("", final_safe, int(resp.status_code or 200))
-      chunks: list[bytes] = []
-      read_bytes = 0
-      for chunk in resp.iter_content(chunk_size=32768):
-        if not chunk:
+    cur_url = safe_url
+    for _ in range(4):
+      with session.get(cur_url, timeout=timeout, allow_redirects=False, stream=True) as resp:
+        if 300 <= resp.status_code < 400 and resp.headers.get("Location"):
+          import urllib.parse as _up
+          nxt = _up.urljoin(cur_url, resp.headers["Location"])
+          safe_nxt = normalize_and_validate_url(nxt)
+          if not safe_nxt:
+            return FetchedHtml("", "", 0)
+          cur_url = safe_nxt
           continue
-        chunks.append(chunk)
-        read_bytes += len(chunk)
-        if read_bytes >= byte_cap:
-          break
-      raw_bytes = b"".join(chunks)[:byte_cap]
-      encoding = resp.encoding or "utf-8"
-      decoded = raw_bytes.decode(encoding, errors="replace")
-      return FetchedHtml(decoded, final_safe, int(resp.status_code or 200))
+        if resp.status_code != 200:
+          return FetchedHtml("", "", int(resp.status_code or 0))
+        final_safe = normalize_and_validate_url(resp.url or cur_url)
+        if not final_safe:
+          return FetchedHtml("", "", 0)
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+        if ctype and not any(t in ctype for t in ("text/html", "text/plain", "application/xhtml")):
+          return FetchedHtml("", final_safe, int(resp.status_code or 200))
+        chunks: list[bytes] = []
+        read_bytes = 0
+        for chunk in resp.iter_content(chunk_size=32768):
+          if not chunk:
+            continue
+          chunks.append(chunk)
+          read_bytes += len(chunk)
+          if read_bytes >= byte_cap:
+            break
+        raw_bytes = b"".join(chunks)[:byte_cap]
+        encoding = resp.encoding or "utf-8"
+        decoded = raw_bytes.decode(encoding, errors="replace")
+        return FetchedHtml(decoded, final_safe, int(resp.status_code or 200))
+    return FetchedHtml("", "", 0)
   except Exception as exc:
     logger.debug("fetch_html_limited failed (%s): %s", safe_url, exc)
     return FetchedHtml("", "", 0)

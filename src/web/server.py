@@ -73,6 +73,7 @@ from src.services.traffic_engine import traffic_engine
 from src.services.inventory_sync import (
     build_logo_rest_item_payload,
     check_website_channel,
+    delete_channel_secret,
     import_from_logo_rest,
     map_logo_items_to_inventory,
     mask_channel_secret,
@@ -236,7 +237,7 @@ class Findix24Server:
         return morsel.value if morsel else ""
 
     def _auth_state(self, token: str = "") -> dict:
-        """Return safe workspace operator auth metadata."""
+        """Return safe workspace operator auth metadata and seat/plan status."""
         required = self.db.is_auth_required()
         users = self.db.list_users()
         user = self.db.validate_session(token) if token else None
@@ -246,6 +247,7 @@ class Findix24Server:
             "signed_in_user": user,
             "has_users": len(users) > 0,
             "users": users if (not required or user) else [],
+            "plan": self.db.get_plan_state(),
         }
 
     def start(self, host: str = "127.0.0.1", port: int = 0) -> int:
@@ -495,6 +497,9 @@ class Findix24Server:
                                 {"Content-Disposition": 'attachment; filename="findix24_contacts.vcf"'},
                             )
                     elif path == "/api/export/database.db":
+                        if auth_info["auth_required"] and (not signed_user or signed_user.get("role") != "admin"):
+                            self._send_json(403, {"error": "Admin role required to export the full database backup."})
+                            return
                         code, data_or_err = server_ref._export_database_backup_bytes()
                         if code != 200:
                             self._send_json(code, data_or_err)
@@ -524,6 +529,8 @@ class Findix24Server:
                         self._send_bytes(200, "application/json; charset=utf-8", server_ref._presets_json_bytes, start_t=t0)
                     elif path == "/api/integrations/catalog":
                         self._send_bytes(200, "application/json; charset=utf-8", server_ref._catalog_json_bytes, start_t=t0)
+                    elif path == "/api/integrations/statuses":
+                        self._send_json(200, server_ref._integration_statuses(), start_t=t0)
                     elif path == "/api/team/state":
                         ch = query.get("channel", ["general"])[0]
                         ensure = not server_ref.db.get_team_channels()
@@ -670,9 +677,10 @@ class Findix24Server:
                         )
                         return
                     if path == "/api/auth/register":
-                        if auth_info["auth_required"] and auth_info["has_users"] and not signed_user:
-                            self._send_json(403, {"ok": False, "error": "Sign in as an existing operator to add new users while workspace lock is enabled."})
-                            return
+                        if auth_info["has_users"] and auth_info["auth_required"]:
+                            if not signed_user or signed_user.get("role") != "admin":
+                                self._send_json(403, {"ok": False, "error": "Only admin operators can add new users while workspace lock is enabled."})
+                                return
                         req_role = str(body.get("role") or "member").strip().lower()
                         can_assign_admin = (not auth_info["has_users"]) or bool(signed_user and signed_user.get("role") == "admin")
                         if req_role == "admin" and not can_assign_admin:
@@ -689,15 +697,31 @@ class Findix24Server:
                             department=body.get("department", "General"),
                         )
                         if not ok or not usr:
+                            if msg.startswith("SEAT_LIMIT_REACHED:"):
+                                plan = server_ref.db.get_plan_state()
+                                self._send_json(402, {
+                                    "ok": False,
+                                    "code": "SEAT_LIMIT_REACHED",
+                                    "error": f"Free plan limit reached ({plan['seats_used']}/{plan['seat_limit']} active seats). Upgrade to Pro to add more employees.",
+                                    "plan": plan,
+                                })
+                                return
                             self._send_json(400, {"ok": False, "error": msg})
                             return
                         provision_auto_groups(server_ref.db)
-                        new_tok = server_ref.db.create_session(usr["username"])
-                        self._send_json(
-                            200,
-                            {"ok": True, "message": msg, "user": usr, "bootstrap": server_ref.get_bootstrap(token=new_tok)},
-                            extra_headers={"Set-Cookie": f"findix24_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
-                        )
+                        # Preserve an already signed-in admin session instead of switching to the new member
+                        if signed_user:
+                            self._send_json(
+                                200,
+                                {"ok": True, "message": msg, "user": usr, "bootstrap": server_ref.get_bootstrap(token=sess_tok)},
+                            )
+                        else:
+                            new_tok = server_ref.db.create_session(usr["username"])
+                            self._send_json(
+                                200,
+                                {"ok": True, "message": msg, "user": usr, "bootstrap": server_ref.get_bootstrap(token=new_tok)},
+                                extra_headers={"Set-Cookie": f"findix24_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
+                            )
                         return
                     if path == "/api/auth/change-password":
                         op_uname = (signed_user or {}).get("username", "")
@@ -803,6 +827,41 @@ class Findix24Server:
             }
         return masked
 
+    def _integration_statuses(self) -> dict[str, dict]:
+        """Return safe masked configuration status for every catalog integration."""
+        prof = app_config.active_profile()
+        has_mail = bool((prof.get("smtp_email") or "").strip() and (prof.get("smtp_password") or "").strip())
+        smtp_host_low = str(prof.get("smtp_host") or "").lower()
+        mail_hint = _mask_secret(str(prof.get("smtp_password") or ""))
+        any_ai_key = any(bool((v.get("key") or "").strip()) for v in app_config.API_KEYS.values())
+        seo_model = str(app_config.API_KEYS.get("seo", {}).get("model") or "")
+        statuses: dict[str, dict] = {}
+        cat = get_integrations_catalog().get("items") or []
+        for it in cat:
+            cid = it["id"]
+            if cid == "zoho_mail":
+                ok = has_mail and "zoho" in smtp_host_low
+                statuses[cid] = {"configured": ok, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 465), "imap_host": prof.get("imap_host", "")}
+            elif cid == "google_gmail":
+                ok = has_mail and "gmail" in smtp_host_low
+                statuses[cid] = {"configured": ok, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 587), "imap_host": prof.get("imap_host", "")}
+            elif cid == "office365":
+                ok = has_mail and "office365" in smtp_host_low
+                statuses[cid] = {"configured": ok, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 587), "imap_host": prof.get("imap_host", "")}
+            elif cid in ("chatgpt", "claude", "gemini", "deepseek", "grok", "perplexity"):
+                statuses[cid] = {"configured": any_ai_key, "hint": "OpenRouter" if any_ai_key else "", "model": seo_model}
+            else:
+                m = mask_channel_secret(f"int_{cid}")
+                statuses[cid] = {
+                    "configured": bool(m.get("has_credentials") or m.get("pixel_id") or m.get("webhook_url_set")),
+                    "hint": m.get("credential_hint") if m.get("has_credentials") else (m.get("webhook_url_hint") or m.get("pixel_id") or ""),
+                    "seller_id": m.get("seller_id", ""),
+                    "base_url": m.get("base_url", ""),
+                    "pixel_id": m.get("pixel_id", ""),
+                    "webhook_url_set": m.get("webhook_url_set", False),
+                }
+        return statuses
+
     def _sector_templates_payload(self) -> dict[str, dict]:
         out = {}
         for skey, tpl in SECTOR_TEMPLATES.items():
@@ -847,6 +906,8 @@ class Findix24Server:
         ch = self.db.get_sales_channel_by_token(token)
         if not ch:
             return 401, {"ok": False, "error": "Invalid or missing channel webhook token."}
+        if not int(ch.get("auto_deduct", 1) or 0):
+            return 200, {"ok": True, "skipped": True, "reason": "auto_deduct disabled on channel", "channel": ch["slug"]}
         order_ref = (body.get("order_ref") or body.get("order_id") or f"WH-{int(time.time())}").strip()
         raw_lines = body.get("items") if isinstance(body.get("items"), list) else None
         if raw_lines is None and body.get("sku"):
@@ -1013,6 +1074,7 @@ class Findix24Server:
             "ui_prefs": ui_prefs,
             "mail_provider_presets": list(MAIL_PROVIDER_PRESETS.values()),
             "integrations_catalog": get_integrations_catalog(),
+            "integration_statuses": self._integration_statuses(),
             "db_health": self._get_db_health_cached(),
             "active_company": app_config.ACTIVE_COMPANY,
             "profiles": self._masked_profiles(),
@@ -1582,11 +1644,39 @@ class Findix24Server:
             enable = bool(body.get("enabled", False))
             if enable and not self.db.list_users():
                 return 400, {"ok": False, "error": "Create at least one operator account before enabling workspace lock."}
+            if current_user and current_user.get("role") != "admin":
+                return 403, {"ok": False, "error": "Only admin operators can change workspace lock settings."}
             if not enable and self.db.is_auth_required():
                 if not current_user or current_user.get("role") != "admin":
                     return 403, {"ok": False, "error": "Only admin operators can disable workspace lock."}
             self.db.set_auth_required(enable)
             return 200, {"ok": True, "auth": self._auth_state(session_token)}
+
+        # --- Multi-User Operator Seat Management & Pro Plan ---
+        if path == "/api/operators/status":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to change operator status."}
+            uname = str(body.get("username") or "").strip().lower()
+            is_act = bool(body.get("is_active", True))
+            ok, msg, usr = self.db.set_user_active(uname, is_act)
+            if not ok:
+                if msg.startswith("SEAT_LIMIT_REACHED:"):
+                    plan = self.db.get_plan_state()
+                    return 402, {"ok": False, "code": "SEAT_LIMIT_REACHED", "error": f"Free plan limit reached ({plan['seats_used']}/{plan['seat_limit']} active seats). Upgrade to Pro to reactivate.", "plan": plan}
+                return 400, {"ok": False, "error": msg}
+            return 200, {"ok": True, "message": msg, "user": usr, "auth": self._auth_state(session_token)}
+
+        if path == "/api/operators/reset-password":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to reset another operator's password."}
+            ok, msg = self.db.admin_reset_password(str(body.get("username") or ""), str(body.get("new_password") or ""))
+            return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg}
+
+        if path == "/api/plan/activate":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to activate a workspace license."}
+            ok, msg, plan = self.db.activate_pro_plan(str(body.get("license_key") or ""))
+            return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg, "plan": plan, "auth": self._auth_state(session_token)}
 
         def _safe_float(raw_v, default: float = 0.0) -> float:
             try:
@@ -1924,6 +2014,115 @@ class Findix24Server:
                 payload["error"] = detail
             return (200 if ok else 400), payload
 
+        if path == "/api/integrations/save":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to update integration credentials."}
+            cid = str(body.get("id") or "").strip().lower()
+            fields = body.get("fields") if isinstance(body.get("fields"), dict) else {}
+            if not cid:
+                return 400, {"ok": False, "error": "Integration id is required."}
+            if cid in ("zoho_mail", "google_gmail", "office365"):
+                prof = app_config.COMPANY_PROFILES.setdefault(app_config.ACTIVE_COMPANY, {})
+                for k in ("smtp_email", "smtp_host", "imap_host"):
+                    v = str(fields.get(k) or "").strip()
+                    if v:
+                        prof[k] = v
+                if fields.get("smtp_port"):
+                    try:
+                        prof["smtp_port"] = int(fields.get("smtp_port"))
+                    except (TypeError, ValueError):
+                        pass
+                pw = str(fields.get("smtp_password") or "").strip()
+                if pw and not pw.startswith("••••") and not pw.startswith("configured"):
+                    prof["smtp_password"] = pw
+                app_config.save_profiles()
+            elif cid in ("chatgpt", "claude", "gemini", "deepseek", "grok", "perplexity"):
+                role = str(fields.get("ai_role") or "seo").strip().lower()
+                if role not in app_config.API_KEYS:
+                    role = "seo"
+                model_val = str(fields.get("model") or "").strip()
+                key_val = str(fields.get("api_key") or "").strip()
+                if model_val:
+                    app_config.API_KEYS[role]["model"] = model_val
+                if key_val and not key_val.startswith("••••") and not key_val.startswith("configured"):
+                    app_config.API_KEYS[role]["key"] = key_val
+                app_config.save_api_keys()
+            else:
+                set_channel_secret(
+                    f"int_{cid}",
+                    api_key=str(fields.get("api_key") or ""),
+                    api_secret=str(fields.get("api_secret") or ""),
+                    bearer_token=str(fields.get("bearer_token") or ""),
+                    extra={
+                        "seller_id": str(fields.get("seller_id") or "") if "seller_id" in fields else "",
+                        "base_url": str(fields.get("base_url") or "") if "base_url" in fields else "",
+                        "webhook_url": str(fields.get("webhook_url") or "") if "webhook_url" in fields else "",
+                        "pixel_id": str(fields.get("pixel_id") or "") if "pixel_id" in fields else "",
+                    },
+                )
+                # Also sync seller_id/base_url onto any matching sales channel record
+                for ch in self.db.get_sales_channels():
+                    if (ch.get("channel_type") or "").lower() == cid:
+                        set_channel_secret(
+                            ch["slug"],
+                            api_key=str(fields.get("api_key") or ""),
+                            api_secret=str(fields.get("api_secret") or ""),
+                            bearer_token=str(fields.get("bearer_token") or ""),
+                        )
+            return 200, {
+                "ok": True,
+                "message": "Integration credentials saved locally.",
+                "integration_statuses": self._integration_statuses(),
+                "bootstrap": self.get_bootstrap(token=session_token),
+            }
+
+        if path == "/api/integrations/test":
+            cid = str(body.get("id") or "").strip().lower()
+            fields = body.get("fields") if isinstance(body.get("fields"), dict) else {}
+            if cid in ("zoho_mail", "google_gmail", "office365"):
+                prof = app_config.active_profile()
+                sender = (str(fields.get("smtp_email") or "") or prof.get("smtp_email") or "").strip()
+                pw = str(fields.get("smtp_password") or "").strip()
+                if not pw or pw.startswith("••••") or pw.startswith("configured"):
+                    pw = prof.get("smtp_password") or ""
+                raw_host = (str(fields.get("smtp_host") or "") or prof.get("smtp_host") or "").strip()
+                raw_port = fields.get("smtp_port") or prof.get("smtp_port")
+                host, port, use_ssl = resolve_mail_defaults(sender=sender, host=raw_host, port=raw_port)
+                ok, msg = MailerService().test_smtp_connection(sender=sender, password=pw, host=host, port=port, ssl_override=use_ssl)
+                return (200 if ok else 400), {"ok": ok, "message": msg}
+            if cid in ("chatgpt", "claude", "gemini", "deepseek", "grok", "perplexity"):
+                role = str(fields.get("ai_role") or "seo").strip().lower()
+                if role not in app_config.API_KEYS:
+                    role = "seo"
+                key_val = str(fields.get("api_key") or "").strip()
+                if not key_val or key_val.startswith("••••") or key_val.startswith("configured"):
+                    key_val = (app_config.API_KEYS.get(role, {}).get("key") or "").strip()
+                if not key_val:
+                    return 400, {"ok": False, "message": "Enter an OpenRouter API key first."}
+                try:
+                    import requests as _req
+                    resp = _req.get("https://openrouter.ai/api/v1/auth/key", headers={"Authorization": f"Bearer {key_val}"}, timeout=8)
+                    ok = resp.status_code == 200
+                    msg = "OpenRouter API key verified." if ok else f"OpenRouter returned HTTP {resp.status_code}."
+                    return (200 if ok else 400), {"ok": ok, "message": msg}
+                except Exception as exc:
+                    return 400, {"ok": False, "message": str(exc)}
+            if cid in ("slack", "teams"):
+                from src.services.inventory_sync import get_channel_secret
+                sec = get_channel_secret(f"int_{cid}")
+                url = str(fields.get("webhook_url") or "").strip()
+                if not url or url.startswith("••••"):
+                    url = sec.get("webhook_url", "")
+                if not url:
+                    return 400, {"ok": False, "message": "Save or enter an incoming webhook URL first."}
+                ok, detail, code = send_webhook_test(url, message="Findix 24 integration connectivity check.")
+                return (200 if ok else 400), {"ok": ok, "message": detail, "status_code": code}
+            st = self._integration_statuses().get(cid, {})
+            configured = bool(st.get("configured"))
+            if not configured:
+                return 400, {"ok": False, "message": "Save credentials first before verifying."}
+            return 200, {"ok": True, "message": f"Credentials stored locally for {cid}. Run live sync from Inventory to push SKUs."}
+
         if path == "/api/mail/test-connection":
             prof = app_config.active_profile()
             sender = (body.get("smtp_email") or prof.get("smtp_email") or "").strip()
@@ -2066,10 +2265,13 @@ class Findix24Server:
 
         # --- IMAP Tracker ---
         if path == "/api/imap/test":
+            prof = app_config.active_profile()
+            raw_pw = str(body.get("password") or "").strip()
+            clean_pw = None if (not raw_pw or raw_pw.startswith("••••") or raw_pw.startswith("configured")) else raw_pw
             ok, msg, diag = imap_service.test_connection(
                 email_addr=body.get("email") or None,
-                password=body.get("password") or None,
-                host=body.get("host") or None,
+                password=clean_pw,
+                host=body.get("host") or body.get("smtp_host") or None,
                 port=int(body.get("port") or 993),
             )
             return (200 if ok else 400), {"ok": ok, "message": msg, "diagnostics": diag}
@@ -2674,6 +2876,7 @@ class Findix24Server:
             slug = (body.get("slug") or "").strip().lower()
             if not slug or not self.db.delete_sales_channel(slug):
                 return 404, {"error": f"Sales channel '{slug}' not found."}
+            delete_channel_secret(slug)
             return 200, {"ok": True, "inventory": self._inventory_state()}
 
         if path == "/api/inventory/channels/test":
@@ -2688,7 +2891,8 @@ class Findix24Server:
             sku = (body.get("sku") or "").strip().upper()
             channel_slug = (body.get("channel_slug") or "direct").strip().lower()
             mtype = (body.get("movement_type") or "SALE").strip().upper()
-            qty_val = app_config._safe_int(body.get("qty") or body.get("quantity"), 1)
+            raw_qty = body.get("qty") if body.get("qty") is not None else body.get("quantity")
+            qty_val = app_config._safe_int(raw_qty, 1)
             delta = abs(qty_val) if mtype in ("RESTOCK", "RETURN", "LOGO_IMPORT") else (-abs(qty_val) if mtype in ("SALE", "WEBSITE_ORDER", "TRENDYOL_ORDER") else int(body.get("delta_qty") or qty_val))
             ok, msg, res = self.db.record_channel_stock_movement(
                 sku=sku,
