@@ -44,6 +44,8 @@
     lastLogoStats: null,
     lastPerfStats: null,
     lastOptimizeRes: null,
+    erpTab: "overview",
+    erpData: null,
   };
 
   function tr(key, fallback) {
@@ -74,6 +76,7 @@
         { id: "inventory", titleKey: "nav_inventory", title: "Inventory & Sync", badgeKey: "" },
         { id: "crm", titleKey: "nav_crm", title: "CRM Pipeline", badgeKey: "leads" },
         { id: "quotes", titleKey: "nav_quotes", title: "Quotes", badgeKey: "" },
+        { id: "erp", titleKey: "nav_erp", title: "ERP Suite", badgeKey: "" },
         { id: "tasks", titleKey: "nav_tasks", title: "Tasks", badgeKey: "tasks" },
       ],
     },
@@ -260,6 +263,7 @@
       hub: '<circle cx="12" cy="12" r="3"></circle><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"></path>',
       crm: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
       quotes: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line>',
+      erp: '<rect x="2" y="3" width="20" height="6" rx="1"></rect><rect x="2" y="13" width="9" height="8" rx="1"></rect><rect x="13" y="13" width="9" height="8" rx="1"></rect>',
       tasks: '<polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>',
       scrape: '<circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>',
       map: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>',
@@ -599,6 +603,7 @@
       inventory: renderInventory,
       crm: renderCrm,
       quotes: renderQuotes,
+      erp: renderErp,
       tasks: renderTasks,
       scrape: renderScrape,
       map: renderMap,
@@ -3665,6 +3670,242 @@
         showToast(e.message, true);
       }
     };
+  }
+
+  // ── 13b. Modular Enterprise ERP Suite ───────────────────────
+  function renderErp(root) {
+    const isTr = currentLang() === "tr";
+    const bs = state.bootstrap || {};
+    const invItems = (bs.inventory && bs.inventory.items) || [];
+    const quotes = bs.quotes || [];
+    const tab = state.erpTab || "overview";
+
+    const fmtMoney = (n, cur) => {
+      const sym = cur === "USD" ? "$" : cur === "EUR" ? "€" : "₺";
+      return `${Number(n || 0).toLocaleString(isTr ? "tr-TR" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${sym}`;
+    };
+
+    const loadErp = async () => {
+      try {
+        state.erpData = await apiGet("/api/erp/summary");
+        if (state.view === "erp") renderErp(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    if (!state.erpData) {
+      root.innerHTML = `<div class="card"><p class="status-note">${isTr ? "ERP verileri yükleniyor..." : "Loading ERP suite..."}</p></div>`;
+      loadErp();
+      return;
+    }
+
+    const d = state.erpData;
+    const k = d.kpis || {};
+    const tabs = [
+      { id: "overview", label: isTr ? "ERP Özeti" : "ERP Overview" },
+      { id: "parties", label: isTr ? "Cari & Tedarikçi" : "Accounts & Vendors" },
+      { id: "po", label: isTr ? "Satın Alma" : "Procurement" },
+      { id: "invoices", label: isTr ? "Faturalar" : "Invoices" },
+      { id: "finance", label: isTr ? "Finans & Kasa" : "Finance & Cashbook" },
+      { id: "hr_prod", label: isTr ? "İK & Üretim" : "HR & Production" },
+    ];
+
+    let panel = "";
+    if (tab === "overview") {
+      panel = `
+        <div class="perf-kpi-grid">
+          <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Net Kasa" : "Net Cash"}</div><div class="perf-kpi-val">${fmtMoney(k.net_cash)}</div><div class="perf-kpi-sub">${isTr ? "Gelir" : "In"}: ${fmtMoney(k.total_income)} &middot; ${isTr ? "Gider" : "Out"}: ${fmtMoney(k.total_expense)}</div></div>
+          <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Bekleyen Alacak" : "Open Receivables"}</div><div class="perf-kpi-val">${fmtMoney(k.open_receivables)}</div><div class="perf-kpi-sub">${k.invoices_count || 0} ${isTr ? "fatura" : "invoices"}</div></div>
+          <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Açık Satın Alma" : "Open POs"}</div><div class="perf-kpi-val">${k.open_pos || 0}</div><div class="perf-kpi-sub">${fmtMoney(k.open_payables)} ${isTr ? "borç" : "payable"}</div></div>
+          <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Aktif Personel / Üretim" : "Staff / Work Orders"}</div><div class="perf-kpi-val">${k.active_employees || 0} / ${k.open_work_orders || 0}</div><div class="perf-kpi-sub">${isTr ? "Aylık bordro" : "Payroll"}: ${fmtMoney(k.monthly_payroll)}</div></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">${isTr ? "Kurumsal ERP Modülleri" : "Enterprise ERP Modules"}</h3><span class="badge badge-ok">${isTr ? "Geliştirilmeye Açık Çekirdek" : "Extensible Core"}</span></div>
+            <div class="kv-list">
+              <div class="kv-key">${isTr ? "Cari Hesaplar" : "Accounts & Vendors"}</div><div class="kv-val">${k.parties_count || 0} ${isTr ? "kayıt (VKN, IBAN, vade, limit)" : "records"}</div>
+              <div class="kv-key">${isTr ? "Satın Alma (PO)" : "Procurement (PO)"}</div><div class="kv-val">${isTr ? "Mal kabul → otomatik stok + gider kaydı" : "Goods receipt -> stock + expense"}</div>
+              <div class="kv-key">${isTr ? "Faturalar" : "Invoices"}</div><div class="kv-val">${isTr ? "Tekliften tek tıkla fatura → tahsilat kasaya işlenir" : "Quote to invoice -> cashbook"}</div>
+              <div class="kv-key">${isTr ? "Finans & Kasa" : "Finance & Cashbook"}</div><div class="kv-val">${(d.finance_entries || []).length} ${isTr ? "hareket · CSV dışa aktarım" : "entries · CSV export"}</div>
+              <div class="kv-key">${isTr ? "İK & Bordro" : "HR & Payroll"}</div><div class="kv-val">${k.active_employees || 0} ${isTr ? "personel · izin & maaş gideri" : "staff · leave & payroll"}</div>
+              <div class="kv-key">${isTr ? "Üretim / İş Emri" : "Production / WO"}</div><div class="kv-val">${k.open_work_orders || 0} ${isTr ? "açık emir · tamamla → mamul stok girişi" : "open · complete -> stock in"}</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">${isTr ? "Son Finans Hareketleri" : "Recent Cashbook Entries"}</h3><button type="button" class="btn btn-secondary btn-sm" id="erpGoFinBtn">${isTr ? "Tümünü Gör" : "View All"}</button></div>
+            ${(d.finance_entries || []).slice(0, 6).length ? `<div class="table-wrap"><table class="op-table"><thead><tr><th>${isTr ? "Tarih" : "Date"}</th><th>${isTr ? "Kategori" : "Category"}</th><th>${isTr ? "Tutar" : "Amount"}</th></tr></thead><tbody>${(d.finance_entries || []).slice(0, 6).map((f) => `<tr><td>${esc(f.entry_date)}</td><td>${esc(f.category)}</td><td><span class="badge ${f.entry_type === "income" ? "badge-ok" : "badge-danger"}">${f.entry_type === "income" ? "+" : "-"}${fmtMoney(f.amount, f.currency)}</span></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty-box">${isTr ? "Henüz kasa hareketi yok. Fatura ödeyin, mal kabul yapın veya Finans sekmesinden ekleyin." : "No cashbook entries yet."}</div>`}
+          </div>
+        </div>`;
+    } else if (tab === "parties") {
+      panel = `
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-head"><h3 class="card-title">${isTr ? "Yeni Cari / Tedarikçi Kartı" : "New Customer / Vendor Account"}</h3></div>
+          <div class="team-assign-grid">
+            <label>${isTr ? "Ünvan *" : "Name *"}<input id="erpPName" type="text" placeholder="${isTr ? "Örn. Atlas Makina A.Ş." : "Acme Supplies Ltd"}" /></label>
+            <label>${isTr ? "Tür" : "Type"}<select id="erpPType"><option value="customer">${isTr ? "Müşteri" : "Customer"}</option><option value="supplier">${isTr ? "Tedarikçi" : "Supplier"}</option><option value="both">${isTr ? "Müşteri + Tedarikçi" : "Both"}</option></select></label>
+            <label>${isTr ? "Vergi No / VKN" : "Tax ID"}<input id="erpPTax" type="text" placeholder="1234567890" /></label>
+            <label>${isTr ? "Vade (Gün)" : "Payment Terms (Days)"}<input id="erpPTerms" type="number" value="30" /></label>
+            <label>${isTr ? "Telefon" : "Phone"}<input id="erpPPhone" type="text" /></label>
+            <label>${isTr ? "E-posta" : "Email"}<input id="erpPMail" type="email" /></label>
+            <label>IBAN<input id="erpPIban" type="text" /></label>
+            <div style="display:flex;align-items:flex-end"><button id="erpPAddBtn" class="btn btn-primary" style="width:100%" type="button">${isTr ? "+ Cari Kaydet" : "+ Save Account"}</button></div>
+          </div>
+        </div>
+        <div class="card"><div class="table-wrap"><table class="op-table"><thead><tr><th>${isTr ? "Kod" : "Code"}</th><th>${isTr ? "Ünvan" : "Name"}</th><th>${isTr ? "Tür" : "Type"}</th><th>VKN</th><th>${isTr ? "Vade" : "Terms"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead><tbody>
+          ${(d.parties || []).map((p) => `<tr><td>${esc(p.code)}</td><td><strong>${esc(p.name)}</strong><br/><span class="approval-meta">${esc(p.email || p.phone || "")}</span></td><td><span class="badge badge-info">${p.party_type === "supplier" ? (isTr ? "Tedarikçi" : "Vendor") : p.party_type === "both" ? (isTr ? "Her İkisi" : "Both") : (isTr ? "Müşteri" : "Customer")}</span></td><td>${esc(p.tax_id || "-")}</td><td>${p.payment_terms_days || 0}g</td><td><button type="button" class="btn btn-danger btn-sm erp-del-party" data-id="${p.id}">${isTr ? "Sil" : "Del"}</button></td></tr>`).join("") || `<tr><td colspan="6">${isTr ? "Kayıtlı cari hesap yok." : "No accounts yet."}</td></tr>`}
+        </tbody></table></div></div>`;
+    } else if (tab === "po") {
+      panel = `
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-head"><h3 class="card-title">${isTr ? "Yeni Satın Alma Siparişi (PO)" : "New Purchase Order (PO)"}</h3><span class="approval-meta">${isTr ? "Mal kabul yapıldığında stok otomatik artar ve gidere işlenir." : "Receiving increments stock and logs expense."}</span></div>
+          <div class="team-assign-grid">
+            <label>${isTr ? "Tedarikçi *" : "Supplier *"}<input id="erpPoSup" type="text" placeholder="${isTr ? "Tedarikçi firma" : "Vendor name"}" /></label>
+            <label>${isTr ? "Stok SKU (opsiyonel)" : "SKU (optional)"}<select id="erpPoSku"><option value="">--</option>${invItems.map((it) => `<option value="${esc(it.sku)}">${esc(it.sku)} — ${esc(it.name)}</option>`).join("")}</select></label>
+            <label>${isTr ? "Ürün / Malzeme *" : "Item *"}<input id="erpPoItem" type="text" /></label>
+            <label>${isTr ? "Adet" : "Qty"}<input id="erpPoQty" type="number" min="1" value="10" /></label>
+            <label>${isTr ? "Birim Maliyet" : "Unit Cost"}<input id="erpPoCost" type="number" step="0.01" value="0" /></label>
+            <label>${isTr ? "KDV %" : "VAT %"}<input id="erpPoVat" type="number" value="20" /></label>
+            <label>${isTr ? "Termin Tarihi" : "Expected Date"}<input id="erpPoDate" type="date" /></label>
+            <div style="display:flex;align-items:flex-end"><button id="erpPoAddBtn" class="btn btn-primary" style="width:100%" type="button">${isTr ? "+ PO Oluştur" : "+ Create PO"}</button></div>
+          </div>
+        </div>
+        <div class="card"><div class="table-wrap"><table class="op-table"><thead><tr><th>PO No</th><th>${isTr ? "Tedarikçi" : "Supplier"}</th><th>${isTr ? "Ürün / SKU" : "Item / SKU"}</th><th>${isTr ? "Adet" : "Qty"}</th><th>${isTr ? "Toplam" : "Total"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead><tbody>
+          ${(d.purchase_orders || []).map((p) => `<tr><td>${esc(p.po_no)}</td><td>${esc(p.supplier_name)}</td><td><strong>${esc(p.item_name)}</strong>${p.sku ? ` <span class="approval-meta">(${esc(p.sku)})</span>` : ""}</td><td>${p.qty}</td><td>${fmtMoney(p.total_amount, p.currency)}</td><td><span class="badge ${p.status === "Teslim Alindi" ? "badge-ok" : "badge-info"}">${p.status === "Teslim Alindi" ? (isTr ? "Teslim Alındı" : "Received") : (isTr ? "Siparişte" : "Ordered")}</span></td><td><div style="display:flex;gap:4px">${p.status !== "Teslim Alindi" ? `<button type="button" class="btn btn-teal btn-sm erp-rec-po" data-id="${p.id}">${isTr ? "Mal Kabul" : "Receive"}</button>` : ""}<button type="button" class="btn btn-danger btn-sm erp-del-po" data-id="${p.id}">${isTr ? "Sil" : "Del"}</button></div></td></tr>`).join("") || `<tr><td colspan="7">${isTr ? "Satın alma siparişi yok." : "No purchase orders yet."}</td></tr>`}
+        </tbody></table></div></div>`;
+    } else if (tab === "invoices") {
+      panel = `
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <h3 class="card-title">${isTr ? "Fatura Takip & Teklif Dönüştürme" : "Invoice Tracking & Quote Conversion"}</h3>
+            <span class="approval-meta">${isTr ? "Yerel ERP takip kaydıdır; resmi GİB e-Fatura yerine geçmez." : "Local ERP ledger record, not statutory e-invoice submission."}</span>
+          </div>
+          ${quotes.length ? `<div class="toolbar-row" style="margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #edf1f6"><select id="erpQSel" style="min-width:260px">${quotes.map((q) => `<option value="${q.id}">${esc(q.quote_no)} — ${esc(q.customer_name)} (${fmtMoney(q.grand_total, q.currency)})</option>`).join("")}</select><button id="erpFromQBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "Tekliften Fatura Oluştur" : "Convert Quote to Invoice"}</button></div>` : ""}
+          <div class="team-assign-grid">
+            <label>${isTr ? "Müşteri *" : "Customer *"}<input id="erpICust" type="text" /></label>
+            <label>${isTr ? "Ara Toplam (KDV Hariç)" : "Subtotal"}<input id="erpISub" type="number" step="0.01" value="0" /></label>
+            <label>${isTr ? "KDV %" : "VAT %"}<input id="erpIVat" type="number" value="20" /></label>
+            <div style="display:flex;align-items:flex-end"><button id="erpIAddBtn" class="btn btn-primary" style="width:100%" type="button">${isTr ? "+ Fatura Kaydet" : "+ Save Invoice"}</button></div>
+          </div>
+        </div>
+        <div class="card"><div class="table-wrap"><table class="op-table"><thead><tr><th>${isTr ? "Fatura No" : "Invoice No"}</th><th>${isTr ? "Müşteri" : "Customer"}</th><th>${isTr ? "Tarih" : "Date"}</th><th>${isTr ? "Toplam" : "Total"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead><tbody>
+          ${(d.invoices || []).map((inv) => `<tr><td>${esc(inv.invoice_no)}${inv.quote_no ? `<br/><span class="approval-meta">${esc(inv.quote_no)}</span>` : ""}</td><td>${esc(inv.customer_name)}</td><td>${esc(inv.issue_date)}</td><td><strong>${fmtMoney(inv.grand_total, inv.currency)}</strong></td><td><span class="badge ${inv.status === "Ödendi" ? "badge-ok" : "badge-info"}">${esc(inv.status)}</span></td><td><div style="display:flex;gap:4px">${inv.status !== "Ödendi" ? `<button type="button" class="btn btn-teal btn-sm erp-pay-inv" data-id="${inv.id}">${isTr ? "Ödendi" : "Mark Paid"}</button>` : ""}<button type="button" class="btn btn-danger btn-sm erp-del-inv" data-id="${inv.id}">${isTr ? "Sil" : "Del"}</button></div></td></tr>`).join("") || `<tr><td colspan="6">${isTr ? "Henüz fatura kaydı yok." : "No invoices yet."}</td></tr>`}
+        </tbody></table></div></div>`;
+    } else if (tab === "finance") {
+      panel = `
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <h3 class="card-title">${isTr ? "Finans, Kasa & Banka Hareketi Ekle" : "Record Cashbook Entry"}</h3>
+            <a href="/api/erp/export/finance.csv" class="btn btn-secondary btn-sm">${isTr ? "Kasa CSV İndir" : "Export CSV"}</a>
+          </div>
+          <div class="team-assign-grid">
+            <label>${isTr ? "Tür" : "Type"}<select id="erpFType"><option value="income">${isTr ? "Gelir / Tahsilat" : "Income"}</option><option value="expense">${isTr ? "Gider / Ödeme" : "Expense"}</option></select></label>
+            <label>${isTr ? "Kategori" : "Category"}<select id="erpFCat"><option value="Satış Tahsilatı">${isTr ? "Satış Tahsilatı" : "Sales"}</option><option value="Tedarikçi Ödemesi">${isTr ? "Tedarikçi Ödemesi" : "Vendor Payment"}</option><option value="Kira">${isTr ? "Kira" : "Rent"}</option><option value="Maaş">${isTr ? "Maaş" : "Payroll"}</option><option value="Lojistik">${isTr ? "Lojistik" : "Logistics"}</option><option value="Vergi">${isTr ? "Vergi" : "Tax"}</option><option value="Diğer">${isTr ? "Diğer" : "Other"}</option></select></label>
+            <label>${isTr ? "Tutar *" : "Amount *"}<input id="erpFAmt" type="number" step="0.01" value="0" /></label>
+            <label>${isTr ? "Açıklama" : "Description"}<input id="erpFDesc" type="text" /></label>
+            <label>${isTr ? "Cari / Kişi" : "Party"}<input id="erpFParty" type="text" /></label>
+            <label>${isTr ? "Ödeme Kanalı" : "Method"}<select id="erpFMethod"><option>Banka / EFT</option><option>Kasa / Nakit</option><option>Kredi Kartı</option><option>Çek / Senet</option></select></label>
+            <label>${isTr ? "Tarih" : "Date"}<input id="erpFDate" type="date" value="${new Date().toISOString().slice(0, 10)}" /></label>
+            <div style="display:flex;align-items:flex-end"><button id="erpFAddBtn" class="btn btn-primary" style="width:100%" type="button">${isTr ? "+ Hareket Ekle" : "+ Record Entry"}</button></div>
+          </div>
+        </div>
+        <div class="card"><div class="table-wrap"><table class="op-table"><thead><tr><th>${isTr ? "Tarih" : "Date"}</th><th>${isTr ? "Kategori" : "Category"}</th><th>${isTr ? "Cari / Açıklama" : "Party / Note"}</th><th>${isTr ? "Kanal" : "Method"}</th><th>${isTr ? "Tutar" : "Amount"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead><tbody>
+          ${(d.finance_entries || []).map((f) => `<tr><td>${esc(f.entry_date)}</td><td>${esc(f.category)}</td><td><strong>${esc(f.party_name || "-")}</strong><br/><span class="approval-meta">${esc(f.description || "")}</span></td><td>${esc(f.account_method)}</td><td><span class="badge ${f.entry_type === "income" ? "badge-ok" : "badge-danger"}">${f.entry_type === "income" ? "+" : "-"}${fmtMoney(f.amount, f.currency)}</span></td><td><button type="button" class="btn btn-danger btn-sm erp-del-fin" data-id="${f.id}">${isTr ? "Sil" : "Del"}</button></td></tr>`).join("") || `<tr><td colspan="6">${isTr ? "Kasa hareketi yok." : "No entries yet."}</td></tr>`}
+        </tbody></table></div></div>`;
+    } else if (tab === "hr_prod") {
+      panel = `
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">${isTr ? "İK & Personel (Temel)" : "HR & Employees (Basic)"}</h3></div>
+            <div class="form-grid">
+              <label>${isTr ? "Ad Soyad *" : "Full Name *"}<input id="erpEName" type="text" /></label>
+              <label>${isTr ? "Departman" : "Department"}<input id="erpEDept" type="text" value="Satış" /></label>
+              <label>${isTr ? "Pozisyon" : "Role"}<input id="erpERole" type="text" /></label>
+              <label>${isTr ? "Aylık Maaş" : "Monthly Salary"}<input id="erpESal" type="number" step="0.01" value="0" /></label>
+            </div>
+            <button id="erpEAddBtn" class="btn btn-primary btn-sm" style="margin-bottom:10px" type="button">${isTr ? "+ Personel Ekle" : "+ Add Employee"}</button>
+            <div class="table-wrap"><table class="op-table"><thead><tr><th>${isTr ? "Personel" : "Employee"}</th><th>${isTr ? "Maaş" : "Salary"}</th><th>${isTr ? "İzin" : "Leave"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead><tbody>
+              ${(d.employees || []).map((e) => `<tr><td><strong>${esc(e.full_name)}</strong><br/><span class="approval-meta">${esc(e.emp_code)} &middot; ${esc(e.department)}</span></td><td>${fmtMoney(e.salary, e.currency)}</td><td>${e.used_leave_days}/${e.annual_leave_days}</td><td><div style="display:flex;gap:3px;flex-wrap:wrap"><button type="button" class="btn btn-secondary btn-sm erp-leave-emp" data-id="${e.id}">+1 İzin</button><button type="button" class="btn btn-teal btn-sm erp-pay-emp" data-id="${e.id}">${isTr ? "Maaş İşle" : "Pay"}</button><button type="button" class="btn btn-danger btn-sm erp-del-emp" data-id="${e.id}">${isTr ? "Sil" : "Del"}</button></div></td></tr>`).join("") || `<tr><td colspan="4">${isTr ? "Personel kaydı yok." : "No employees yet."}</td></tr>`}
+            </tbody></table></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">${isTr ? "Üretim & İş Emirleri" : "Production & Work Orders"}</h3><span class="approval-meta">${isTr ? "Tamamlandığında mamul stok artar" : "Completion adds finished SKU stock"}</span></div>
+            <div class="form-grid">
+              <label>${isTr ? "Mamul Adı *" : "Product *"}<input id="erpWName" type="text" /></label>
+              <label>${isTr ? "Stok SKU" : "SKU"}<select id="erpWSku"><option value="">--</option>${invItems.map((it) => `<option value="${esc(it.sku)}">${esc(it.sku)} — ${esc(it.name)}</option>`).join("")}</select></label>
+              <label>${isTr ? "Hedef Adet" : "Target Qty"}<input id="erpWQty" type="number" min="1" value="5" /></label>
+              <label>${isTr ? "Termin" : "Due Date"}<input id="erpWDate" type="date" /></label>
+            </div>
+            <button id="erpWAddBtn" class="btn btn-primary btn-sm" style="margin-bottom:10px" type="button">${isTr ? "+ İş Emri Aç" : "+ Create Work Order"}</button>
+            <div class="table-wrap"><table class="op-table"><thead><tr><th>WO</th><th>${isTr ? "Mamul" : "Product"}</th><th>${isTr ? "Adet" : "Qty"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead><tbody>
+              ${(d.work_orders || []).map((w) => `<tr><td>${esc(w.wo_no)}</td><td><strong>${esc(w.product_name)}</strong>${w.sku ? ` <span class="approval-meta">(${esc(w.sku)})</span>` : ""}</td><td>${w.target_qty}</td><td><span class="badge ${w.status === "Tamamlandi" ? "badge-ok" : "badge-info"}">${w.status === "Tamamlandi" ? (isTr ? "Tamamlandı" : "Done") : (isTr ? "Planlandı" : "Planned")}</span></td><td><div style="display:flex;gap:3px">${w.status !== "Tamamlandi" ? `<button type="button" class="btn btn-teal btn-sm erp-done-wo" data-id="${w.id}">${isTr ? "Tamamla" : "Done"}</button>` : ""}<button type="button" class="btn btn-danger btn-sm erp-del-wo" data-id="${w.id}">${isTr ? "Sil" : "Del"}</button></div></td></tr>`).join("") || `<tr><td colspan="5">${isTr ? "İş emri yok." : "No work orders yet."}</td></tr>`}
+            </tbody></table></div>
+          </div>
+        </div>`;
+    }
+
+    root.innerHTML = `
+      <div class="st-tabs" role="tablist">
+        ${tabs.map((t) => `<button type="button" class="st-tab ${tab === t.id ? "active" : ""}" data-erp-tab="${t.id}">${esc(t.label)}</button>`).join("")}
+      </div>
+      <div class="st-panel">${panel}</div>
+    `;
+
+    root.querySelectorAll("[data-erp-tab]").forEach((btn) => {
+      btn.onclick = () => { state.erpTab = btn.dataset.erpTab; renderErp(root); };
+    });
+
+    const erpPost = async (url, body, okMsg) => {
+      try {
+        const res = await apiPost(url, body);
+        if (res.erp) state.erpData = res.erp;
+        if (res.inventory && state.bootstrap) state.bootstrap.inventory = res.inventory;
+        showToast(okMsg || res.message || "OK", "success");
+        renderErp(root);
+      } catch (e) { showToast(e.message, true); }
+    };
+
+    if ($("erpGoFinBtn")) $("erpGoFinBtn").onclick = () => { state.erpTab = "finance"; renderErp(root); };
+    if ($("erpPAddBtn")) $("erpPAddBtn").onclick = () => erpPost("/api/erp/parties", {
+      name: $("erpPName").value, party_type: $("erpPType").value, tax_id: $("erpPTax").value,
+      payment_terms_days: Number($("erpPTerms").value || 30), phone: $("erpPPhone").value,
+      email: $("erpPMail").value, iban: $("erpPIban").value,
+    });
+    root.querySelectorAll(".erp-del-party").forEach((b) => { b.onclick = () => erpPost("/api/erp/parties/delete", { id: Number(b.dataset.id) }, isTr ? "Cari silindi." : "Account deleted."); });
+
+    if ($("erpPoAddBtn")) $("erpPoAddBtn").onclick = () => erpPost("/api/erp/purchase-orders", {
+      supplier_name: $("erpPoSup").value, sku: $("erpPoSku").value, item_name: $("erpPoItem").value,
+      qty: Number($("erpPoQty").value || 1), unit_cost: Number($("erpPoCost").value || 0),
+      vat_rate: Number($("erpPoVat").value || 20), expected_date: $("erpPoDate").value,
+    });
+    root.querySelectorAll(".erp-rec-po").forEach((b) => { b.onclick = () => erpPost("/api/erp/purchase-orders/receive", { id: Number(b.dataset.id) }, isTr ? "Mal kabul yapıldı, stok ve gider güncellendi." : "PO received."); });
+    root.querySelectorAll(".erp-del-po").forEach((b) => { b.onclick = () => erpPost("/api/erp/purchase-orders/delete", { id: Number(b.dataset.id) }); });
+
+    if ($("erpFromQBtn")) $("erpFromQBtn").onclick = () => erpPost("/api/erp/invoices/from-quote", { quote_id: Number($("erpQSel").value) }, isTr ? "Teklif faturaya dönüştürüldü." : "Converted quote to invoice.");
+    if ($("erpIAddBtn")) $("erpIAddBtn").onclick = () => erpPost("/api/erp/invoices", {
+      customer_name: $("erpICust").value, subtotal: Number($("erpISub").value || 0), vat_rate: Number($("erpIVat").value || 20),
+    });
+    root.querySelectorAll(".erp-pay-inv").forEach((b) => { b.onclick = () => erpPost("/api/erp/invoices/status", { id: Number(b.dataset.id), status: "Ödendi" }, isTr ? "Fatura ödendi ve kasaya gelir işlendi." : "Marked paid & recorded income."); });
+    root.querySelectorAll(".erp-del-inv").forEach((b) => { b.onclick = () => erpPost("/api/erp/invoices/delete", { id: Number(b.dataset.id) }); });
+
+    if ($("erpFAddBtn")) $("erpFAddBtn").onclick = () => erpPost("/api/erp/finance", {
+      entry_type: $("erpFType").value, category: $("erpFCat").value, amount: Number($("erpFAmt").value || 0),
+      description: $("erpFDesc").value, party_name: $("erpFParty").value, account_method: $("erpFMethod").value, entry_date: $("erpFDate").value,
+    });
+    root.querySelectorAll(".erp-del-fin").forEach((b) => { b.onclick = () => erpPost("/api/erp/finance/delete", { id: Number(b.dataset.id) }); });
+
+    if ($("erpEAddBtn")) $("erpEAddBtn").onclick = () => erpPost("/api/erp/employees", {
+      full_name: $("erpEName").value, department: $("erpEDept").value, position: $("erpERole").value, salary: Number($("erpESal").value || 0),
+    });
+    root.querySelectorAll(".erp-leave-emp").forEach((b) => { b.onclick = () => erpPost("/api/erp/employees/leave", { id: Number(b.dataset.id), delta_days: 1 }); });
+    root.querySelectorAll(".erp-pay-emp").forEach((b) => { b.onclick = () => erpPost("/api/erp/employees/payroll", { id: Number(b.dataset.id) }, isTr ? "Maaş gideri kasaya işlendi." : "Salary recorded."); });
+    root.querySelectorAll(".erp-del-emp").forEach((b) => { b.onclick = () => erpPost("/api/erp/employees/delete", { id: Number(b.dataset.id) }); });
+
+    if ($("erpWAddBtn")) $("erpWAddBtn").onclick = () => erpPost("/api/erp/work-orders", {
+      product_name: $("erpWName").value, sku: $("erpWSku").value, target_qty: Number($("erpWQty").value || 1), due_date: $("erpWDate").value,
+    });
+    root.querySelectorAll(".erp-done-wo").forEach((b) => { b.onclick = () => erpPost("/api/erp/work-orders/complete", { id: Number(b.dataset.id) }, isTr ? "Üretim tamamlandı ve mamul stok eklendi." : "Work order completed."); });
+    root.querySelectorAll(".erp-del-wo").forEach((b) => { b.onclick = () => erpPost("/api/erp/work-orders/delete", { id: Number(b.dataset.id) }); });
   }
 
   // ── 14. Advanced Settings, Brand Logo Studio & Performance Hub ──

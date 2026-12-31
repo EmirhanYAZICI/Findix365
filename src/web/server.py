@@ -59,6 +59,7 @@ from src.services.outbox_queue import (
 )
 from src.services.pdf_factory import generate_competitor_pdf
 from src.services.quote_pdf import generate_quote_pdf
+from src.services.erp_module import ErpModule
 from src.services.scraper import (
     GoogleMapsScraper,
     fetch_html_limited,
@@ -246,6 +247,7 @@ class Findix24Server:
             if target_db is not None
             else default_outbox_manager
         )
+        self.erp = ErpModule(self.db)
         self.host = app_config.APP_SETTINGS["host"]
         self.port = 0
         self.url = ""
@@ -633,6 +635,17 @@ class Findix24Server:
                         self._send_json(200, server_ref._integration_statuses(), start_t=t0)
                     elif path == "/api/quotes":
                         self._send_json(200, {"quotes": server_ref.db.list_quotes()}, start_t=t0)
+                    elif path == "/api/erp/summary":
+                        self._send_json(200, server_ref.erp.get_summary(), start_t=t0)
+                    elif path == "/api/erp/export/finance.csv":
+                        csv_bytes = server_ref.erp.export_finance_csv()
+                        self._send_bytes(
+                            200,
+                            "text/csv; charset=utf-8",
+                            csv_bytes,
+                            {"Content-Disposition": 'attachment; filename="findix24_finance_ledger.csv"'},
+                            start_t=t0,
+                        )
                     elif path == "/api/quotes/pdf":
                         qid = app_config._safe_int(query.get("id", [0])[0], 0)
                         q = server_ref.db.get_quote(qid)
@@ -3301,6 +3314,74 @@ class Findix24Server:
             if not qid or not self.db.delete_quote(qid):
                 return 404, {"ok": False, "error": "Quote not found."}
             return 200, {"ok": True, "quotes": self.db.list_quotes()}
+
+        # --- Modular Enterprise ERP Suite (/api/erp/*) ---
+        if path.startswith("/api/erp/"):
+            op_name = op_user or "operator"
+            item_id = app_config._safe_int(body.get("id"), 0)
+            if path == "/api/erp/parties":
+                ok, msg, row = self.erp.create_party(body)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "party": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/parties/delete":
+                if not item_id or not self.erp.delete_party(item_id):
+                    return 404, {"ok": False, "error": "Party not found."}
+                return 200, {"ok": True, "erp": self.erp.get_summary()}
+            if path == "/api/erp/purchase-orders":
+                ok, msg, row = self.erp.create_purchase_order(body, operator=op_name)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "po": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/purchase-orders/receive":
+                ok, msg, row = self.erp.receive_purchase_order(item_id, operator=op_name, log_expense=bool(body.get("log_expense", True)))
+                return (200 if ok else 400), {"ok": ok, "message": msg, "po": row, "erp": self.erp.get_summary(), "inventory": self._inventory_state()}
+            if path == "/api/erp/purchase-orders/delete":
+                if not item_id or not self.erp.delete_purchase_order(item_id):
+                    return 404, {"ok": False, "error": "Purchase order not found."}
+                return 200, {"ok": True, "erp": self.erp.get_summary()}
+            if path == "/api/erp/invoices":
+                ok, msg, row = self.erp.create_invoice(body, operator=op_name)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "invoice": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/invoices/from-quote":
+                qid = app_config._safe_int(body.get("quote_id"), 0)
+                ok, msg, row = self.erp.create_invoice_from_quote(qid, operator=op_name)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "invoice": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/invoices/status":
+                ok, msg, row = self.erp.update_invoice_status(item_id, str(body.get("status") or ""), operator=op_name)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "invoice": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/invoices/delete":
+                if not item_id or not self.erp.delete_invoice(item_id):
+                    return 404, {"ok": False, "error": "Invoice not found."}
+                return 200, {"ok": True, "erp": self.erp.get_summary()}
+            if path == "/api/erp/finance":
+                ok, msg, row = self.erp.create_finance_entry(body, operator=op_name)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "entry": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/finance/delete":
+                if not item_id or not self.erp.delete_finance_entry(item_id):
+                    return 404, {"ok": False, "error": "Finance entry not found."}
+                return 200, {"ok": True, "erp": self.erp.get_summary()}
+            if path == "/api/erp/employees":
+                ok, msg, row = self.erp.create_employee(body)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "employee": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/employees/leave":
+                delta = app_config._safe_int(body.get("delta_days"), 1)
+                ok, msg, row = self.erp.adjust_employee_leave(item_id, delta)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "employee": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/employees/payroll":
+                ok, msg, row = self.erp.record_payroll_expense(item_id, operator=op_name)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "entry": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/employees/delete":
+                if not item_id or not self.erp.delete_employee(item_id):
+                    return 404, {"ok": False, "error": "Employee not found."}
+                return 200, {"ok": True, "erp": self.erp.get_summary()}
+            if path == "/api/erp/work-orders":
+                ok, msg, row = self.erp.create_work_order(body, operator=op_name)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "work_order": row, "erp": self.erp.get_summary()}
+            if path == "/api/erp/work-orders/complete":
+                ok, msg, row = self.erp.complete_work_order(item_id, operator=op_name)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "work_order": row, "erp": self.erp.get_summary(), "inventory": self._inventory_state()}
+            if path == "/api/erp/work-orders/delete":
+                if not item_id or not self.erp.delete_work_order(item_id):
+                    return 404, {"ok": False, "error": "Work order not found."}
+                return 200, {"ok": True, "erp": self.erp.get_summary()}
+            return 404, {"ok": False, "error": f"Unknown ERP endpoint: {path}"}
 
         if path == "/api/inventory/logo-import":
             raw_text = str(body.get("raw_text") or "").strip()
