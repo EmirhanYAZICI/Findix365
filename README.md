@@ -27,11 +27,12 @@
 Findix365 is a lightweight, local-first B2B CRM, ERP, inventory sync, territory mapping, outreach, open-source SEO monitoring, and configurable AI operations workstation. All customer records, quotes, invoices, stock ledgers, team chat threads, and audit logs live on your own machine inside a hardened SQLite WAL + FTS5 database (`logs/crm_database.db`), keeping memory usage low (`~50-65 MB` typical idle RSS) without forcing small businesses into monthly cloud SaaS subscriptions.
 
 Canonical brand assets live inside the repository at:
-- `assets/brand/findix365-logo.png` (pure typographic `Findix365` wordmark, transparent PNG, `Outfit` 800 + 300)
-- `CRM/assets/brand/findix365-logo.png` (pure typographic CRM distribution copy)
-- `assets/brand/findix365-logo-light.png` & `assets/brand/findix365-logo-dark.png` (light/dark horizontal wordmark banners)
+- `assets/brand/findix365-logo.png` (512x512 square app emblem: geometric `F` + clock ring badge)
+- `assets/brand/findix365-symbol.svg` (scalable master vector symbol)
+- `assets/brand/findix365-logo-light.png` & `assets/brand/findix365-logo-dark.png` (light/dark horizontal lockups with clock ring badge)
+- `assets/brand/findix365-logo-light.svg` & `assets/brand/findix365-logo-dark.svg` (scalable lockup vectors)
 - `assets/brand/findix365-logo-motion.mp4` (Remotion 1080p animated brand reveal sting with synthesized SFX)
-- `assets/brand/findix365.ico` (multi-size Windows executable & favicon icon)
+- `assets/brand/findix365.ico` (9-frame multi-size PNG-in-ICO with dedicated small-size cut for `16-24px`)
 
 <p align="center">
   <img src="docs/architecture.svg" alt="Findix365 CRM and ERP Workflow" width="900" />
@@ -94,7 +95,9 @@ Small and growing businesses frequently juggle spreadsheets for leads, separate 
 ## 7. AI Assistant & Open-Source SEO Tracker
 
 ### Configurable Operational AI Assistant
-- **Multi-Provider API Panel:** Supports **OpenRouter** (clearly separating `:free` models from paid models — external free-tier availability is provider-controlled and not guaranteed), **OpenAI**, **Anthropic Claude**, **Google Gemini**, **DeepSeek**, and custom OpenAI-compatible endpoints.
+- **Multi-Provider API Panel + 100% Local Ollama:** Supports **Ollama (`127.0.0.1:11434`, zero data leaves your PC)**, **OpenRouter** (`:free` and paid models), **OpenAI**, **Anthropic Claude**, **Google Gemini**, **DeepSeek**, and custom OpenAI-compatible endpoints.
+- **Local Privacy Mode (`local_only_privacy_mode`):** One-click toggle that strictly blocks all external cloud AI calls so workspace CRM/ERP data stays on your machine (routing only to the Local Data Engine or local Ollama).
+- **Safe Whitelisted UI Commands:** Control the interface directly from chat with `/tema koyu`, `/tema acik`, `/dil en`, `/dil tr`, `/menu daralt`, `/git harita`, `/git entegrasyon` (zero `eval`, zero raw JS/SQL execution).
 - **Zero-Key Local Data Engine:** Works out of the box without an external API key by answering operational questions (today's tasks, tomorrow's plan, overdue items, hot follow-ups, pipeline value, low-stock SKUs, ERP net cash) directly from live authorized SQLite tables.
 - **Usage Limits & Telemetry:** Configurable max output tokens, daily/monthly request caps, monthly token cap, and optional USD budget cap enforced prior to execution (`HTTP 429`), with live telemetry logged in `ai_usage_logs`.
 - **10 Sector Presets & Editable System Prompt:** Presets for General SMB, Retail, E-Commerce, Consulting, Construction, Real Estate, Field Service/Support, Healthcare, Manufacturing, and Education — plus editable role, working rules, forbidden actions, language preference, and one-click reset to default.
@@ -141,7 +144,7 @@ Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA 
 
 - **Backend & Local HTTP Workstation:** Python 3.12+ standard `http.server` with gzip compression, ETag/304 caching, CSRF origin protection, SSRF-safe HTTP client, and threaded background workers.
 - **Database:** SQLite 3 (WAL + FTS5 + `schema_migrations` + verified rolling snapshots).
-- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (Inter + Plus Jakarta Sans, royal sapphire to teal palette), and modular ES6 JavaScript (`i18n.js`, `app.js`).
+- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (`Inter` + `Outfit` + `Plus Jakarta Sans`), Velzon-grade charcoal-slate dark template (`#1a1d21` / `#212529` / `#42b883`) and clean light template, bespoke rounded SVG icon set, 20 inline integration brand logos with SQLite-backed enable/disable switches, and sandboxed live Desktop/Mobile HTML email preview.
 - **Reporting & Media:** ReportLab (`DejaVuSans` Unicode PDF), OpenPyXL (XLSX), Pillow (auto-compressed brand logos).
 - **Discovery & Maps:** MapLibre GL / OpenFreeMap vector tiles, OpenStreetMap Overpass & Nominatim, optional Selenium ChromeDriver.
 - **Packaging & CI:** PyInstaller (`Findix365.spec`), GitHub Actions CI (`ci.yml`, `release-please.yml`).
