@@ -80,13 +80,29 @@ CITY_BBOX_FALLBACKS: dict[str, tuple[float, float, float, float]] = {
     "bursa": (28.88, 40.12, 29.24, 40.28),
     "antalya": (30.54, 36.82, 30.88, 36.98),
     "berlin": (13.20, 52.42, 13.62, 52.62),
+    "munich": (11.42, 48.06, 11.72, 48.22),
+    "munih": (11.42, 48.06, 11.72, 48.22),
+    "münih": (11.42, 48.06, 11.72, 48.22),
+    "frankfurt": (8.55, 50.05, 8.80, 50.18),
     "london": (-0.28, 51.40, 0.08, 51.60),
     "londra": (-0.28, 51.40, 0.08, 51.60),
-    "dubai": (55.12, 25.06, 55.44, 25.30),
     "paris": (2.22, 48.80, 2.44, 48.92),
     "amsterdam": (4.78, 52.31, 5.02, 52.43),
+    "milan": (9.08, 45.40, 9.28, 45.53),
+    "milano": (9.08, 45.40, 9.28, 45.53),
+    "madrid": (-3.80, 40.35, -3.60, 40.48),
+    "zurich": (8.46, 47.33, 8.62, 47.42),
+    "vienna": (16.25, 48.14, 16.48, 48.27),
+    "viyana": (16.25, 48.14, 16.48, 48.27),
+    "dubai": (55.12, 25.06, 55.44, 25.30),
+    "riyadh": (46.55, 24.55, 46.88, 24.85),
+    "riyad": (46.55, 24.55, 46.88, 24.85),
     "new york": (-74.06, 40.66, -73.86, 40.82),
     "austin": (-97.88, 30.18, -97.62, 30.40),
+    "toronto": (-79.52, 43.60, -79.25, 43.76),
+    "tokyo": (139.60, 35.60, 139.85, 35.78),
+    "singapore": (103.72, 1.25, 103.94, 1.40),
+    "singapur": (103.72, 1.25, 103.94, 1.40),
 }
 
 _EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
@@ -200,6 +216,42 @@ def _extract_tech_signals(html_low: str) -> list[str]:
     return sigs
 
 
+def geocode_world_place(query: str) -> dict | None:
+    """Resolve any city, district, or country worldwide to lat/lng and a bounded bbox."""
+    q = (query or "").strip()
+    if not q:
+        return None
+    q_low = _tr_lower(q)
+    if q_low in CITY_BBOX_FALLBACKS:
+        w, s, e, n = CITY_BBOX_FALLBACKS[q_low]
+        return {"display_name": q.title(), "lat": (s + n) / 2.0, "lng": (w + e) / 2.0, "bbox": [w, s, e, n]}
+    try:
+        r = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": q, "format": "jsonv2", "limit": 1},
+            headers={"User-Agent": "Findix24/3.6 (Global Territory Jump)"},
+            timeout=8,
+        )
+        if r.status_code == 200 and r.json():
+            hit = r.json()[0]
+            lat = float(hit["lat"])
+            lng = float(hit["lon"])
+            bb = hit.get("boundingbox")
+            if isinstance(bb, list) and len(bb) == 4:
+                s, n, w, e = float(bb[0]), float(bb[1]), float(bb[2]), float(bb[3])
+            else:
+                s, n, w, e = lat - 0.14, lat + 0.14, lng - 0.18, lng + 0.18
+            return {
+                "display_name": str(hit.get("display_name") or q),
+                "lat": lat,
+                "lng": lng,
+                "bbox": [w, s, e, n],
+            }
+    except Exception as exc:
+        logger.debug("Global place lookup failed for %s: %s", q, exc)
+    return None
+
+
 def _geocode_city_bbox(city_hint: str, country_code: str = "") -> tuple[float, float, float, float] | None:
     key = _tr_lower(city_hint).strip()
     if not key:
@@ -209,32 +261,33 @@ def _geocode_city_bbox(city_hint: str, country_code: str = "") -> tuple[float, f
     cache_k = f"{key}:{country_code.lower()}"
     if cache_k in _city_bbox_cache:
         return _city_bbox_cache[cache_k]
-    params = {"q": city_hint, "format": "jsonv2", "limit": 1}
+    attempts = []
     if len(country_code) == 2:
-        params["countrycodes"] = country_code.lower()
-    try:
-        r = requests.get(
-            "https://nominatim.openstreetmap.org/search",
-            params=params,
-            headers={"User-Agent": "Findix24/3.5 (Overpass B2B Discovery)"},
-            timeout=8,
-        )
-        if r.status_code == 200 and r.json():
-            bb = r.json()[0].get("boundingbox")
-            if isinstance(bb, list) and len(bb) == 4:
-                south, north, west, east = float(bb[0]), float(bb[1]), float(bb[2]), float(bb[3])
-                # Clamp overly large country bboxes to ~0.4 deg around center for fast Overpass queries
-                clat = (south + north) / 2.0
-                clng = (west + east) / 2.0
-                if (north - south) > 0.45:
-                    south, north = clat - 0.18, clat + 0.18
-                if (east - west) > 0.55:
-                    west, east = clng - 0.22, clng + 0.22
-                res = (west, south, east, north)
-                _city_bbox_cache[cache_k] = res
-                return res
-    except Exception as exc:
-        logger.debug("City bbox lookup failed for %s: %s", city_hint, exc)
+        attempts.append({"q": city_hint, "format": "jsonv2", "limit": 1, "countrycodes": country_code.lower()})
+    attempts.append({"q": city_hint, "format": "jsonv2", "limit": 1})
+    for params in attempts:
+        try:
+            r = requests.get(
+                "https://nominatim.openstreetmap.org/search",
+                params=params,
+                headers={"User-Agent": "Findix24/3.6 (Overpass B2B Discovery)"},
+                timeout=8,
+            )
+            if r.status_code == 200 and r.json():
+                bb = r.json()[0].get("boundingbox")
+                if isinstance(bb, list) and len(bb) == 4:
+                    south, north, west, east = float(bb[0]), float(bb[1]), float(bb[2]), float(bb[3])
+                    clat = (south + north) / 2.0
+                    clng = (west + east) / 2.0
+                    if (north - south) > 0.45:
+                        south, north = clat - 0.18, clat + 0.18
+                    if (east - west) > 0.55:
+                        west, east = clng - 0.22, clng + 0.22
+                    res = (west, south, east, north)
+                    _city_bbox_cache[cache_k] = res
+                    return res
+        except Exception as exc:
+            logger.debug("City bbox lookup failed for %s: %s", city_hint, exc)
     return None
 
 
