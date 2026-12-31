@@ -444,16 +444,25 @@ html, body {
   flex: 1 1 200px;
   min-width: 150px;
   max-width: 280px;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.bx-search-wrap:focus-within {
+  border-color: rgba(110, 231, 183, 0.72);
+  background: rgba(4, 15, 38, 0.78);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
 }
 .bx-search-wrap svg { color: #e2eeff; flex-shrink: 0; }
-.bx-search-wrap input {
-  border: 0;
-  background: transparent;
+.bx-search-wrap input,
+.bx-search-wrap input:focus,
+.bx-search-wrap input:focus-visible {
+  border: 0 !important;
+  background: transparent !important;
   padding: 7px 0;
   width: 100%;
   font-size: 12.5px;
   color: #ffffff;
-  outline: none;
+  outline: none !important;
+  box-shadow: none !important;
 }
 .bx-search-wrap input::placeholder { color: #e6f0ff; opacity: 1; }
 
@@ -1634,6 +1643,50 @@ table.bx-table tr:hover td { background: #f8fbff; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.team-shell {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.team-rail,
+.team-main,
+.card {
+  min-width: 0;
+}
+.team-composer .toolbar-row {
+  flex-wrap: wrap;
+}
+.team-composer .toolbar-row input[type="text"] {
+  min-width: 180px;
+}
+.team-wa-bar input[type="url"] {
+  min-width: 180px;
+}
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hook-explainer {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #f4f9ff 0%, #edf4fc 100%);
+  border: 1px solid #d0e1f5;
+  color: #1f3350;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.map-pipeline-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 .team-main {
   display: flex;

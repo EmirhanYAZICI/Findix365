@@ -8,6 +8,8 @@
     hubCat: "crm",
     crmMode: "kanban",
     crmStageFilter: "All",
+    crmGroupFilter: "All",
+    mapStageFilter: "All",
     crmSortKey: "score",
     crmSortDir: -1,
     selectedLeads: new Set(),
@@ -362,10 +364,20 @@
 
   function applyStaticI18n() {
     const lang = currentLang();
+    if (document.documentElement) document.documentElement.lang = lang;
+    const isTr = lang === "tr";
     const btnTr = $("btnLangTr");
     const btnEn = $("btnLangEn");
-    if (btnTr) btnTr.classList.toggle("active", lang === "tr");
-    if (btnEn) btnEn.classList.toggle("active", lang === "en");
+    if (btnTr) btnTr.classList.toggle("active", isTr);
+    if (btnEn) btnEn.classList.toggle("active", !isTr);
+    if ($("newLeadTitle")) $("newLeadTitle").textContent = isTr ? "Yeni CRM Kaydı Ekle" : "Add CRM Lead";
+    if ($("btnCancelNewLead")) $("btnCancelNewLead").textContent = isTr ? "Vazgeç" : "Cancel";
+    if ($("btnCloseDrawer")) $("btnCloseDrawer").textContent = isTr ? "Kapat" : "Close";
+    if ($("authDialogTitle")) $("authDialogTitle").textContent = isTr ? "Yerel Kullanıcı Girişi" : "Local Workspace Operator";
+    if ($("authDialogSub")) $("authDialogSub").textContent = isTr ? "Yerel SQLite kullanıcı hesabıyla giriş yapın veya yeni kullanıcı ekleyin." : "Sign in or register a local SQLite operator account.";
+    if ($("authTabLogin")) $("authTabLogin").textContent = isTr ? "Giriş Yap" : "Sign In";
+    if ($("authTabRegister")) $("authTabRegister").textContent = isTr ? "Kullanıcı Oluştur" : "Create Operator";
+    if ($("btnCloseAuth")) $("btnCloseAuth").textContent = isTr ? "Kapat" : "Close";
 
     if ($("fxWorkStatus")) $("fxWorkStatus").textContent = tr("status_local", "LOCAL");
     if ($("btnStartTour")) $("btnStartTour").textContent = tr("btn_tour", "Tour");
@@ -778,6 +790,7 @@
     const all = filteredLeads();
     const selCount = state.selectedLeads.size;
 
+    const groups = Array.from(new Set(all.map((l) => (l.group_name || "").trim()).filter(Boolean))).sort();
     const toolbar = `
       <div class="crm-toolbar">
         <div class="segmented">
@@ -789,6 +802,11 @@
             <option value="All">${esc(tr("crm_all_stages", "All Stages"))}</option>
             ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.crmStageFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
           </select>
+          <select id="crmGroupFilterSel" aria-label="Filter leads by group">
+            <option value="All">${esc(tr("crm_all_groups", "All Groups"))}</option>
+            ${groups.map((g) => `<option value="${esc(g)}" ${state.crmGroupFilter === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
+          </select>
+          <button id="crmSelectGroupBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("crm_select_group", "Select Group"))}</button>
           <button id="crmAddBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("btn_new_lead", "+ New Lead"))}</button>
           <div class="export-group" role="group" aria-label="Export options">
             <button id="crmExportXlsx" class="btn btn-secondary btn-sm" type="button">XLSX</button>
@@ -818,7 +836,11 @@
       }
     `;
 
-    const visible = all.filter((l) => state.crmStageFilter === "All" || (l.stage || "New") === state.crmStageFilter);
+    const visible = all.filter(
+      (l) =>
+        (state.crmStageFilter === "All" || (l.stage || "New") === state.crmStageFilter) &&
+        (state.crmGroupFilter === "All" || (l.group_name || "").trim() === state.crmGroupFilter)
+    );
 
     if (state.crmMode === "kanban") {
       const stages = state.crmStageFilter === "All" ? bs.stages || [] : [state.crmStageFilter];
@@ -970,6 +992,19 @@
       state.crmStageFilter = e.target.value;
       renderCrm(root);
     };
+    if ($("crmGroupFilterSel")) {
+      $("crmGroupFilterSel").onchange = (e) => {
+        state.crmGroupFilter = e.target.value;
+        renderCrm(root);
+      };
+    }
+    if ($("crmSelectGroupBtn")) {
+      $("crmSelectGroupBtn").onclick = () => {
+        visible.forEach((l) => state.selectedLeads.add(l.business_name));
+        showToast(currentLang() === "tr" ? `${visible.length} kayıt seçildi.` : `Selected ${visible.length} lead(s).`, "info");
+        renderCrm(root);
+      };
+    }
     $("crmAddBtn").onclick = () => $("btnQuickNewLead").click();
     $("crmExportXlsx").onclick = () => window.open("/api/export/crm.xlsx", "_blank");
     $("crmExportCsv").onclick = () => window.open("/api/export/crm.csv", "_blank");
@@ -1191,7 +1226,7 @@
   function renderTeamMessagesHtml(teamState) {
     const msgs = (teamState && teamState.messages) || [];
     if (!msgs.length) {
-      return `<div class="empty-box">No messages in this channel yet. Post an update or assign a task to dispatch to your team WhatsApp group.</div>`;
+      return `<div class="empty-box">${esc(tr("team_empty_msgs", "No messages in this channel yet."))}</div>`;
     }
     const kindTone = (prio) => (prio === "High" ? "badge-danger" : (prio === "Low" ? "badge-muted" : "badge-info"));
     const stTone = (st) => (st === "Completed" ? "badge-ok" : (st === "In Progress" ? "badge-hot" : "badge-muted"));
@@ -1310,7 +1345,7 @@
             </div>
             <div style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
               <div class="kpi-label" style="margin-bottom:6px">${esc(tr("team_create_group_lbl", "Create Channel / Group"))}</div>
-              <input id="tmNewChName" type="text" placeholder="Channel name (e.g. Field Crew)" style="width:100%;margin-bottom:6px" />
+              <input id="tmNewChName" type="text" placeholder="${esc(tr("team_ch_name_ph", "Channel name (e.g. Field Crew)"))}" style="width:100%;margin-bottom:6px" />
               <input id="tmNewChWa" type="url" placeholder="https://chat.whatsapp.com/..." style="width:100%;margin-bottom:6px" />
               <button id="tmAddChBtn" class="btn btn-primary btn-sm" style="width:100%" type="button">${esc(tr("team_create_group_btn", "+ Create Group"))}</button>
             </div>
@@ -1352,16 +1387,16 @@
               <div class="approval-meta">${esc(activeCh.description || "Internal workspace channel")} | Members: ${(activeCh.members || []).length} | Company: ${esc(activeCh.company || bs.active_company)}</div>
             </div>
             <div class="toolbar-row">
-              <button id="tmRefreshBtn" class="btn btn-secondary btn-sm" type="button">Sync Hat</button>
-              ${safeExternalUrl(activeCh.wa_group_link) ? `<a href="${esc(safeExternalUrl(activeCh.wa_group_link))}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">Open Linked WA Group</a>` : ""}
-              ${activeCh.slug && activeCh.slug !== "general" ? `<button id="tmDeleteChBtn" class="btn btn-danger btn-sm" type="button">Delete Channel</button>` : ""}
+              <button id="tmRefreshBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("team_refresh", "Sync"))}</button>
+              ${safeExternalUrl(activeCh.wa_group_link) ? `<a href="${esc(safeExternalUrl(activeCh.wa_group_link))}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">${esc(tr("team_open_wa_group", "Open WA Group"))}</a>` : ""}
+              ${activeCh.slug && activeCh.slug !== "general" ? `<button id="tmDeleteChBtn" class="btn btn-danger btn-sm" type="button">${esc(tr("team_delete", "Delete Channel"))}</button>` : ""}
             </div>
           </div>
 
           <div class="team-wa-bar">
-            <span class="kpi-label" style="margin-right:4px">WhatsApp Group Link</span>
-            <input id="tmWaGroupInput" type="url" value="${esc(activeCh.wa_group_link || "")}" placeholder="https://chat.whatsapp.com/YourEmployeeGroupInvite" style="flex:1;min-width:220px" />
-            <button id="tmSaveWaBtn" class="btn btn-secondary btn-sm" type="button">Save WA Link</button>
+            <span class="kpi-label" style="margin-right:4px">${esc(tr("team_wa_label", "WhatsApp Group Link"))}</span>
+            <input id="tmWaGroupInput" type="url" value="${esc(activeCh.wa_group_link || "")}" placeholder="https://chat.whatsapp.com/YourEmployeeGroupInvite" style="flex:1;min-width:180px" />
+            <button id="tmSaveWaBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("team_wa_save", "Save WA Link"))}</button>
           </div>
 
           <div id="teamMessageStream" class="team-stream" role="region" aria-live="polite">
@@ -1371,38 +1406,39 @@
           <div class="team-composer">
             <div class="team-assign-grid">
               <label style="font-size:11.5px;color:var(--bx-text-2);font-weight:600">
-                Assign Operator
+                ${esc(tr("team_assign_op", "Assign Operator"))}
                 <select id="tmAssignee">
-                  <option value="">General Broadcast</option>
+                  <option value="">${esc(tr("team_broadcast", "General Broadcast"))}</option>
                   ${operators
                     .map((u) => `<option value="${esc(u.username)}">${esc(u.display_name || u.username)}${u.phone ? " (WA)" : ""}</option>`)
                     .join("")}
                 </select>
               </label>
               <label style="font-size:11.5px;color:var(--bx-text-2);font-weight:600">
-                Priority
+                ${esc(tr("team_priority", "Priority"))}
                 <select id="tmPrio">
+                  <option value="">${esc(tr("team_prio_auto", "Auto (from /task)"))}</option>
                   <option value="Normal">Normal</option>
                   <option value="High">High</option>
                   <option value="Low">Low</option>
                 </select>
               </label>
               <label style="font-size:11.5px;color:var(--bx-text-2);font-weight:600">
-                Due Date
+                ${esc(tr("team_due", "Due Date"))}
                 <input id="tmDue" type="date" />
               </label>
               <label style="font-size:11.5px;color:var(--bx-text-2);font-weight:600">
-                Linked CRM Lead
+                ${esc(tr("team_linked_lead", "Linked CRM Lead"))}
                 <select id="tmLead">
-                  <option value="">None</option>
+                  <option value="">${esc(tr("team_none", "None"))}</option>
                   ${leads.slice(0, 60).map((l) => `<option value="${esc(l.business_name)}">${esc(l.business_name)}</option>`).join("")}
                 </select>
               </label>
             </div>
             <div class="toolbar-row">
-              <input id="tmBodyInput" type="text" placeholder="Type update or '/task @user Confirm spec sheet due:2026-05-20 #high'..." style="flex:1" />
-              <button id="tmSendBtn" class="btn btn-primary" type="button">Send Message</button>
-              <button id="tmAssignBtn" class="btn btn-teal" type="button">Assign Task &amp; WA</button>
+              <input id="tmBodyInput" type="text" placeholder="${esc(tr("team_msg_placeholder", "Type update or '/task @user Confirm spec #high'..."))}" style="flex:1 1 220px" />
+              <button id="tmSendBtn" class="btn btn-primary" type="button">${esc(tr("team_send_btn", "Send Message"))}</button>
+              <button id="tmAssignBtn" class="btn btn-teal" type="button">${esc(tr("team_assign_btn", "Assign Task & WA"))}</button>
             </div>
           </div>
         </div>
@@ -1503,16 +1539,17 @@
       const txt = $("tmBodyInput").value.trim();
       if (!txt) return showToast("Write a message or task instruction first.", true);
       try {
-        const res = await apiPost("/api/team/send", {
+        const payload = {
           channel_slug: activeSlug,
           body: txt,
           assignee: $("tmAssignee").value,
-          priority: $("tmPrio").value,
           due_date: $("tmDue").value,
           lead_name: $("tmLead").value,
           create_task: assignMode,
           include_whatsapp: assignMode || Boolean(activeCh.wa_group_link),
-        });
+        };
+        if ($("tmPrio").value) payload.priority = $("tmPrio").value;
+        const res = await apiPost("/api/team/send", payload);
         state.bootstrap.team = res.team;
         state.bootstrap.tasks = res.tasks;
         state.bootstrap.open_task_count = res.open_count;
@@ -1716,11 +1753,14 @@
               <label>Channel Name *<input id="chName" type="text" placeholder="e.g. Company Storefront or Trendyol TR" /></label>
               <label>Connector Type
                 <select id="chType">
-                  <option value="website">Company Website / Webhook</option>
+                  <option value="website">Web Sitesi / Webhook</option>
                   <option value="woocommerce">WooCommerce Store REST</option>
                   <option value="trendyol">Trendyol Seller API</option>
+                  <option value="hepsiburada">Hepsiburada Merchant API</option>
+                  <option value="n11">n11 Seller API</option>
+                  <option value="shopier">Shopier REST / Webhook</option>
                   <option value="logo_erp">Logo Objects REST API</option>
-                  <option value="custom_api">Custom Admin Store API</option>
+                  <option value="custom_api">Özel Admin Store API</option>
                 </select>
               </label>
               <label>Website or API Base URL<input id="chUrl" type="url" placeholder="https://mystore.com or https://apigw.trendyol.com" /></label>
@@ -1784,7 +1824,7 @@
                       <td>
                         <div class="toolbar-row">
                           <button type="button" class="btn btn-secondary btn-sm ch-test-btn" data-slug="${esc(c.slug)}">Test</button>
-                          ${c.channel_type === "trendyol" ? `<button type="button" class="btn btn-secondary btn-sm ch-dry-btn" data-slug="${esc(c.slug)}">Dry-Run</button>` : ""}
+                          ${["trendyol", "hepsiburada", "n11", "shopier"].includes(c.channel_type) ? `<button type="button" class="btn btn-secondary btn-sm ch-dry-btn" data-slug="${esc(c.slug)}">Dry-Run</button>` : ""}
                           <button type="button" class="btn btn-teal btn-sm ch-sync-btn" data-slug="${esc(c.slug)}">Sync Now</button>
                           <button type="button" class="btn btn-danger btn-sm ch-del-btn" data-slug="${esc(c.slug)}">Del</button>
                         </div>
@@ -2155,34 +2195,47 @@
     root.innerHTML = `
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><h3 class="card-title">B2B Lead Discovery</h3></div>
+          <div class="card-head"><h3 class="card-title">${esc(tr("sc_title", "B2B Lead Discovery"))}</h3></div>
           <label class="full-label">
-            Search Queries (one per line)
-            <textarea id="scQueries" rows="4" placeholder="Architecture studio ${esc(defaultCity)}&#10;Commercial interior design ${esc(defaultCity)}">Architecture studio ${esc(defaultCity)}</textarea>
+            ${esc(tr("sc_queries_lbl", "Ordered Queries & Quotas (Query | Count per line)"))}
+            <textarea id="scQueries" rows="5" placeholder="Mimarlık ofisi İstanbul | 25&#10;Interior design Berlin | 20&#10;Architecture studio Dubai | 15">Architecture studio ${esc(defaultCity)} | 15</textarea>
           </label>
           <div class="form-grid" style="margin-top:10px">
-            <label>Discovery Engine
+            <label>${esc(tr("sc_region_lbl", "Target Country / Language"))}
+              <select id="scRegion">
+                <option value="TR:tr">Türkiye (TR / tr)</option>
+                <option value="DE:de">Almanya / Germany (DE / de)</option>
+                <option value="GB:en">İngiltere / UK (GB / en)</option>
+                <option value="US:en">ABD / USA (US / en)</option>
+                <option value="AE:en">BAE / Dubai (AE / en)</option>
+                <option value="FR:fr">Fransa / France (FR / fr)</option>
+                <option value="NL:nl">Hollanda / Netherlands (NL / nl)</option>
+                <option value="IT:it">İtalya / Italy (IT / it)</option>
+                <option value="ES:es">İspanya / Spain (ES / es)</option>
+              </select>
+            </label>
+            <label>${esc(tr("sc_engine_lbl", "Discovery Engine"))}
               <select id="scEngine">
-                <option value="osm">OpenStreetMap (Keyless Overpass)</option>
+                <option value="osm">OpenStreetMap (Ücretsiz / Anahtarsız)</option>
                 <option value="maps">Google Maps (Selenium)</option>
               </select>
             </label>
-            <label>Quota per Query
-              <input id="scQuota" type="number" min="1" max="80" value="15" />
+            <label>${esc(tr("sc_quota_lbl", "Default Quota"))}
+              <input id="scQuota" type="number" min="1" max="100" value="15" />
             </label>
           </div>
-          <label class="check-line"><input id="scAutoSave" type="checkbox" checked /> Automatically upsert discovered leads into SQLite CRM</label>
+          <label class="check-line"><input id="scAutoSave" type="checkbox" checked /> ${esc(tr("sc_autosave_lbl", "Automatically upsert discovered leads into SQLite CRM"))}</label>
           <div class="toolbar-row" style="margin-top:12px">
-            <button id="scStartBtn" class="btn btn-primary" type="button" ${st.running ? "disabled" : ""}>Start Discovery</button>
-            <button id="scStopBtn" class="btn btn-danger" type="button" ${st.running ? "" : "disabled"}>Stop</button>
+            <button id="scStartBtn" class="btn btn-primary" type="button" ${st.running ? "disabled" : ""}>${esc(tr("sc_start_btn", "Start Discovery"))}</button>
+            <button id="scStopBtn" class="btn btn-danger" type="button" ${st.running ? "" : "disabled"}>${esc(tr("sc_stop_btn", "Stop"))}</button>
           </div>
           <p class="status-note" id="scStatusLine" style="margin-top:10px">${esc(st.status || "Idle")}</p>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Discovered Candidates (${items.length})</h3>
-            <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">View on 3D Map</button>
+            <h3 class="card-title">${esc(tr("sc_results_title", "Discovered Candidates"))} (${items.length})</h3>
+            <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "View on 3D Map"))}</button>
           </div>
           <div class="table-wrap">
             <table class="bx-table">
@@ -2208,10 +2261,14 @@
 
     $("scStartBtn").onclick = async () => {
       try {
+        const regVal = ($("scRegion") && $("scRegion").value) || "TR:tr";
+        const [searchCountry, searchLang] = regVal.split(":");
         const res = await apiPost("/api/scrape/start", {
           queries: $("scQueries").value,
           engine: $("scEngine").value,
           count: Number($("scQuota").value || 15),
+          search_country: searchCountry || "TR",
+          search_lang: searchLang || "tr",
           auto_save: $("scAutoSave").checked,
         });
         state.bootstrap.scrape_status = res.status;
@@ -2246,25 +2303,37 @@
 
   // ── 6. OpenFreeMap 3D Territory View ────────────────────────
   function renderMap(root) {
-    const leads = state.bootstrap.leads || [];
+    const bs = state.bootstrap || {};
+    const allLeads = bs.leads || [];
+    const leads = allLeads.filter((l) => state.mapStageFilter === "All" || (l.stage || "New") === state.mapStageFilter);
+    const geoLeads = leads.filter((l) => l.lat != null && l.lng != null);
     root.innerHTML = `
       <div class="card" style="margin-bottom:12px">
-        <div class="crm-toolbar" style="margin-bottom:0">
+        <div class="map-pipeline-bar">
           <div class="toolbar-row">
+            <select id="mapStageSel" aria-label="Filter map pins by stage">
+              <option value="All">${esc(tr("map_all_stages", "All Stages"))}</option>
+              ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.mapStageFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
+            </select>
             <select id="mapFocusSel">
-              <option value="">Select lead to focus...</option>
+              <option value="">${esc(tr("map_focus_ph", "Select lead to focus..."))}</option>
               ${leads.map((l) => `<option value="${esc(l.business_name)}">${esc(l.business_name)}</option>`).join("")}
             </select>
-            <button id="mapFocusBtn" class="btn btn-primary btn-sm" type="button">Focus</button>
-            <button id="mapRouteBtn" class="btn btn-teal btn-sm" type="button">Compute Nearest Route</button>
-            <button id="mapGeocodeBtn" class="btn btn-secondary btn-sm" type="button">Geocode Missing</button>
+            <button id="mapFocusBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("map_focus_btn", "Focus"))}</button>
+            <button id="mapRouteBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("map_route_btn", "Nearest Route"))}</button>
+            <button id="mapGeocodeBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("map_geocode_btn", "Geocode Missing"))}</button>
+            <button id="mapEnqueueBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("map_enqueue_btn", "Enqueue Visible"))} (${geoLeads.length})</button>
           </div>
-          <a href="/map-viewer" target="_blank" class="btn btn-secondary btn-sm">Open Fullscreen Map</a>
+          <a href="/map-viewer" target="_blank" class="btn btn-secondary btn-sm">${esc(tr("map_open_fs", "Open Fullscreen Map"))}</a>
         </div>
       </div>
       <iframe id="mapFrame" class="map-frame" src="/map-viewer?t=${Date.now()}" title="OpenFreeMap 3D Territory Viewer"></iframe>
     `;
 
+    $("mapStageSel").onchange = (e) => {
+      state.mapStageFilter = e.target.value;
+      renderMap(root);
+    };
     $("mapFocusBtn").onclick = async () => {
       const name = $("mapFocusSel").value;
       const lead = leads.find((l) => l.business_name === name);
@@ -2273,13 +2342,24 @@
       $("mapFrame").contentWindow.location.reload();
     };
     $("mapRouteBtn").onclick = async () => {
-      const res = await apiPost("/api/map/route", {});
-      showToast(`Route planned across ${res.count} geocoded stops.`);
+      const res = await apiPost("/api/map/route", { names: geoLeads.map((l) => l.business_name) });
+      showToast(currentLang() === "tr" ? `${res.count} durak için en kısa rota oluşturuldu (${res.total_km || 0} km).` : `Route planned across ${res.count} stops.`, "success");
       $("mapFrame").contentWindow.location.reload();
     };
     $("mapGeocodeBtn").onclick = async () => {
       await apiPost("/api/map/geocode-missing", { limit: 25 });
-      showToast("Background geocoding started.");
+      showToast(currentLang() === "tr" ? "Eksik konumlar arka planda çözümleniyor." : "Background geocoding started.");
+    };
+    $("mapEnqueueBtn").onclick = async () => {
+      const eligible = geoLeads.filter((l) => (l.email || "").trim());
+      if (!eligible.length) return showToast(currentLang() === "tr" ? "E-postası olan konumlu kayıt bulunamadı." : "No geocoded leads with email found.", true);
+      try {
+        const res = await apiPost("/api/mail/queue/enqueue", { items: eligible });
+        showToast(currentLang() === "tr" ? `${res.added_report ? res.added_report.added : eligible.length} kayıt mail kuyruğuna eklendi.` : `Enqueued ${eligible.length} mapped leads.`, "success");
+        await refreshBootstrap();
+      } catch (err) {
+        showToast(err.message, true);
+      }
     };
   }
 
@@ -2883,19 +2963,19 @@
 
     root.innerHTML = `
       <div class="card" style="margin-bottom:14px">
-        <div class="card-head"><h3 class="card-title">Regional Competitor Discovery &amp; PDF Report</h3></div>
+        <div class="card-head"><h3 class="card-title">${esc(tr("rk_title", "Regional Competitor Discovery & PDF Report"))}</h3></div>
         <div class="toolbar-row">
-          <input id="rkQuery" type="text" placeholder="Niche query (e.g. Architecture studio)" value="${esc(cs.query || "")}" style="flex:1" />
-          <input id="rkCity" type="text" placeholder="City" value="${esc(cs.city || defaultCity)}" style="width:180px" />
-          <button id="rkStartBtn" class="btn btn-primary" type="button" ${cs.running ? "disabled" : ""}>Audit Competitors</button>
-          <a href="/api/competitors/pdf-download" target="_blank" class="btn btn-secondary">Export PDF Report</a>
+          <input id="rkQuery" type="text" placeholder="${esc(tr("rk_query_ph", "Niche query"))}" value="${esc(cs.query || "")}" style="flex:1 1 200px;min-width:160px" />
+          <input id="rkCity" type="text" placeholder="${esc(tr("rk_city_ph", "City"))}" value="${esc(cs.city || defaultCity)}" style="width:170px;min-width:130px" />
+          <button id="rkStartBtn" class="btn btn-primary" type="button" ${cs.running ? "disabled" : ""}>${esc(tr("rk_start_btn", "Audit Competitors"))}</button>
+          <a href="/api/competitors/pdf-download" target="_blank" class="btn btn-secondary">${esc(tr("rk_pdf_btn", "Export PDF"))}</a>
         </div>
         <p class="status-note" style="margin-top:8px">${esc(cs.status || "Idle")}</p>
       </div>
       <div class="card">
         <div class="table-wrap">
           <table class="bx-table">
-            <thead><tr><th>Competitor</th><th>Rating</th><th>Website</th><th>Strengths</th></tr></thead>
+            <thead><tr><th>${esc(tr("rk_th_comp", "Competitor"))}</th><th>${esc(tr("rk_th_rating", "Rating"))}</th><th>${esc(tr("rk_th_web", "Website"))}</th><th>${esc(tr("rk_th_str", "Strengths"))}</th></tr></thead>
             <tbody>
               ${items
                 .map(
@@ -2906,7 +2986,7 @@
                     <td>${esc((it.strengths || []).join(", ") || "-")}</td>
                   </tr>`
                 )
-                .join("") || `<tr><td colspan="4">Run a regional audit to inspect competitors and push pins to OpenFreeMap.</td></tr>`}
+                .join("") || `<tr><td colspan="4">${esc(tr("rk_empty", "Run a regional audit to inspect competitors and push pins to OpenFreeMap."))}</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -3009,15 +3089,14 @@
     const tierLabel = (tier) => (tier === "ready" ? tr("tier_ready", "Ready") : tier === "bridge" ? tr("tier_bridge", "Webhook / Bridge") : tr("tier_enterprise", "Enterprise / Closed"));
 
     root.innerHTML = `
-      <div class="int-summary-row">
+      <div class="int-summary-row" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_all", "All"))}</div><div class="kpi-value">${counts.total || 0}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_ready", "Ready / Built-in"))}</div><div class="kpi-value" style="color:var(--bx-ok)">${counts.ready || 0}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_bridge", "Webhook / API Bridge"))}</div><div class="kpi-value" style="color:#436c9e">${counts.bridge || 0}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_enterprise", "Enterprise / Closed"))}</div><div class="kpi-value" style="color:#718299">${counts.enterprise || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_ready", "Ready"))}</div><div class="kpi-value" style="color:var(--bx-ok)">${counts.ready || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_bridge", "Webhook"))}</div><div class="kpi-value" style="color:#436c9e">${counts.bridge || 0}</div></div>
       </div>
 
       <div class="card">
-        <div class="card-head">
+        <div class="card-head" style="flex-wrap:wrap;gap:10px">
           <div>
             <h3 class="card-title">${esc(tr("int_title", "Integrations Catalog"))}</h3>
             <p class="status-note" style="margin:4px 0 0">${esc(tr("int_subtitle", ""))}</p>
@@ -3025,9 +3104,11 @@
           <div class="segmented">
             <button type="button" class="int-tier-btn ${state.intTier === "all" ? "active" : ""}" data-tier="all">${esc(tr("int_filter_all", "All"))}</button>
             <button type="button" class="int-tier-btn ${state.intTier === "ready" ? "active" : ""}" data-tier="ready">${esc(tr("int_filter_ready", "Ready"))}</button>
-            <button type="button" class="int-tier-btn ${state.intTier === "bridge" ? "active" : ""}" data-tier="bridge">${esc(tr("int_filter_bridge", "Bridge"))}</button>
-            <button type="button" class="int-tier-btn ${state.intTier === "enterprise" ? "active" : ""}" data-tier="enterprise">${esc(tr("int_filter_enterprise", "Enterprise"))}</button>
+            <button type="button" class="int-tier-btn ${state.intTier === "bridge" ? "active" : ""}" data-tier="bridge">${esc(tr("int_filter_bridge", "Webhook"))}</button>
           </div>
+        </div>
+        <div class="hook-explainer">
+          <strong>${esc(tr("int_hook_title", "What is a Hook (Webhook)?"))}</strong> ${esc(tr("int_hook_body", ""))}
         </div>
         <div class="int-grid">
           ${items

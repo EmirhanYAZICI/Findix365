@@ -674,13 +674,14 @@ class WebWorkstationTests(unittest.TestCase):
         preset_ids = {p["id"] for p in presets}
         self.assertTrue({"zoho_com", "zoho_eu", "zoho_in", "gmail", "office365"}.issubset(preset_ids))
 
-        # Integrations catalog lists ready, bridge, and enterprise tiers
+        # Integrations catalog contains only configurable ready/bridge connectors (incl. Hepsiburada, n11, Shopier)
         cat = self._get_json("/api/integrations/catalog")
-        self.assertGreater(cat["counts"]["ready"], 5)
-        self.assertGreater(cat["counts"]["bridge"], 3)
-        self.assertGreater(cat["counts"]["enterprise"], 3)
+        self.assertGreater(cat["counts"]["ready"], 10)
+        self.assertGreater(cat["counts"]["bridge"], 2)
+        self.assertEqual(cat["counts"]["enterprise"], 0)
         ids = {it["id"] for it in cat["items"]}
-        self.assertTrue({"zoho_mail", "logo_erp", "trendyol", "whatsapp", "slack", "sap"}.issubset(ids))
+        self.assertTrue({"zoho_mail", "logo_erp", "trendyol", "hepsiburada", "n11", "shopier", "whatsapp", "slack"}.issubset(ids))
+        self.assertFalse({"sap", "oracle", "okta", "job_boards"}.intersection(ids))
 
         # Webhook tester rejects loopback/private targets (SSRF guard)
         bad_wh = urllib.request.Request(
@@ -731,7 +732,7 @@ class WebWorkstationTests(unittest.TestCase):
             self.assertEqual(resp.headers.get("Content-Encoding"), "gzip")
             self.assertIn("X-Response-Time-Ms", resp.headers)
             payload = json.loads(gzip.decompress(resp.read()).decode("utf-8"))
-            self.assertEqual(payload["counts"]["total"], 32)
+            self.assertEqual(payload["counts"]["total"], 20)
 
         # 3. Webhook redirect handler blocks redirects to loopback / private IPs
         handler = _SafeRedirectHandler()
@@ -828,7 +829,8 @@ class WebWorkstationTests(unittest.TestCase):
                 vpath,
                 [{"business_name": "Safe Co", "website": "https://safe.example\r\nEMAIL:evil@attacker.example"}],
             )
-            txt = open(vpath, "r", encoding="utf-8").read()
+            with open(vpath, "r", encoding="utf-8") as vf:
+                txt = vf.read()
             self.assertNotIn("\r\nEMAIL:evil@attacker.example", txt)
 
         # 8. /api/chat/ask filters out client-injected system role messages
@@ -844,6 +846,19 @@ class WebWorkstationTests(unittest.TestCase):
             )
             passed_hist = mock_chat.call_args[0][1]
             self.assertTrue(all(m["role"] in ("user", "assistant") for m in passed_hist))
+
+        # 9. Hepsiburada, n11, and Shopier dry-run marketplace connectors
+        self._post_json("/api/inventory/items", {"sku": "TR-MP-1", "barcode": "8690009990001", "name": "Test Item", "quantity": 12, "sale_price": 250})
+        for slug, ctype, expected_host in (
+            ("hb-store", "hepsiburada", "listing-external.hepsiburada.com"),
+            ("n11-store", "n11", "api.n11.com"),
+            ("shopier-store", "shopier", "api.shopier.com"),
+        ):
+            self._post_json("/api/inventory/channels", {"slug": slug, "name": slug, "channel_type": ctype})
+            res = self._post_json("/api/inventory/sync-channel", {"slug": slug, "dry_run": True})
+            self.assertTrue(res["ok"])
+            self.assertIn(expected_host, res["details"]["endpoint"])
+            self.assertGreaterEqual(res["details"]["count"], 1)
 
 
 if __name__ == "__main__":
