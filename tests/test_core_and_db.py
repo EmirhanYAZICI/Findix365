@@ -24,7 +24,7 @@ class PathsAndEnvConfigTests(unittest.TestCase):
             fake_exe_dir = os.path.join(tmp, "app_dist")
             os.makedirs(fake_meipass, exist_ok=True)
             os.makedirs(fake_exe_dir, exist_ok=True)
-            fake_exe = os.path.join(fake_exe_dir, "Findix24.exe")
+            fake_exe = os.path.join(fake_exe_dir, "Findix365.exe")
 
             with patch.object(sys, "frozen", True, create=True), \
                  patch.object(sys, "_MEIPASS", fake_meipass, create=True), \
@@ -235,22 +235,27 @@ class DesktopLauncherAndLoggerTests(unittest.TestCase):
 
     def test_pyinstaller_spec_and_gitignore_hygiene(self):
         root = Path(__file__).resolve().parent.parent
-        spec_txt = (root / "Findix24.spec").read_text(encoding="utf-8")
+        spec_txt = (root / "Findix365.spec").read_text(encoding="utf-8")
         for required in (
             "src/web/static",
             "assets/map_viewer",
             "assets/fonts",
+            "assets/brand",
             "src.services.inventory_sync",
             "src.services.team_chat",
+            "src.services.ai_assistant",
+            "src.services.seo_tracker",
             "pandas",
             "selenium.webdriver",
             "webdriver_manager.chrome",
             "reportlab.pdfbase.ttfonts",
+            "findix365.ico",
+            "Findix365",
         ):
             self.assertIn(required, spec_txt)
 
         gitignore_txt = (root / ".gitignore").read_text(encoding="utf-8")
-        for rule in ("channel_credentials.json", "exports/", "logos/", "!Findix24.spec"):
+        for rule in ("channel_credentials.json", "ai_assistant_config.json", "exports/", "logos/", "!Findix365.spec", ".env.*"):
             self.assertIn(rule, gitignore_txt)
 
 

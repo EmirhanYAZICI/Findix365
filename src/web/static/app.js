@@ -1,4 +1,4 @@
-/* Findix24 Local ERP & CRM Workstation SPA — Clean English UI */
+/* Findix365 — Local-First Open-Source CRM & ERP Platform SPA (Bilingual TR / EN) */
 (function () {
   "use strict";
 
@@ -31,6 +31,7 @@
     logoCacheKey: "",
     logoVersion: 1,
     searchTimer: null,
+    ftsMatchNames: null,
     teamChannel: "general",
     teamPollTimer: null,
     lastTeamHealth: null,
@@ -40,12 +41,23 @@
     intTier: "all",
     tourIndex: 0,
     tourActive: false,
+    guideOpen: false,
     settingsTab: "company",
     lastLogoStats: null,
     lastPerfStats: null,
     lastOptimizeRes: null,
     erpTab: "overview",
     erpData: null,
+    assistantTab: "chat",
+    assistantState: null,
+    assistantChat: [],
+    assistantLastTest: null,
+    importRawText: "",
+    importPreview: null,
+    seoSites: null,
+    seoActiveSiteId: 0,
+    seoLastSiteAudit: null,
+    dbBackups: null,
   };
 
   function tr(key, fallback) {
@@ -65,12 +77,20 @@
     return "$" + n.toLocaleString(currentLang() === "tr" ? "tr-TR" : "en-US", { maximumFractionDigits: 0 });
   }
 
+  function prioLabel(p) {
+    const raw = p || "Normal";
+    if (raw === "High") return tr("prio_high", "High");
+    if (raw === "Low") return tr("prio_low", "Low");
+    return tr("prio_normal", "Normal");
+  }
+
   const NAV_GROUPS = [
     {
       labelKey: "grp_workspace",
       label: "WORKSPACE",
       items: [
         { id: "dashboard", titleKey: "nav_dashboard", title: "Overview", badgeKey: "" },
+        { id: "assistant", titleKey: "nav_assistant", title: "AI Assistant", badgeKey: "" },
         { id: "hub", titleKey: "nav_hub", title: "Tool Hub", badgeKey: "" },
         { id: "team", titleKey: "nav_team", title: "Team Chat", badgeKey: "" },
         { id: "inventory", titleKey: "nav_inventory", title: "Inventory & Sync", badgeKey: "" },
@@ -120,9 +140,16 @@
   const VIEW_SUBTABS = {
     dashboard: [
       { id: "overview", labelKey: "sub_summary", label: "Executive Summary", target: "dashboard" },
+      { id: "assistant", labelKey: "sub_assistant", label: "AI Copilot", target: "assistant" },
       { id: "team", labelKey: "sub_team", label: "Team Chat", target: "team" },
       { id: "crm", labelKey: "sub_crm", label: "CRM Pipeline", target: "crm" },
       { id: "tasks", labelKey: "sub_tasks", label: "Follow-Up Tasks", target: "tasks" },
+    ],
+    assistant: [
+      { id: "assistant", labelKey: "sub_assistant", label: "AI Copilot", target: "assistant" },
+      { id: "overview", labelKey: "sub_summary", label: "Executive Summary", target: "dashboard" },
+      { id: "tasks", labelKey: "sub_tasks", label: "Follow-Up Tasks", target: "tasks" },
+      { id: "crm", labelKey: "sub_crm", label: "CRM Pipeline", target: "crm" },
     ],
     team: [
       { id: "team", labelKey: "sub_channels_dispatch", label: "Channels & Dispatch", target: "team" },
@@ -131,7 +158,7 @@
     ],
     inventory: [
       { id: "stock", labelKey: "sub_inv_stock", label: "Stock & Custom Fields", action: () => setInvTab("stock") },
-      { id: "channels", labelKey: "sub_inv_channels", label: "Websites & Trendyol", action: () => setInvTab("channels") },
+      { id: "channels", labelKey: "sub_inv_channels", label: "Websites & Marketplaces", action: () => setInvTab("channels") },
       { id: "logo", labelKey: "sub_inv_logo", label: "Logo ERP Bridge", action: () => setInvTab("logo") },
       { id: "ledger", labelKey: "sub_inv_ledger", label: "Movement Ledger", action: () => setInvTab("ledger") },
     ],
@@ -145,84 +172,92 @@
       { id: "queue", labelKey: "sub_drip", label: "Drip Queue & IMAP", target: "queue" },
     ],
     seo: [
-      { id: "seo", labelKey: "sub_seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "seo", labelKey: "sub_seo", label: "SEO & Site Tracker", target: "seo" },
       { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
       { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
       { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
       { id: "chat", labelKey: "sub_chat", label: "AI Site Chat", target: "chat" },
     ],
     compare: [
-      { id: "seo", labelKey: "sub_seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "seo", labelKey: "sub_seo", label: "SEO & Site Tracker", target: "seo" },
       { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
       { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
       { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
     ],
     domain: [
-      { id: "seo", labelKey: "sub_seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "seo", labelKey: "sub_seo", label: "SEO & Site Tracker", target: "seo" },
       { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
       { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
       { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
     ],
     competitors: [
-      { id: "seo", labelKey: "sub_seo", label: "SEO & GEO Audit", target: "seo" },
+      { id: "seo", labelKey: "sub_seo", label: "SEO & Site Tracker", target: "seo" },
       { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
       { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
       { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
     ],
   };
 
-  const HUB_CATEGORIES = [
-    {
-      id: "crm",
-      title: "CRM & Pipeline",
-      desc: "Organize prospects, qualify scores, track timelines, and manage follow-up tasks locally.",
-      color: "#0e4a9e",
-      tools: [
-        { title: "Kanban & Pipeline Board", desc: "Move accounts smoothly from New to Won with instant SQLite persistence.", view: "crm" },
-        { title: "Customizable Stock & Sync", desc: "Manage multi-channel SKUs, Logo ERP XML/REST, Trendyol stock, and website webhooks.", view: "inventory" },
-        { title: "Team Chat & WA Dispatch", desc: "Coordinate employees, auto-group teams, and send tasks straight to WhatsApp groups.", view: "team" },
-        { title: "Follow-Up Task Manager", desc: "Track scheduled calls, deadlines, and priority outreach actions.", view: "tasks" },
-        { title: "Executive Overview", desc: "Review pipeline counts, score tiers, and recent outbound activity.", view: "dashboard" },
-        { title: "3D OpenFreeMap Territory", desc: "Inspect lead clusters on vector terrain and build shortest field routes.", view: "map" },
-      ],
-    },
-    {
-      id: "discovery",
-      title: "Discovery & Mapping",
-      desc: "Collect verified local business prospects and inspect geographic territories without paid map keys.",
-      color: "#08306b",
-      tools: [
-        { title: "Google Maps Scraper", desc: "Discover prospects by niche and city with website email crawling.", view: "scrape" },
-        { title: "OpenStreetMap Discovery", desc: "Run zero-key Overpass & Nominatim area queries by bounding box.", view: "scrape" },
-        { title: "OpenFreeMap 3D Viewer", desc: "Switch Liberty, Positron, Dark, Bright, and Fiord styles cleanly.", view: "map" },
-        { title: "Regional Competitor Map", desc: "Audit nearby businesses in the target city and export a PDF brief.", view: "competitors" },
-      ],
-    },
-    {
-      id: "outreach",
-      title: "Email & Deliverability",
-      desc: "Compose spintax B2B proposals, check DNS SPF/DMARC health, and monitor IMAP bounces.",
-      color: "#059669",
-      tools: [
-        { title: "Mail Studio", desc: "Preview Clean Logo, Plain Text, and Newsletter HTML layouts live.", view: "mail" },
-        { title: "Anti-Spam Outbox Queue", desc: "Human-paced SMTP drip queue with daily limits and 7-day cooldown.", view: "queue" },
-        { title: "Manual Handoff & .EML", desc: "Inspect and export RFC-822 drafts for your local mail client.", view: "queue" },
-        { title: "IMAP Reply & Bounce Sync", desc: "Auto-detect bounced domains and incoming prospect replies.", view: "queue" },
-      ],
-    },
-    {
-      id: "intelligence",
-      title: "SEO, GEO & AI Lab",
-      desc: "Benchmark domain authority, AI-citation readiness, traffic sources, and market strategy.",
-      color: "#1251b5",
-      tools: [
-        { title: "SEO & GEO Readiness Audit", desc: "Score Schema markup, llms.txt, structure, and trust signals.", view: "seo" },
-        { title: "Side-by-Side Compare", desc: "Benchmark two websites head-to-head for speed, GEO, and SERP.", view: "compare" },
-        { title: "Domain Age & Authority", desc: "Inspect Wayback age, CommonCrawl footprint, OpenPageRank, and CMS.", view: "domain" },
-        { title: "AI Site Assistant", desc: "Load any public landing page and interrogate its offer with OpenRouter.", view: "chat" },
-      ],
-    },
-  ];
+  function getHubCategories() {
+    const isTr = currentLang() === "tr";
+    return [
+      {
+        id: "crm",
+        title: isTr ? "CRM, Teklif & Kurumsal ERP" : "CRM, Quotes & Enterprise ERP",
+        desc: isTr
+          ? "Müşteri adaylarını, ticari PDF teklifleri, stok/pazaryeri senkronunu, cari/fatura/kasa ERP süreçlerini ve yapay zeka asistanını yönetin."
+          : "Manage leads, commercial PDF quotes, multi-channel stock, accounts/invoices/cashbook ERP modules, and the AI operations copilot.",
+        color: "#0e4a9e",
+        tools: [
+          { title: isTr ? "AI Operasyon Asistanı" : "Operational AI Assistant", desc: isTr ? "Bugünkü işleri, gecikmiş görevleri ve sıcak fırsatları kendi API anahtarınızla veya yerel veri motoruyla sorgulayın." : "Query today's tasks, overdue follow-ups, and pipeline plans with your own API key or the Local Data Engine.", view: "assistant" },
+          { title: isTr ? "Kanban & CRM Satış Hattı" : "Kanban & CRM Pipeline", desc: isTr ? "Fırsatları Yeni aşamasından Kazanıldı aşamasına SQLite FTS5 hızında taşıyın." : "Move deals from New to Won with instant SQLite WAL + FTS5 persistence.", view: "crm" },
+          { title: isTr ? "Ticari Teklif & Proforma PDF" : "Commercial Quotes & PDF", desc: isTr ? "Çok para birimli, KDV/iskonto hesaplı Türkçe/İngilizce kurumsal PDF teklifler üretin." : "Generate multi-currency commercial PDF quotes with automatic Won promotion.", view: "quotes" },
+          { title: isTr ? "Modüler Kurumsal ERP" : "Modular Enterprise ERP", desc: isTr ? "Cari/tedarikçi, satın alma mal kabul, fatura, kasa, İK izin/bordro ve üretim iş emirleri." : "Accounts, Purchase Orders, Invoices, Cashbook, HR payroll/leave, and Work Orders.", view: "erp" },
+          { title: isTr ? "Özelleştirilebilir Stok & Senkron" : "Customizable Stock & Sync", desc: isTr ? "Çok kanallı SKU, Logo ERP XML/REST, Trendyol/Hepsiburada/N11/Shopier ve webhook stok takibi." : "Manage multi-channel SKUs, Logo ERP XML/REST, marketplaces, and website webhooks.", view: "inventory" },
+          { title: isTr ? "Ekip Sohbeti & WhatsApp Görev" : "Team Chat & WA Dispatch", desc: isTr ? "Departman kanalları oluşturun ve çalışanlara tek kaynaktan WhatsApp görev mesajı aktarın." : "Coordinate employees in channels and dispatch assignments straight to WhatsApp groups.", view: "team" },
+        ],
+      },
+      {
+        id: "discovery",
+        title: isTr ? "Müşteri Keşfi & 3D Harita" : "Discovery & 3D Mapping",
+        desc: isTr
+          ? "Ücretli harita anahtarı olmadan doğrulanmış B2B firmalar keşfedin, CSV/JSON listeleri mükerrer kontrolüyle aktarın ve saha rotası çıkarın."
+          : "Discover B2B prospects without paid map keys, validate/deduplicate CSV imports, and build 3D field routes.",
+        color: "#08306b",
+        tools: [
+          { title: isTr ? "Overpass Pro & Harita Keşfi" : "Overpass Pro & Maps Discovery", desc: isTr ? "Sektör ve şehre göre yurt içi/yurt dışı firma keşfi ve doğrulamalı CSV/JSON içe aktarım." : "Discover prospects worldwide by sector and city with validated CSV/JSON import preview.", view: "scrape" },
+          { title: isTr ? "OpenFreeMap 3D Bölge Haritası" : "OpenFreeMap 3D Territory", desc: isTr ? "Müşteri kümelerini 3D vektör haritada inceleyin ve en kısa ziyaret rotasını hesaplayın." : "Inspect lead clusters on 3D vector terrain and compute shortest multi-stop routes.", view: "map" },
+          { title: isTr ? "Bölgesel Rakip Analizi & PDF" : "Regional Competitor Audit", desc: isTr ? "Hedef şehirdeki rakipleri denetleyin ve PDF analiz raporu indirin." : "Audit nearby competitors in any target city and export a PDF brief.", view: "competitors" },
+        ],
+      },
+      {
+        id: "outreach",
+        title: isTr ? "E-posta & Gönderim Güvenliği" : "Email & Deliverability",
+        desc: isTr
+          ? "Spintax B2B e-postalar hazırlayın, DNS SPF/DMARC sağlığını ölçün ve IMAP yanıt/bounce takibi yapın."
+          : "Compose spintax B2B proposals, verify DNS SPF/DMARC health, and monitor IMAP replies and bounces.",
+        color: "#059669",
+        tools: [
+          { title: isTr ? "Mail Stüdyosu" : "Mail Studio", desc: isTr ? "Logolu HTML ve sade metin şablonlarını canlı önizleme ve spam testiyle hazırlayın." : "Preview Clean Logo and Plain Text layouts live with built-in spam risk scoring.", view: "mail" },
+          { title: isTr ? "Aralıklı Gönderim Kuyruğu & IMAP" : "Drip Outbox Queue & IMAP", desc: isTr ? "Günlük kota, 7 gün koruma, .EML dışa aktarım ve otomatik bounce engelleme." : "Human-paced SMTP drip queue with daily quotas, 7-day cooldown, .EML export, and IMAP sync.", view: "queue" },
+        ],
+      },
+      {
+        id: "intelligence",
+        title: isTr ? "SEO Takibi, GEO & Açık İstihbarat" : "SEO Tracker, GEO & Open Intel",
+        desc: isTr
+          ? "Kendi web sitelerinizi bağlayıp açık kaynak araçlarla SEO/SSL/DNS skor değişimini izleyin ve rakip siteleri kıyaslayın."
+          : "Connect your own websites for continuous open-source SEO/TLS/DNS tracking and benchmark competitors.",
+        color: "#0891b2",
+        tools: [
+          { title: isTr ? "SEO, GEO & Kendi Sitemi Takip" : "SEO, GEO & Own-Site Tracker", desc: isTr ? "Kendi sitelerinizi bağlayın; Schema.org, Sitemap, TLS süresi, DNS ve geçmiş skor farkını (Δ) izleyin." : "Track your own sites with Schema.org, Sitemap, TLS expiry, Cloudflare DoH, and score deltas.", view: "seo" },
+          { title: isTr ? "Yan Yana Firma Kıyası" : "Side-by-Side Compare", desc: isTr ? "İki web sitesini hız, GEO, otorite ve e-posta altyapısı açısından karşılaştırın." : "Benchmark two websites head-to-head across speed, GEO, authority, and DNS.", view: "compare" },
+          { title: isTr ? "Alan Adı & Kişi İstihbaratı" : "Domain & People Intelligence", desc: isTr ? "RDAP yaşı, CommonCrawl, crt.sh alt alan adları, Tranco 1M ve açık iletişim kişileri." : "Inspect RDAP age, CommonCrawl, crt.sh subdomains, Tranco 1M, and public contacts.", view: "domain" },
+          { title: isTr ? "AI Web Sitesi Araştırması" : "AI Website Research Chat", desc: isTr ? "Herhangi bir açık web sayfasını yükleyip satış konumlandırma soruları sorun." : "Load any public landing page and ask positioning or sales questions.", view: "chat" },
+        ],
+      },
+    ];
+  }
 
   function $(id) {
     return document.getElementById(id);
@@ -260,6 +295,7 @@
   function navSvg(id) {
     const map = {
       dashboard: '<rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect>',
+      assistant: '<path d="M12 2a4 4 0 0 1 4 4v1h2a2 2 0 0 1 2 2v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4z"></path><circle cx="9" cy="13" r="1.2"></circle><circle cx="15" cy="13" r="1.2"></circle><path d="M9 17h6"></path>',
       hub: '<circle cx="12" cy="12" r="3"></circle><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"></path>',
       crm: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
       quotes: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line>',
@@ -375,54 +411,104 @@
   function filteredLeads() {
     const q = ($("globalSearch").value || "").trim().toLowerCase();
     const leads = (state.bootstrap && state.bootstrap.leads) || [];
+    if (!q) return leads;
+    const ftsSet = state.ftsMatchNames;
     return leads.filter((l) => {
-      if (!q) return true;
+      if (ftsSet && ftsSet.has(l.business_name)) return true;
       return (
         (l.business_name || "").toLowerCase().includes(q) ||
         (l.email || "").toLowerCase().includes(q) ||
+        (l.phone || "").toLowerCase().includes(q) ||
         (l.website || "").toLowerCase().includes(q) ||
         (l.address || "").toLowerCase().includes(q) ||
+        (l.notes || "").toLowerCase().includes(q) ||
+        (l.tags || "").toLowerCase().includes(q) ||
         (l.stage || "").toLowerCase().includes(q)
       );
     });
   }
 
+  function applyDomI18n(scope) {
+    const rootEl = scope || document;
+    rootEl.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.getAttribute("data-i18n");
+      if (key) el.textContent = tr(key, el.textContent);
+    });
+    rootEl.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-placeholder");
+      if (key) el.setAttribute("placeholder", tr(key, el.getAttribute("placeholder") || ""));
+    });
+    rootEl.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-title");
+      if (key) {
+        const txt = tr(key, "");
+        if (txt) {
+          el.setAttribute("data-tip", txt);
+          el.setAttribute("title", txt);
+        }
+      }
+    });
+  }
+
+  function updateModuleGuideBar() {
+    const bar = $("fxModuleGuideBar");
+    const btn = $("btnToggleModuleGuide");
+    if (!bar) return;
+    if (btn) btn.classList.toggle("active", Boolean(state.guideOpen));
+    if (!state.guideOpen) {
+      bar.hidden = true;
+      return;
+    }
+    const g = window.FindixI18n && typeof window.FindixI18n.getModuleGuide === "function"
+      ? window.FindixI18n.getModuleGuide(state.view)
+      : null;
+    if (!g) {
+      bar.hidden = true;
+      return;
+    }
+    const isTr = currentLang() === "tr";
+    bar.hidden = false;
+    bar.innerHTML = `
+      <div class="fx-guide-head">
+        <strong>${esc(g.title)}</strong>
+        <button type="button" id="btnCloseGuideBar" class="btn btn-secondary btn-sm">${esc(tr("btn_close", isTr ? "Kapat" : "Close"))}</button>
+      </div>
+      <div class="fx-guide-steps">
+        ${(g.steps || []).map((st, i) => `<div class="fx-guide-step"><span class="fx-guide-num">${i + 1}</span><span>${esc(st)}</span></div>`).join("")}
+      </div>
+    `;
+    const closeBtn = $("btnCloseGuideBar");
+    if (closeBtn) {
+      closeBtn.onclick = () => {
+        state.guideOpen = false;
+        updateModuleGuideBar();
+      };
+    }
+  }
+
   function applyStaticI18n() {
     const lang = currentLang();
-    if (document.documentElement) document.documentElement.lang = lang;
+    if (document.documentElement) {
+      document.documentElement.lang = lang;
+      document.title = lang === "tr"
+        ? "Findix365 — Küçük İşletmeler İçin Ücretsiz CRM & ERP"
+        : "Findix365 — Open-Source CRM & ERP Platform";
+    }
     const isTr = lang === "tr";
     const btnTr = $("btnLangTr");
     const btnEn = $("btnLangEn");
     if (btnTr) btnTr.classList.toggle("active", isTr);
     if (btnEn) btnEn.classList.toggle("active", !isTr);
-    if ($("newLeadTitle")) $("newLeadTitle").textContent = isTr ? "Yeni CRM Kaydı Ekle" : "Add CRM Lead";
-    if ($("btnCancelNewLead")) $("btnCancelNewLead").textContent = isTr ? "Vazgeç" : "Cancel";
-    if ($("btnCloseDrawer")) $("btnCloseDrawer").textContent = isTr ? "Kapat" : "Close";
-    if ($("authDialogTitle")) $("authDialogTitle").textContent = isTr ? "Yerel Kullanıcı Girişi" : "Local Workspace Operator";
-    if ($("authDialogSub")) $("authDialogSub").textContent = isTr ? "Yerel SQLite kullanıcı hesabıyla giriş yapın veya yeni kullanıcı ekleyin." : "Sign in or register a local SQLite operator account.";
-    if ($("authTabLogin")) $("authTabLogin").textContent = isTr ? "Giriş Yap" : "Sign In";
-    if ($("authTabRegister")) $("authTabRegister").textContent = isTr ? "Kullanıcı Oluştur" : "Create Operator";
-    if ($("btnCloseAuth")) $("btnCloseAuth").textContent = isTr ? "Kapat" : "Close";
-
-    if ($("btnStartTour")) $("btnStartTour").textContent = tr("btn_tour", "Tour");
-    if ($("btnOpenHub")) $("btnOpenHub").textContent = tr("btn_tool_hub", "Tool Hub");
-    if ($("btnQuickNewLead")) $("btnQuickNewLead").textContent = tr("btn_new_lead", "+ New Lead");
-    if ($("btnOpenSettings")) $("btnOpenSettings").textContent = tr("btn_settings", "Settings");
-    if ($("globalSearch")) $("globalSearch").placeholder = tr("search_placeholder", "Search leads, emails, domains...");
-    if ($("sbBtnRefresh")) $("sbBtnRefresh").textContent = tr("sb_sync", "Sync");
-    if ($("sbBtnQueue")) $("sbBtnQueue").textContent = tr("sb_outbox", "Outbox Queue");
-    if ($("sbBtnCompare")) $("sbBtnCompare").textContent = tr("sb_compare", "Compare Sites");
-    if ($("sbBtnMap")) $("sbBtnMap").textContent = tr("sb_map", "3D Map");
-    const subEl = document.querySelector(".bx-brand-sub");
-    if (subEl) subEl.textContent = tr("app_subtitle", "Local B2B Workstation");
-    const mapSpan = document.querySelector("#btnNavOpenMap span");
-    if (mapSpan) mapSpan.textContent = tr("btn_map_shortcut", "OpenFreeMap 3D");
+    applyDomI18n(document);
     if ($("btnFullscreen")) {
       const isFull = Boolean(document.fullscreenElement) || $("appShell").classList.contains("fx-focus-fullscreen");
-      $("btnFullscreen").title = isFull ? tr("btn_exit_fullscreen", "Exit Fullscreen") : tr("btn_fullscreen", "Fullscreen");
+      const fsTip = isFull ? tr("btn_exit_fullscreen", "Exit Fullscreen") : tr("btn_fullscreen", "Fullscreen");
+      $("btnFullscreen").title = fsTip;
+      $("btnFullscreen").setAttribute("data-tip", fsTip);
     }
     if ($("tourBackBtn")) $("tourBackBtn").textContent = tr("tour_back", "Back");
     if ($("tourSkipBtn")) $("tourSkipBtn").textContent = tr("tour_skip", "Skip Tour");
+    updateModuleGuideBar();
   }
 
   function applyPerfPrefs() {
@@ -449,10 +535,10 @@
       }
     }
     if (auth.auth_required && !auth.authenticated) {
-      $("sbCompany").textContent = "Locked Workspace";
-      $("sbLeads").textContent = "Sign in required";
-      $("sbQueue").textContent = "Local Auth";
-      $("sbImap").textContent = "Protected";
+      $("sbCompany").textContent = tr("lock_sb_company", "Locked Workspace");
+      $("sbLeads").textContent = tr("lock_sb_leads", "Sign in required");
+      $("sbQueue").textContent = tr("lock_sb_queue", "Local Auth");
+      $("sbImap").textContent = tr("lock_sb_imap", "Protected");
       return;
     }
 
@@ -463,11 +549,9 @@
       state.logoCacheKey = logoKey;
       const logoSrc = `/api/company-logo?company=${encodeURIComponent(comp)}&v=${state.logoVersion}`;
       if ($("topbarLogo")) $("topbarLogo").src = logoSrc;
-      if ($("sidebarLogo")) $("sidebarLogo").src = logoSrc;
     }
-    if ($("sidebarCompanyName")) $("sidebarCompanyName").textContent = prof.display_name || comp;
     $("sbCompany").textContent = prof.display_name || comp;
-    $("sbBrandDot").style.background = prof.color || "#22c55e";
+    $("sbBrandDot").style.background = prof.color || "#06b6d4";
 
     const sel = $("companySwitch");
     sel.innerHTML = Object.keys(bs.profiles || {})
@@ -475,9 +559,12 @@
       .join("");
 
     const stageSel = $("nlStage");
-    stageSel.innerHTML = (bs.stages || [])
-      .map((s) => `<option value="${esc(s)}">${esc(s)}</option>`)
-      .join("");
+    if (stageSel) {
+      const prevStage = stageSel.value;
+      stageSel.innerHTML = (bs.stages || [])
+        .map((s) => `<option value="${esc(s)}" ${prevStage === s ? "selected" : ""}>${esc(stageLabel(s))}</option>`)
+        .join("");
+    }
 
     const qs = bs.queue_status || {};
     const qCounts = qs.counts || {};
@@ -524,17 +611,17 @@
 
   function renderSubnav() {
     const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === state.view);
-    $("topPageTitle").textContent = item ? (item.titleKey ? tr(item.titleKey, item.title) : item.title) : tr("nav_dashboard", "Workspace");
+    const activeTitle = item ? (item.titleKey ? tr(item.titleKey, item.title) : item.title) : tr("nav_dashboard", "Workspace");
+    $("topPageTitle").textContent = activeTitle;
 
     const tabs = VIEW_SUBTABS[state.view] || [];
     const subNav = $("fxSubNav");
     const tabsBox = $("fxSubNavTabs");
+    subNav.style.display = "flex";
     if (!tabs.length) {
-      subNav.style.display = "none";
-      if (tabsBox) tabsBox.innerHTML = "";
+      if (tabsBox) tabsBox.innerHTML = `<span class="fx-subnav-title">${esc(activeTitle)}</span>`;
       return;
     }
-    subNav.style.display = "flex";
     tabsBox.innerHTML = tabs
       .map((t, idx) => {
         const isActive =
@@ -581,16 +668,17 @@
   function renderView() {
     const root = $("viewRoot");
     if (!state.bootstrap) {
-      root.innerHTML = `<div class="card"><p>Loading workstation...</p></div>`;
+      root.innerHTML = `<div class="card"><p>${currentLang() === "tr" ? "Findix365 çalışma alanı yükleniyor..." : "Loading Findix365 workspace..."}</p></div>`;
       return;
     }
     const auth = state.bootstrap.auth || {};
     if (auth.auth_required && !auth.authenticated) {
       root.innerHTML = `
-        <div class="card" style="max-width:460px;margin:48px auto;text-align:center">
-          <h2 class="card-title">Workspace Login Required</h2>
-          <p class="status-note">Local operator authentication is enabled for this Findix 24 database. Sign in to view leads, pipelines, and mail tools.</p>
-          <button id="lockedSignInBtn" class="btn btn-primary" type="button" style="margin-top:12px">Open Operator Sign In</button>
+        <div class="card" style="max-width:480px;margin:48px auto;text-align:center">
+          <img src="/api/brand-logo" alt="Findix365" style="width:52px;height:52px;border-radius:12px;margin:0 auto 10px" />
+          <h2 class="card-title">${esc(tr("lock_title", "Workspace Login Required"))}</h2>
+          <p class="status-note">${esc(tr("lock_desc", "Local operator authentication is enabled for this Findix365 database."))}</p>
+          <button id="lockedSignInBtn" class="btn btn-primary" type="button" style="margin-top:12px">${esc(tr("lock_btn", "Open Operator Sign In"))}</button>
         </div>
       `;
       $("lockedSignInBtn").onclick = () => openAuthModal("login", true);
@@ -598,6 +686,7 @@
     }
     const views = {
       dashboard: renderDashboard,
+      assistant: renderAssistant,
       hub: renderHub,
       team: renderTeam,
       inventory: renderInventory,
@@ -618,6 +707,8 @@
       settings: renderSettings,
     };
     (views[state.view] || renderDashboard)(root);
+    applyDomI18n(root);
+    updateModuleGuideBar();
   }
 
   // ── 1. Dashboard ────────────────────────────────────────────
@@ -695,9 +786,9 @@
                     (t) => `<div class="approval-item">
                       <div>
                         <div class="approval-title">${esc(t.title)}</div>
-                        <div class="approval-meta">${esc(t.company || "General")} ${t.due_date ? "- Due " + esc(t.due_date) : ""}</div>
+                        <div class="approval-meta">${esc(t.company || tr("dash_general", "General"))} ${t.due_date ? `- ${esc(tr("dash_due_prefix", "Due"))} ` + esc(t.due_date) : ""}</div>
                       </div>
-                      <span class="badge ${t.priority === "High" ? "badge-danger" : (t.priority === "Low" ? "badge-muted" : "badge-info")}">${esc(t.priority || "Normal")}</span>
+                      <span class="badge ${t.priority === "High" ? "badge-danger" : (t.priority === "Low" ? "badge-muted" : "badge-info")}">${esc(prioLabel(t.priority))}</span>
                     </div>`
                   )
                   .join("")}</div>`
@@ -762,18 +853,20 @@
 
   // ── 2. Mega-Menu Tool Hub ─────────────────────────────────
   function renderHub(root) {
-    const activeCat = HUB_CATEGORIES.find((c) => c.id === state.hubCat) || HUB_CATEGORIES[0];
+    const isTr = currentLang() === "tr";
+    const cats = getHubCategories();
+    const activeCat = cats.find((c) => c.id === state.hubCat) || cats[0];
     root.innerHTML = `
       <div class="hub-shell">
         <div class="hub-cats">
-          ${HUB_CATEGORIES.map(
+          ${cats.map(
             (cat) => `<button type="button" class="hub-cat-pill ${cat.id === activeCat.id ? "active" : ""}" data-hubcat="${cat.id}">
               <span class="hub-icon-tile" style="background:${cat.color}">${navSvg(cat.id === "crm" ? "crm" : cat.id === "discovery" ? "map" : cat.id === "outreach" ? "mail" : "seo")}</span>
               <span><strong>${esc(cat.title)}</strong></span>
               <span class="hub-chevron">&rsaquo;</span>
             </button>`
           ).join("")}
-          <button type="button" id="hubSettingsBtn" class="hub-all-link">${currentLang() === "tr" ? "Ayarlar ve API Bağlantıları →" : "Settings &amp; API Connections &rarr;"}</button>
+          <button type="button" id="hubSettingsBtn" class="hub-all-link">${isTr ? "Ayarlar ve API Bağlantıları →" : "Settings & API Connections →"}</button>
         </div>
         <div class="hub-detail">
           <div class="hub-detail-head">
@@ -792,10 +885,11 @@
               .join("")}
           </div>
           <div class="hub-section-divider">
-            <strong>Quick Shortcuts:</strong>
-            <button type="button" id="hubQuickNew" class="btn btn-primary btn-sm">+ New Lead</button>
-            <button type="button" id="hubQuickQueue" class="btn btn-secondary btn-sm">Inspect Outbox Queue</button>
-            <button type="button" id="hubQuickCompare" class="btn btn-secondary btn-sm">Run Site Comparison</button>
+            <strong>${isTr ? "Hızlı Kısayollar:" : "Quick Shortcuts:"}</strong>
+            <button type="button" id="hubQuickNew" class="btn btn-primary btn-sm">${esc(tr("btn_new_lead", "+ New Lead"))}</button>
+            <button type="button" id="hubQuickAssistant" class="btn btn-teal btn-sm">${esc(tr("nav_assistant", "AI Assistant"))}</button>
+            <button type="button" id="hubQuickQueue" class="btn btn-secondary btn-sm">${isTr ? "Giden Kuyruğunu İncele" : "Inspect Outbox Queue"}</button>
+            <button type="button" id="hubQuickCompare" class="btn btn-secondary btn-sm">${isTr ? "Firma Kıyası Başlat" : "Run Site Comparison"}</button>
           </div>
         </div>
       </div>
@@ -816,6 +910,7 @@
     });
     $("hubSettingsBtn").onclick = () => navigate("settings");
     $("hubQuickNew").onclick = () => $("btnQuickNewLead").click();
+    $("hubQuickAssistant").onclick = () => navigate("assistant");
     $("hubQuickQueue").onclick = () => navigate("queue");
     $("hubQuickCompare").onclick = () => navigate("compare");
   }
@@ -834,23 +929,23 @@
           <button type="button" class="${state.crmMode === "table" ? "active" : ""}" id="crmModeTable">${esc(tr("crm_list", "List"))}</button>
         </div>
         <div class="toolbar-row">
-          <select id="crmStageFilterSel" aria-label="Filter leads by stage">
+          <select id="crmStageFilterSel" data-tip="${currentLang() === "tr" ? "Kayıtları satış aşamasına göre filtreler." : "Filter CRM leads by pipeline stage."}" aria-label="Filter leads by stage">
             <option value="All">${esc(tr("crm_all_stages", "All Stages"))}</option>
-            ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.crmStageFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
+            ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.crmStageFilter === s ? "selected" : ""}>${esc(stageLabel(s))}</option>`).join("")}
           </select>
-          <select id="crmGroupFilterSel" aria-label="Filter leads by group">
+          <select id="crmGroupFilterSel" data-tip="${currentLang() === "tr" ? "Kayıtları keşif grubuna veya sektöre göre süzer." : "Filter leads by discovery group or sector."}" aria-label="Filter leads by group">
             <option value="All">${esc(tr("crm_all_groups", "All Groups"))}</option>
             ${groups.map((g) => `<option value="${esc(g)}" ${state.crmGroupFilter === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
           </select>
-          <button id="crmSelectGroupBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("crm_select_group", "Select Group"))}</button>
-          <button id="crmAddBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("btn_new_lead", "+ New Lead"))}</button>
+          <button id="crmSelectGroupBtn" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Ekranda süzülen tüm kayıtları toplu işlem için seçer." : "Select all currently filtered leads for bulk actions."}">${esc(tr("crm_select_group", "Select Group"))}</button>
+          <button id="crmAddBtn" class="btn btn-primary btn-sm" type="button" data-tip="${esc(tr("tip_new_lead", "Add new CRM lead"))}">${esc(tr("btn_new_lead", "+ New Lead"))}</button>
           <div class="export-group" role="group" aria-label="Export options">
-            <button id="crmExportXlsx" class="btn btn-secondary btn-sm" type="button">XLSX</button>
-            <button id="crmExportCsv" class="btn btn-secondary btn-sm" type="button">CSV</button>
-            <button id="crmExportVcf" class="btn btn-secondary btn-sm" type="button">vCard</button>
-            <button id="crmExportJson" class="btn btn-secondary btn-sm" type="button">JSON</button>
-            <button id="crmExportAds" class="btn btn-secondary btn-sm" type="button">Ads CSV</button>
-            <button id="crmExportDb" class="btn btn-secondary btn-sm" type="button">DB Backup</button>
+            <button id="crmExportXlsx" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Müşteri listesini Excel (.xlsx) tablosu olarak dışa aktarır." : "Export CRM leads as an Excel (.xlsx) workbook."}">XLSX</button>
+            <button id="crmExportCsv" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Müşteri listesini UTF-8 CSV dosyası olarak indirir." : "Export CRM leads as a UTF-8 CSV file."}">CSV</button>
+            <button id="crmExportVcf" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Kişileri telefon rehberine uygun vCard (.vcf) olarak indirir." : "Export contacts as a phone-ready vCard (.vcf) address book."}">vCard</button>
+            <button id="crmExportJson" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Taşınabilir tam CRM JSON yedeği indirir." : "Download portable JSON snapshot of CRM records."}">JSON</button>
+            <button id="crmExportAds" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "E-posta hedef kitle listesini CSV olarak dışa aktarır." : "Export verified email audience CSV."}">${currentLang() === "tr" ? "Kitle CSV" : "Ads CSV"}</button>
+            <button id="crmExportDb" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Doğrulanmış SQLite (.db) tam veritabanı yedeğini indirir." : "Download verified hot SQLite (.db) database backup."}">${currentLang() === "tr" ? "DB Yedek" : "DB Backup"}</button>
           </div>
         </div>
       </div>
@@ -986,7 +1081,7 @@
                       <td><button type="button" class="btn btn-secondary btn-sm btn-row-open" data-bname="${esc(l.business_name)}">${esc(tr("crm_details", "Details"))}</button></td>
                     </tr>`;
                   })
-                  .join("") || `<tr><td colspan="8">No CRM leads match the current filter.</td></tr>`}
+                  .join("") || `<tr><td colspan="8">${currentLang() === "tr" ? "Seçili filtreye uygun CRM kaydı bulunamadı." : "No CRM leads match the current filter."}</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -1062,7 +1157,7 @@
         });
         state.bootstrap.leads = res.leads;
         state.selectedLeads.clear();
-        showToast(`Moved ${res.updated} leads to ${target}.`);
+        showToast(currentLang() === "tr" ? `${res.updated} kayıt '${stageLabel(target)}' aşamasına taşındı.` : `Moved ${res.updated} leads to ${target}.`, "success");
         updateChrome();
         renderCrm(root);
       };
@@ -1072,7 +1167,7 @@
         });
         state.bootstrap.leads = res.leads;
         state.selectedLeads.clear();
-        showToast(`Deleted ${res.deleted} leads.`);
+        showToast(currentLang() === "tr" ? `${res.deleted} kayıt silindi.` : `Deleted ${res.deleted} leads.`);
         updateChrome();
         renderCrm(root);
       };
@@ -1081,13 +1176,13 @@
           (l) => state.selectedLeads.has(l.business_name) && (l.email || "").trim()
         );
         if (!chosen.length) {
-          showToast("Selected leads do not have email addresses.", true);
+          showToast(currentLang() === "tr" ? "Seçili kayıtlarda geçerli e-posta adresi bulunamadı." : "Selected leads do not have email addresses.", true);
           return;
         }
         const res = await apiPost("/api/mail/queue/enqueue", { items: chosen });
         state.bootstrap.queue_status = res.queue || (await apiGet("/api/mail/queue/status"));
         const rep = res.added_report || {};
-        showToast(`Enqueued ${rep.added || 0} leads into Outbox.`);
+        showToast(currentLang() === "tr" ? `${rep.added || 0} kayıt giden kutusu kuyruğuna eklendi.` : `Enqueued ${rep.added || 0} leads into Outbox.`, "success");
         updateChrome();
       };
     }
@@ -1261,12 +1356,14 @@
   }
 
   function renderTeamMessagesHtml(teamState) {
+    const isTr = currentLang() === "tr";
     const msgs = (teamState && teamState.messages) || [];
     if (!msgs.length) {
       return `<div class="empty-box">${esc(tr("team_empty_msgs", "No messages in this channel yet."))}</div>`;
     }
     const kindTone = (prio) => (prio === "High" ? "badge-danger" : (prio === "Low" ? "badge-muted" : "badge-info"));
     const stTone = (st) => (st === "Completed" ? "badge-ok" : (st === "In Progress" ? "badge-hot" : "badge-muted"));
+    const stLbl = (s) => (isTr ? ({ Pending: "Bekliyor", "In Progress": "Devam Ediyor", Completed: "Tamamlandı" }[s] || s) : s);
     return msgs
       .map((m) => {
         const initials = (m.sender_name || m.sender_user || "OP")
@@ -1282,10 +1379,10 @@
           <div class="team-msg-content">
             <div class="team-msg-head">
               <span class="team-msg-sender">${esc(m.sender_name || m.sender_user)}</span>
-              ${isAssign ? `<span class="badge ${kindTone(m.priority)}">Assignment ${m.task_id ? "#" + m.task_id : ""} (${esc(m.priority || "Normal")})</span>` : ""}
+              ${isAssign ? `<span class="badge ${kindTone(m.priority)}">${isTr ? "Görev" : "Assignment"} ${m.task_id ? "#" + m.task_id : ""} (${esc(prioLabel(m.priority))})</span>` : ""}
               ${m.assignee ? `<span class="badge badge-info">@${esc(m.assignee)}</span>` : ""}
-              ${m.task_status ? `<span class="badge ${stTone(m.task_status)}">${esc(m.task_status)}</span>` : ""}
-              ${m.due_date ? `<span class="badge badge-muted">Due ${esc(m.due_date)}</span>` : ""}
+              ${m.task_status ? `<span class="badge ${stTone(m.task_status)}">${esc(stLbl(m.task_status))}</span>` : ""}
+              ${m.due_date ? `<span class="badge badge-muted">${isTr ? "Son:" : "Due"} ${esc(m.due_date)}</span>` : ""}
               ${m.lead_name ? `<span class="badge badge-ok">${esc(m.lead_name)}</span>` : ""}
               <span class="team-msg-time">${esc(m.created_at || "")}</span>
             </div>
@@ -1297,14 +1394,14 @@
                       m.task_id
                         ? `<select class="tm-task-sel" data-tid="${m.task_id}" aria-label="Task status">
                             ${["Pending", "In Progress", "Completed"]
-                              .map((st) => `<option value="${st}" ${(m.task_status || "Pending") === st ? "selected" : ""}>${st}</option>`)
+                              .map((st) => `<option value="${st}" ${(m.task_status || "Pending") === st ? "selected" : ""}>${esc(stLbl(st))}</option>`)
                               .join("")}
                           </select>`
                         : ""
                     }
-                    ${m.wa_dispatch_text ? `<button type="button" class="btn btn-secondary btn-sm tm-copy-wa" data-msg="${esc(m.wa_dispatch_text)}">Copy WA Msg</button>` : ""}
-                    ${safeExternalUrl(m.wa_dispatch_url) ? `<a href="${esc(safeExternalUrl(m.wa_dispatch_url))}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">Open Employee WA</a>` : ""}
-                    ${safeExternalUrl(waShareUrl) ? `<a href="${esc(safeExternalUrl(waShareUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Share to WA Group</a>` : ""}
+                    ${m.wa_dispatch_text ? `<button type="button" class="btn btn-secondary btn-sm tm-copy-wa" data-msg="${esc(m.wa_dispatch_text)}">${isTr ? "WA Metni Kopyala" : "Copy WA Msg"}</button>` : ""}
+                    ${safeExternalUrl(m.wa_dispatch_url) ? `<a href="${esc(safeExternalUrl(m.wa_dispatch_url))}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">${isTr ? "Çalışan WA Aç" : "Open Employee WA"}</a>` : ""}
+                    ${safeExternalUrl(waShareUrl) ? `<a href="${esc(safeExternalUrl(waShareUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${isTr ? "WA Grubunda Paylaş" : "Share to WA Group"}</a>` : ""}
                   </div>`
                 : ""
             }
@@ -1346,6 +1443,7 @@
   }
 
   function renderTeam(root) {
+    const isTr = currentLang() === "tr";
     const bs = state.bootstrap;
     const team = bs.team || { channels: [], active_channel: "general", messages: [], operators: [] };
     const channels = team.channels || [];
@@ -1357,7 +1455,9 @@
     const diag = state.lastTeamHealth;
 
     const kindLabel = (k) =>
-      ({ general: "HQ", company: "Workspace", department: "Dept", whatsapp_bridge: "WA Bridge", custom: "Custom" }[k] || "Group");
+      (isTr
+        ? { general: "Merkez", company: "Şirket", department: "Departman", whatsapp_bridge: "WA Köprü", custom: "Özel" }[k] || "Grup"
+        : { general: "HQ", company: "Workspace", department: "Dept", whatsapp_bridge: "WA Bridge", custom: "Custom" }[k] || "Group");
 
     root.innerHTML = `
       <div class="team-shell">
@@ -1397,14 +1497,14 @@
             ${
               diag
                 ? `<div style="margin-top:8px">
-                    <div class="badge ${diag.ok ? "badge-ok" : "badge-danger"}">${diag.ok ? "ALL CHECKS PASSED" : "CHECK FAILED"} (${esc(diag.checked_at || "")})</div>
+                    <div class="badge ${diag.ok ? "badge-ok" : "badge-danger"}">${diag.ok ? (isTr ? "TÜM TESTLER BAŞARILI" : "ALL CHECKS PASSED") : (isTr ? "KONTROL HATASI" : "CHECK FAILED")} (${esc(diag.checked_at || "")})</div>
                     <div class="team-diag-list" style="grid-template-columns:1fr">
                       ${(diag.checks || [])
                         .map(
                           (ck) => `<div class="team-diag-item">
                             <div style="display:flex;justify-content:space-between;gap:6px">
                               <strong>${esc(ck.name)}</strong>
-                              <span class="badge ${ck.ok ? "badge-ok" : "badge-danger"}">${ck.ok ? "OK" : "FAIL"}</span>
+                              <span class="badge ${ck.ok ? "badge-ok" : "badge-danger"}">${ck.ok ? "OK" : (isTr ? "HATA" : "FAIL")}</span>
                             </div>
                             <div class="approval-meta">${esc(ck.detail)}</div>
                           </div>`
@@ -1421,7 +1521,7 @@
           <div class="team-header">
             <div>
               <h3 class="card-title">#${esc(activeCh.name)}</h3>
-              <div class="approval-meta">${esc(activeCh.description || "Internal workspace channel")} | Members: ${(activeCh.members || []).length} | Company: ${esc(activeCh.company || bs.active_company)}</div>
+              <div class="approval-meta">${esc(activeCh.description || (isTr ? "Şirket içi koordinasyon kanalı" : "Internal workspace channel"))} | ${isTr ? "Üyeler:" : "Members:"} ${(activeCh.members || []).length} | ${isTr ? "Şirket:" : "Company:"} ${esc(activeCh.company || bs.active_company)}</div>
             </div>
             <div class="toolbar-row">
               <button id="tmRefreshBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("team_refresh", "Sync"))}</button>
@@ -1455,9 +1555,9 @@
                 ${esc(tr("team_priority", "Priority"))}
                 <select id="tmPrio">
                   <option value="">${esc(tr("team_prio_auto", "Auto (from /task)"))}</option>
-                  <option value="Normal">Normal</option>
-                  <option value="High">High</option>
-                  <option value="Low">Low</option>
+                  <option value="Normal">${esc(tr("prio_normal", "Normal"))}</option>
+                  <option value="High">${esc(tr("prio_high", "High"))}</option>
+                  <option value="Low">${esc(tr("prio_low", "Low"))}</option>
                 </select>
               </label>
               <label style="font-size:11.5px;color:var(--bx-text-2);font-weight:600">
@@ -1620,6 +1720,7 @@
 
   // ── 3C. Customizable Inventory, Websites, Trendyol & Logo ERP ─
   function renderInventory(root) {
+    const isTr = currentLang() === "tr";
     const inv = (state.bootstrap && state.bootstrap.inventory) || { custom_fields: [], items: [], channels: [], movements: [], summary: {} };
     const cfields = inv.custom_fields || [];
     const items = inv.items || [];
@@ -1639,15 +1740,15 @@
       <div class="crm-toolbar">
         <div class="segmented">
           <button type="button" class="inv-tab-btn ${tab === "stock" ? "active" : ""}" data-itab="stock">${esc(tr("sub_inv_stock", "Stock & Custom Fields"))}</button>
-          <button type="button" class="inv-tab-btn ${tab === "channels" ? "active" : ""}" data-itab="channels">${esc(tr("sub_inv_channels", "Websites & Trendyol"))}</button>
+          <button type="button" class="inv-tab-btn ${tab === "channels" ? "active" : ""}" data-itab="channels">${esc(tr("sub_inv_channels", "Websites & Marketplaces"))}</button>
           <button type="button" class="inv-tab-btn ${tab === "logo" ? "active" : ""}" data-itab="logo">${esc(tr("sub_inv_logo", "Logo ERP Bridge"))}</button>
           <button type="button" class="inv-tab-btn ${tab === "ledger" ? "active" : ""}" data-itab="ledger">${esc(tr("sub_inv_ledger", "Movement Ledger"))} (${movements.length})</button>
         </div>
         <div class="export-group">
-          <a href="/api/export/inventory.xlsx" class="btn btn-secondary btn-sm">${esc(tr("inv_export_xlsx", "Stock XLSX"))}</a>
-          <a href="/api/export/inventory.csv" class="btn btn-secondary btn-sm">${esc(tr("inv_export_csv", "Stock CSV"))}</a>
-          <a href="/api/export/stock-movements.csv" class="btn btn-secondary btn-sm">${esc(tr("inv_export_ledger", "Ledger CSV"))}</a>
-          <a href="/api/export/logo-items.xml" class="btn btn-secondary btn-sm">${esc(tr("inv_export_logo", "Logo XML"))}</a>
+          <a href="/api/export/inventory.xlsx" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Stok ve kanal dağılımını Excel (.xlsx) olarak dışa aktarır." : "Export inventory and channel allocations to Excel (.xlsx)."}">${esc(tr("inv_export_xlsx", "Stock XLSX"))}</a>
+          <a href="/api/export/inventory.csv" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Stok kartlarını CSV olarak indirir." : "Export inventory SKUs as CSV."}">${esc(tr("inv_export_csv", "Stock CSV"))}</a>
+          <a href="/api/export/stock-movements.csv" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Değiştirilemez stok hareket defterini CSV olarak indirir." : "Export immutable stock movement ledger as CSV."}">${esc(tr("inv_export_ledger", "Ledger CSV"))}</a>
+          <a href="/api/export/logo-items.xml" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Logo Tiger/GO uyumlu ITEMS XML çıktısı indirir." : "Download Logo Tiger/GO compatible ITEMS XML."}">${esc(tr("inv_export_logo", "Logo XML"))}</a>
         </div>
       </div>
     `;
@@ -1657,35 +1758,35 @@
       bodyHtml = `
         <div class="card" style="margin-bottom:14px">
           <div class="card-head">
-            <h3 class="card-title">Channel-Linked Stock Deduction &amp; Order Entry</h3>
-            <span class="approval-meta">Deducting stock on any connected channel automatically recalculates Website, Trendyol &amp; CRM allocations</span>
+            <h3 class="card-title">${isTr ? "Kanal Bağlantılı Stok Düşümü & Sipariş Girişi" : "Channel-Linked Stock Deduction & Order Entry"}</h3>
+            <span class="approval-meta">${isTr ? "Herhangi bir satış kanalından düşülen stok; Web Sitesi, Pazaryerleri ve CRM tahsislerini otomatik günceller" : "Deducting stock on any connected channel automatically recalculates Website, Marketplace & CRM allocations"}</span>
           </div>
           <div class="team-assign-grid">
             <label>SKU *
               <select id="mvSku">
-                ${items.map((it) => `<option value="${esc(it.sku)}">${esc(it.sku)} — ${esc(it.name)} (On hand: ${it.quantity})</option>`).join("") || `<option value="">Add an SKU first</option>`}
+                ${items.map((it) => `<option value="${esc(it.sku)}">${esc(it.sku)} — ${esc(it.name)} (${isTr ? "Mevcut" : "On hand"}: ${it.quantity})</option>`).join("") || `<option value="">${isTr ? "Önce bir SKU ekleyin" : "Add an SKU first"}</option>`}
               </select>
             </label>
-            <label>Sales Channel
+            <label>${isTr ? "Satış Kanalı" : "Sales Channel"}
               <select id="mvChannel">
-                <option value="direct">B2B Direct / CRM</option>
+                <option value="direct">${isTr ? "Doğrudan Satış / CRM" : "B2B Direct / CRM"}</option>
                 ${channels.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)} (${esc(c.channel_type)})</option>`).join("")}
               </select>
             </label>
-            <label>Movement Type
+            <label>${isTr ? "Hareket Türü" : "Movement Type"}
               <select id="mvType">
-                <option value="SALE">Sale / Deduct Stock</option>
-                <option value="WEBSITE_ORDER">Website Checkout Order</option>
-                <option value="TRENDYOL_ORDER">Trendyol Marketplace Order</option>
-                <option value="RESTOCK">Restock / Purchase Receipt</option>
-                <option value="RETURN">Customer Return</option>
+                <option value="SALE">${isTr ? "Satış / Stok Düş" : "Sale / Deduct Stock"}</option>
+                <option value="WEBSITE_ORDER">${isTr ? "Web Sitesi Siparişi" : "Website Checkout Order"}</option>
+                <option value="TRENDYOL_ORDER">${isTr ? "Pazaryeri Siparişi" : "Marketplace Order"}</option>
+                <option value="RESTOCK">${isTr ? "Stok Girişi / Mal Kabul" : "Restock / Purchase Receipt"}</option>
+                <option value="RETURN">${isTr ? "Müşteri İadesi" : "Customer Return"}</option>
               </select>
             </label>
-            <label>Quantity &amp; Order Ref
+            <label>${isTr ? "Adet & Sipariş No" : "Quantity & Order Ref"}
               <div class="toolbar-row">
                 <input id="mvQty" type="number" min="1" value="1" style="width:85px" />
                 <input id="mvRef" type="text" placeholder="ORD-1024" style="flex:1;min-width:90px" />
-                <button id="mvApplyBtn" class="btn btn-teal btn-sm" type="button" ${items.length ? "" : "disabled"}>Apply</button>
+                <button id="mvApplyBtn" class="btn btn-teal btn-sm" type="button" ${items.length ? "" : "disabled"} data-tip="${isTr ? "Stok hareketini kaydeder ve tüm bağlı kanalları eşitler." : "Record stock movement and recalculate channel allocations."}">${isTr ? "Uygula" : "Apply"}</button>
               </div>
             </label>
           </div>
@@ -1693,67 +1794,67 @@
 
         <div class="grid-2" style="margin-bottom:14px">
           <div class="card">
-            <div class="card-head"><h3 class="card-title">Add / Update SKU</h3></div>
+            <div class="card-head"><h3 class="card-title">${isTr ? "SKU Ekle / Güncelle" : "Add / Update SKU"}</h3></div>
             <div class="form-grid">
-              <label>SKU Code *<input id="invSku" type="text" placeholder="e.g. FX-PANEL-01" /></label>
-              <label>Barcode / EAN (Trendyol &amp; Logo)<input id="invBarcode" type="text" placeholder="8690001000012" /></label>
-              <label>Product Name *<input id="invName" type="text" placeholder="Acoustic Aluminum Panel 120cm" /></label>
-              <label>Category / Logo STGRPCODE<input id="invCat" type="text" value="General" /></label>
-              <label>Warehouse<input id="invWh" type="text" value="Main Warehouse" /></label>
-              <label>Master Quantity<input id="invQty" type="number" min="0" value="25" /></label>
-              <label>Sale Price<input id="invPrice" type="number" min="0" step="0.01" value="149.00" /></label>
-              <label>Min Alert Threshold<input id="invMin" type="number" min="0" value="5" /></label>
+              <label>${isTr ? "SKU Kodu *" : "SKU Code *"}<input id="invSku" type="text" placeholder="${isTr ? "ör. FX-PANEL-01" : "e.g. FX-PANEL-01"}" /></label>
+              <label>${isTr ? "Barkod / EAN (Pazaryeri & Logo)" : "Barcode / EAN (Marketplace & Logo)"}<input id="invBarcode" type="text" placeholder="8690001000012" /></label>
+              <label>${isTr ? "Ürün / Hizmet Adı *" : "Product Name *"}<input id="invName" type="text" placeholder="${isTr ? "Akustik Alüminyum Panel 120cm" : "Acoustic Aluminum Panel 120cm"}" /></label>
+              <label>${isTr ? "Kategori / Logo Grup Kodu" : "Category / Logo STGRPCODE"}<input id="invCat" type="text" value="${isTr ? "Genel" : "General"}" /></label>
+              <label>${isTr ? "Depo" : "Warehouse"}<input id="invWh" type="text" value="${isTr ? "Ana Depo" : "Main Warehouse"}" /></label>
+              <label>${isTr ? "Ana Stok Adedi" : "Master Quantity"}<input id="invQty" type="number" min="0" value="25" /></label>
+              <label>${isTr ? "Satış Fiyatı" : "Sale Price"}<input id="invPrice" type="number" min="0" step="0.01" value="149.00" /></label>
+              <label>${isTr ? "Kritik Stok Eşiği" : "Min Alert Threshold"}<input id="invMin" type="number" min="0" value="5" /></label>
               ${cfields
                 .map(
-                  (f) => `<label>${esc(f.label)}<input class="inv-custom-inp" data-ckey="${esc(f.key)}" type="${f.type === "number" ? "number" : "text"}" placeholder="Custom value" /></label>`
+                  (f) => `<label>${esc(f.label)}<input class="inv-custom-inp" data-ckey="${esc(f.key)}" type="${f.type === "number" ? "number" : "text"}" placeholder="${isTr ? "Özel değer" : "Custom value"}" /></label>`
                 )
                 .join("")}
             </div>
-            <button id="invSaveBtn" class="btn btn-primary" type="button">Save Product &amp; Sync Channels</button>
+            <button id="invSaveBtn" class="btn btn-primary" type="button">${isTr ? "Ürünü Kaydet & Kanalları Eşitle" : "Save Product & Sync Channels"}</button>
           </div>
 
           <div class="card">
             <div class="card-head">
-              <h3 class="card-title">Customize Product Attributes</h3>
-              <button id="cfSaveBtn" class="btn btn-secondary btn-sm" type="button">Save Schema</button>
+              <h3 class="card-title">${isTr ? "Özel Ürün Alanlarını Yapılandır" : "Customize Product Attributes"}</h3>
+              <button id="cfSaveBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Şemayı Kaydet" : "Save Schema"}</button>
             </div>
-            <p class="approval-meta" style="margin-bottom:10px">Define custom inventory attributes (size, material, color, serial spec) matching your exact ERP workflow.</p>
+            <p class="approval-meta" style="margin-bottom:10px">${isTr ? "İşletmenize özel stok özellikleri (ölçü, malzeme, renk, seri kodu) tanımlayın." : "Define custom inventory attributes (size, material, color, serial spec) matching your ERP workflow."}</p>
             <div id="cfRows">
               ${cfields
                 .map(
                   (f, idx) => `<div class="toolbar-row" style="margin-bottom:6px">
-                    <input class="cf-label" data-idx="${idx}" type="text" value="${esc(f.label)}" placeholder="Attribute Label" style="flex:1" />
+                    <input class="cf-label" data-idx="${idx}" type="text" value="${esc(f.label)}" placeholder="${isTr ? "Özellik Adı" : "Attribute Label"}" style="flex:1" />
                     <select class="cf-type" data-idx="${idx}">
-                      <option value="text" ${f.type === "text" ? "selected" : ""}>Text</option>
-                      <option value="number" ${f.type === "number" ? "selected" : ""}>Number</option>
+                      <option value="text" ${f.type === "text" ? "selected" : ""}>${isTr ? "Metin" : "Text"}</option>
+                      <option value="number" ${f.type === "number" ? "selected" : ""}>${isTr ? "Sayı" : "Number"}</option>
                     </select>
-                    <button type="button" class="btn btn-danger btn-sm cf-del-btn" data-idx="${idx}">Del</button>
+                    <button type="button" class="btn btn-danger btn-sm cf-del-btn" data-idx="${idx}">${isTr ? "Sil" : "Del"}</button>
                   </div>`
                 )
                 .join("")}
             </div>
             <div class="toolbar-row" style="margin-top:8px">
-              <input id="cfNewLabel" type="text" placeholder="New attribute (e.g. Color Finish)" style="flex:1" />
-              <select id="cfNewType"><option value="text">Text</option><option value="number">Number</option></select>
-              <button id="cfAddBtn" class="btn btn-teal btn-sm" type="button">+ Add Field</button>
+              <input id="cfNewLabel" type="text" placeholder="${isTr ? "Yeni özellik (ör. Renk / Kaplama)" : "New attribute (e.g. Color Finish)"}" style="flex:1" />
+              <select id="cfNewType"><option value="text">${isTr ? "Metin" : "Text"}</option><option value="number">${isTr ? "Sayı" : "Number"}</option></select>
+              <button id="cfAddBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "+ Alan Ekle" : "+ Add Field"}</button>
             </div>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Live Inventory &amp; Channel Stock Allocation</h3></div>
+          <div class="card-head"><h3 class="card-title">${isTr ? "Canlı Stok & Kanal Dağılımı" : "Live Inventory & Channel Stock Allocation"}</h3></div>
           <div class="table-wrap">
             <table class="bx-table">
               <thead>
                 <tr>
-                  <th>SKU / Barcode</th>
-                  <th>Product Name</th>
-                  <th>Warehouse</th>
-                  <th>Master Qty</th>
-                  <th>Linked Channels Stock</th>
+                  <th>${isTr ? "SKU / Barkod" : "SKU / Barcode"}</th>
+                  <th>${isTr ? "Ürün Adı" : "Product Name"}</th>
+                  <th>${isTr ? "Depo" : "Warehouse"}</th>
+                  <th>${isTr ? "Ana Stok" : "Master Qty"}</th>
+                  <th>${isTr ? "Bağlı Kanal Stokları" : "Linked Channels Stock"}</th>
                   ${cfields.map((f) => `<th>${esc(f.label)}</th>`).join("")}
-                  <th>Status</th>
-                  <th>Action</th>
+                  <th>${isTr ? "Durum" : "Status"}</th>
+                  <th>${isTr ? "İşlem" : "Action"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1761,20 +1862,20 @@
                   .map(
                     (it) => `<tr>
                       <td><div class="inv-mono">${esc(it.sku)}</div><div class="approval-meta">${esc(it.barcode || "-")}</div></td>
-                      <td><strong>${esc(it.name)}</strong><div class="approval-meta">${esc(it.category)} | Sale: ${Number(it.sale_price || 0).toFixed(2)}</div></td>
+                      <td><strong>${esc(it.name)}</strong><div class="approval-meta">${esc(it.category)} | ${isTr ? "Fiyat" : "Sale"}: ${Number(it.sale_price || 0).toFixed(2)}</div></td>
                       <td>${esc(it.warehouse)}</td>
                       <td><strong>${it.quantity} ${esc(it.unit)}</strong></td>
                       <td>${
                         (it.channel_links || [])
                           .map((l) => `<span class="inv-channel-pill">${esc(l.channel_name || l.channel_slug)}: <span class="badge ${l.sync_status === "synced" ? "badge-ok" : "badge-info"}">${l.channel_qty}</span></span>`)
-                          .join("") || `<span class="badge badge-muted">No channels linked yet</span>`
+                          .join("") || `<span class="badge badge-muted">${isTr ? "Henüz kanal bağlı değil" : "No channels linked yet"}</span>`
                       }</td>
                       ${cfields.map((f) => `<td>${esc((it.attributes || {})[f.key] ?? "-")}</td>`).join("")}
-                      <td><span class="badge ${it.low_stock ? "badge-danger" : "badge-ok"}">${it.low_stock ? "Low Stock" : "In Stock"}</span></td>
-                      <td><button type="button" class="btn btn-danger btn-sm inv-del-btn" data-sku="${esc(it.sku)}">Del</button></td>
+                      <td><span class="badge ${it.low_stock ? "badge-danger" : "badge-ok"}">${it.low_stock ? (isTr ? "Düşük Stok" : "Low Stock") : (isTr ? "Stokta" : "In Stock")}</span></td>
+                      <td><button type="button" class="btn btn-danger btn-sm inv-del-btn" data-sku="${esc(it.sku)}">${isTr ? "Sil" : "Del"}</button></td>
                     </tr>`
                   )
-                  .join("") || `<tr><td colspan="${7 + cfields.length}">Add an SKU above or import Logo Yazilim items to start tracking stock across channels.</td></tr>`}
+                  .join("") || `<tr><td colspan="${7 + cfields.length}">${isTr ? "Stok takibine başlamak için yukarıdan bir SKU ekleyin veya Logo ERP ürünlerini içe aktarın." : "Add an SKU above or import Logo ERP items to start tracking stock across channels."}</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -1785,40 +1886,40 @@
       bodyHtml = `
         <div class="grid-2" style="margin-bottom:14px">
           <div class="card">
-            <div class="card-head"><h3 class="card-title">Connect Website, Admin Panel or Marketplace</h3></div>
+            <div class="card-head"><h3 class="card-title">${isTr ? "Web Sitesi, Admin Paneli veya Pazaryeri Bağla" : "Connect Website, Admin Panel or Marketplace"}</h3></div>
             <div class="form-grid">
-              <label>Channel Name *<input id="chName" type="text" placeholder="e.g. Company Storefront or Trendyol TR" /></label>
-              <label>Connector Type
+              <label>${isTr ? "Kanal Adı *" : "Channel Name *"}<input id="chName" type="text" placeholder="${isTr ? "ör. Kurumsal E-Ticaret veya Trendyol Mağaza" : "e.g. Company Storefront or Trendyol TR"}" /></label>
+              <label>${isTr ? "Bağlayıcı Türü" : "Connector Type"}
                 <select id="chType">
-                  <option value="website">Web Sitesi / Webhook</option>
+                  <option value="website">${isTr ? "Web Sitesi / Webhook" : "Website / Webhook"}</option>
                   <option value="woocommerce">WooCommerce Store REST</option>
                   <option value="trendyol">Trendyol Seller API</option>
                   <option value="hepsiburada">Hepsiburada Merchant API</option>
                   <option value="n11">n11 Seller API</option>
                   <option value="shopier">Shopier REST / Webhook</option>
                   <option value="logo_erp">Logo Objects REST API</option>
-                  <option value="custom_api">Özel Admin Store API</option>
+                  <option value="custom_api">${isTr ? "Özel Admin Panel API" : "Custom Admin Store API"}</option>
                 </select>
               </label>
-              <label>Website or API Base URL<input id="chUrl" type="url" placeholder="https://mystore.com or https://apigw.trendyol.com" /></label>
-              <label>Seller ID / Firm No (Trendyol / Logo)<input id="chSeller" type="text" placeholder="e.g. 123456" /></label>
-              <label>Stock Sync Rule
+              <label>${isTr ? "Web Sitesi veya API Adresi" : "Website or API Base URL"}<input id="chUrl" type="url" placeholder="https://magazam.com / https://apigw.trendyol.com" /></label>
+              <label>${isTr ? "Satıcı ID / Firma No" : "Seller ID / Firm No"}<input id="chSeller" type="text" placeholder="123456" /></label>
+              <label>${isTr ? "Stok Eşitleme Kuralı" : "Stock Sync Rule"}
                 <select id="chMode">
-                  <option value="shared">Shared Pool (Real-Time Equal Stock)</option>
-                  <option value="buffer">Shared Minus Safety Buffer</option>
-                  <option value="dedicated">Dedicated Channel Allocation</option>
+                  <option value="shared">${isTr ? "Ortak Havuz (Eşit Anlık Stok)" : "Shared Pool (Real-Time Equal Stock)"}</option>
+                  <option value="buffer">${isTr ? "Ortak Havuz Eksi Güvenlik Payı" : "Shared Minus Safety Buffer"}</option>
+                  <option value="dedicated">${isTr ? "Kanala Özel Sabit Tahsis" : "Dedicated Channel Allocation"}</option>
                 </select>
               </label>
-              <label>Safety Buffer (Units Kept Offline)<input id="chBuffer" type="number" min="0" value="0" /></label>
-              <label>API Key / Token (Saved Gitignored)<input id="chApiKey" type="password" placeholder="Optional API Key" /></label>
-              <label>API Secret (Saved Gitignored)<input id="chApiSecret" type="password" placeholder="Optional API Secret" /></label>
+              <label>${isTr ? "Güvenlik Payı (Yedekte Tutulan)" : "Safety Buffer (Units Kept Offline)"}<input id="chBuffer" type="number" min="0" value="0" /></label>
+              <label>${isTr ? "API Anahtarı (Yerel Kasada)" : "API Key / Token (Local Vault)"}<input id="chApiKey" type="password" placeholder="${isTr ? "İsteğe bağlı API anahtarı" : "Optional API Key"}" /></label>
+              <label>${isTr ? "API Gizli Anahtar (Secret)" : "API Secret (Local Vault)"}<input id="chApiSecret" type="password" placeholder="${isTr ? "İsteğe bağlı API Secret" : "Optional API Secret"}" /></label>
             </div>
-            <button id="chAddBtn" class="btn btn-primary" type="button">Save &amp; Link Channel</button>
+            <button id="chAddBtn" class="btn btn-primary" type="button">${isTr ? "Kanalı Kaydet & Bağla" : "Save & Link Channel"}</button>
           </div>
 
           <div class="card">
-            <div class="card-head"><h3 class="card-title">Inbound Website Order Webhook</h3></div>
-            <p class="status-note">Send real checkout orders from your website admin panel (WordPress, Next.js, PHP, Shopify/Trendyol worker) directly into Findix 24 to deduct stock across every linked marketplace atomically.</p>
+            <div class="card-head"><h3 class="card-title">${isTr ? "Gelen Web Sitesi Sipariş Webhook'u" : "Inbound Website Order Webhook"}</h3></div>
+            <p class="status-note">${isTr ? "Web sitenizden (WordPress, Next.js, Shopier veya özel admin panelinizden) gelen siparişleri doğrudan Findix365'e ileterek tüm bağlı pazaryerlerinden atomik stok düşümü sağlayın." : "Send real checkout orders from your website admin panel (WordPress, Next.js, Shopier, custom store) directly into Findix365 to deduct stock across every linked marketplace atomically."}</p>
             <div class="inv-webhook-box" style="margin-top:10px">
               <div><strong>Endpoint:</strong> <span class="inv-mono">POST ${esc(originBase)}/api/webhooks/channel-order</span></div>
               <div style="margin-top:4px"><strong>Header:</strong> <span class="inv-mono">X-Findix-Token: &lt;channel webhook token&gt;</span></div>
@@ -1827,7 +1928,7 @@
             ${
               state.lastTrendyolDryRun
                 ? `<div class="manual-preview-box" style="margin-top:10px">
-                    <div class="badge badge-info">Last Trendyol Dry-Run Payload (${state.lastTrendyolDryRun.count || 0} items)</div>
+                    <div class="badge badge-info">${isTr ? "Son Pazaryeri Dry-Run Paketi" : "Last Marketplace Dry-Run Payload"} (${state.lastTrendyolDryRun.count || 0})</div>
                     <pre style="margin:0;font-size:11.5px;overflow:auto;max-height:130px">${esc(JSON.stringify(state.lastTrendyolDryRun, null, 2))}</pre>
                   </div>`
                 : ""
@@ -1836,39 +1937,39 @@
         </div>
 
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Connected Channels (${channels.length})</h3></div>
+          <div class="card-head"><h3 class="card-title">${isTr ? "Bağlı Satış Kanalları" : "Connected Channels"} (${channels.length})</h3></div>
           <div class="table-wrap">
             <table class="bx-table">
               <thead>
                 <tr>
-                  <th>Channel</th>
-                  <th>Endpoint / Seller</th>
-                  <th>Sync Mode</th>
+                  <th>${isTr ? "Kanal" : "Channel"}</th>
+                  <th>${isTr ? "Adres / Satıcı No" : "Endpoint / Seller"}</th>
+                  <th>${isTr ? "Eşitleme Kuralı" : "Sync Mode"}</th>
                   <th>Webhook Token</th>
-                  <th>Credentials &amp; Last Check</th>
-                  <th>Actions</th>
+                  <th>${isTr ? "Anahtar & Son Kontrol" : "Credentials & Last Check"}</th>
+                  <th>${isTr ? "İşlemler" : "Actions"}</th>
                 </tr>
               </thead>
               <tbody>
                 ${channels
                   .map(
                     (c) => `<tr>
-                      <td><strong>${esc(c.name)}</strong><div class="approval-meta">${esc(c.channel_type)} | SKUs: ${c.linked_skus || 0}</div></td>
-                      <td><div>${esc(c.base_url || "Webhook / Local")}</div><div class="approval-meta">${c.seller_id ? "Seller/ID: " + esc(c.seller_id) : ""}</div></td>
+                      <td><strong>${esc(c.name)}</strong><div class="approval-meta">${esc(c.channel_type)} | SKU: ${c.linked_skus || 0}</div></td>
+                      <td><div>${esc(c.base_url || "Webhook / Local")}</div><div class="approval-meta">${c.seller_id ? "ID: " + esc(c.seller_id) : ""}</div></td>
                       <td><span class="badge badge-info">${esc(c.sync_mode)}${c.sync_mode === "buffer" ? " (-" + (c.safety_buffer || 0) + ")" : ""}</span></td>
-                      <td><span class="inv-mono">${esc((c.webhook_token || "").slice(0, 12))}...</span> <button type="button" class="btn btn-secondary btn-sm ch-copy-tok" data-tok="${esc(c.webhook_token || "")}">Copy</button></td>
-                      <td><div>${esc(c.credential_hint || "Not set")}</div><div class="approval-meta">${esc(c.last_status || c.last_sync_at || "Idle")}</div></td>
+                      <td><span class="inv-mono">${esc(c.webhook_token || "••••")}</span></td>
+                      <td><div>${esc(c.credential_hint || (isTr ? "Ayarlanmadı" : "Not set"))}</div><div class="approval-meta">${esc(c.last_status || c.last_sync_at || (isTr ? "Hazır" : "Idle"))}</div></td>
                       <td>
                         <div class="toolbar-row">
-                          <button type="button" class="btn btn-secondary btn-sm ch-test-btn" data-slug="${esc(c.slug)}">Test</button>
-                          ${["trendyol", "hepsiburada", "n11", "shopier"].includes(c.channel_type) ? `<button type="button" class="btn btn-secondary btn-sm ch-dry-btn" data-slug="${esc(c.slug)}">Dry-Run</button>` : ""}
-                          <button type="button" class="btn btn-teal btn-sm ch-sync-btn" data-slug="${esc(c.slug)}">Sync Now</button>
-                          <button type="button" class="btn btn-danger btn-sm ch-del-btn" data-slug="${esc(c.slug)}">Del</button>
+                          <button type="button" class="btn btn-secondary btn-sm ch-test-btn" data-slug="${esc(c.slug)}">${isTr ? "Test" : "Test"}</button>
+                          ${["trendyol", "hepsiburada", "n11", "shopier"].includes(c.channel_type) ? `<button type="button" class="btn btn-secondary btn-sm ch-dry-btn" data-slug="${esc(c.slug)}">${isTr ? "Önizle" : "Dry-Run"}</button>` : ""}
+                          <button type="button" class="btn btn-teal btn-sm ch-sync-btn" data-slug="${esc(c.slug)}">${isTr ? "Şimdi Eşitle" : "Sync Now"}</button>
+                          <button type="button" class="btn btn-danger btn-sm ch-del-btn" data-slug="${esc(c.slug)}">${isTr ? "Sil" : "Del"}</button>
                         </div>
                       </td>
                     </tr>`
                   )
-                  .join("") || `<tr><td colspan="6">No website or marketplace channels connected yet.</td></tr>`}
+                  .join("") || `<tr><td colspan="6">${isTr ? "Henüz bağlı web sitesi veya pazaryeri kanalı yok." : "No website or marketplace channels connected yet."}</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -1879,29 +1980,29 @@
         <div class="grid-2">
           <div class="card">
             <div class="card-head">
-              <h3 class="card-title">Logo Yazilim ERP Bridge (Tiger 3 / GO 3)</h3>
-              <span class="badge badge-ok">LG_XXX_ITEMS Schema</span>
+              <h3 class="card-title">${isTr ? "Logo Yazılım ERP Köprüsü (Tiger 3 / GO 3)" : "Logo Yazilim ERP Bridge (Tiger 3 / GO 3)"}</h3>
+              <span class="badge badge-ok">LG_XXX_ITEMS</span>
             </div>
-            <p class="status-note">Maps Logo Objects REST (<code>/api/v1.0/items</code>) and Logo XML/CSV exports directly into Findix 24 inventory and linked marketplaces.</p>
+            <p class="status-note">${isTr ? "Logo Objects REST (<code>/api/v1.0/items</code>) ve Logo XML/CSV malzeme kartlarını doğrudan Findix365 stoğuna ve bağlı pazaryerlerine eşler." : "Maps Logo Objects REST (<code>/api/v1.0/items</code>) and Logo XML/CSV exports directly into Findix365 inventory and linked marketplaces."}</p>
             <div class="kv-list" style="margin:12px 0">
-              <div class="kv-key">Logo <code>code</code></div><div class="kv-val">SKU Code &amp; <code>logo_code</code></div>
-              <div class="kv-key">Logo <code>name</code></div><div class="kv-val">Product Title</div>
-              <div class="kv-key">Logo <code>producerCode</code></div><div class="kv-val">Barcode (Shared with Trendyol)</div>
-              <div class="kv-key">Logo <code>stGrpCode / specCode</code></div><div class="kv-val">Category &amp; Custom Spec Attribute</div>
-              <div class="kv-key">Logo <code>onHand / warehouse</code></div><div class="kv-val">Master Quantity &amp; Warehouse</div>
+              <div class="kv-key">Logo <code>code</code></div><div class="kv-val">SKU &amp; <code>logo_code</code></div>
+              <div class="kv-key">Logo <code>name</code></div><div class="kv-val">${isTr ? "Malzeme / Ürün Adı" : "Product Title"}</div>
+              <div class="kv-key">Logo <code>producerCode</code></div><div class="kv-val">${isTr ? "Barkod (Pazaryerleri ile Ortak)" : "Barcode (Shared with Marketplaces)"}</div>
+              <div class="kv-key">Logo <code>stGrpCode / specCode</code></div><div class="kv-val">${isTr ? "Kategori & Özel Kod" : "Category & Custom Spec"}</div>
+              <div class="kv-key">Logo <code>onHand / warehouse</code></div><div class="kv-val">${isTr ? "Ana Stok Adedi & Depo" : "Master Quantity & Warehouse"}</div>
             </div>
-            <a href="/api/export/logo-items.xml" class="btn btn-secondary btn-sm">Download Logo ITEMS XML Export</a>
+            <a href="/api/export/logo-items.xml" class="btn btn-secondary btn-sm">${isTr ? "Logo ITEMS XML İndir" : "Download Logo ITEMS XML Export"}</a>
           </div>
 
           <div class="card">
-            <div class="card-head"><h3 class="card-title">Import Logo XML / JSON / CSV Items</h3></div>
+            <div class="card-head"><h3 class="card-title">${isTr ? "Logo XML / JSON / CSV Ürün İçe Aktar" : "Import Logo XML / JSON / CSV Items"}</h3></div>
             <label class="full-label">
-              Paste Logo XML (<code>&lt;ITEMS&gt;&lt;ITEM&gt;...&lt;/ITEM&gt;&lt;/ITEMS&gt;</code>), REST JSON, or CSV rows
+              ${isTr ? "Logo XML (<code>&lt;ITEMS&gt;&lt;ITEM&gt;...&lt;/ITEM&gt;&lt;/ITEMS&gt;</code>), REST JSON veya CSV satırlarını yapıştırın" : "Paste Logo XML (<code>&lt;ITEMS&gt;&lt;ITEM&gt;...&lt;/ITEM&gt;&lt;/ITEMS&gt;</code>), REST JSON, or CSV rows"}
               <textarea id="logoRawTxt" rows="9" placeholder="CODE;NAME;PRODUCERCODE;STGRPCODE;SPECODE;ONHAND;SALEPRICE&#10;LG-101;Acoustic Oak Panel;8690001001015;PANELS;OAK-120;40;189.00"></textarea>
             </label>
             <div class="toolbar-row" style="margin-top:10px">
-              <input id="logoWh" type="text" value="Logo Main Warehouse" placeholder="Target Warehouse" style="width:180px" />
-              <button id="logoImpBtn" class="btn btn-primary" type="button">Map &amp; Import Into Inventory</button>
+              <input id="logoWh" type="text" value="${isTr ? "Logo Ana Depo" : "Logo Main Warehouse"}" placeholder="${isTr ? "Hedef Depo" : "Target Warehouse"}" style="width:180px" />
+              <button id="logoImpBtn" class="btn btn-primary" type="button">${isTr ? "Eşleştir & Stoğa Aktar" : "Map & Import Into Inventory"}</button>
             </div>
           </div>
         </div>
@@ -1909,11 +2010,11 @@
     } else {
       bodyHtml = `
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Immutable Stock Movement Audit Ledger</h3></div>
+          <div class="card-head"><h3 class="card-title">${isTr ? "Değiştirilemez Stok Hareket Denetim Defteri" : "Immutable Stock Movement Audit Ledger"}</h3></div>
           <div class="table-wrap">
             <table class="bx-table">
               <thead>
-                <tr><th>Timestamp</th><th>SKU</th><th>Channel</th><th>Type</th><th>Delta</th><th>Before -&gt; After</th><th>Order Ref</th><th>Operator</th><th>Note</th></tr>
+                <tr><th>${isTr ? "Tarih" : "Timestamp"}</th><th>SKU</th><th>${isTr ? "Kanal" : "Channel"}</th><th>${isTr ? "Tür" : "Type"}</th><th>${isTr ? "Fark" : "Delta"}</th><th>${isTr ? "Önce → Sonra" : "Before -> After"}</th><th>${isTr ? "Sipariş No" : "Order Ref"}</th><th>${isTr ? "Kullanıcı" : "Operator"}</th><th>${isTr ? "Not" : "Note"}</th></tr>
               </thead>
               <tbody>
                 ${movements
@@ -1930,7 +2031,7 @@
                       <td>${esc(m.note || "")}</td>
                     </tr>`
                   )
-                  .join("") || `<tr><td colspan="9">No stock movements recorded yet.</td></tr>`}
+                  .join("") || `<tr><td colspan="9">${isTr ? "Henüz kaydedilmiş stok hareketi yok." : "No stock movements recorded yet."}</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -2340,7 +2441,13 @@
                   <td style="white-space:nowrap"><strong>${Number(q.grand_total || 0).toLocaleString(isTr ? "tr-TR" : "en-US", { minimumFractionDigits: 2 })} ${esc(currSym[q.currency] || q.currency)}</strong></td>
                   <td>
                     <select class="qt-st-sel" data-qid="${q.id}">
-                      ${["Taslak", "Gönderildi", "Onaylandı", "Reddedildi", "Süresi Doldu"].map((st) => `<option value="${st}" ${q.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                      ${[
+                        ["Taslak", isTr ? "Taslak" : "Draft"],
+                        ["Gönderildi", isTr ? "Gönderildi" : "Sent"],
+                        ["Onaylandı", isTr ? "Onaylandı" : "Approved"],
+                        ["Reddedildi", isTr ? "Reddedildi" : "Rejected"],
+                        ["Süresi Doldu", isTr ? "Süresi Doldu" : "Expired"],
+                      ].map(([st, lbl]) => `<option value="${st}" ${q.status === st ? "selected" : ""}>${lbl}</option>`).join("")}
                     </select>
                   </td>
                   <td>
@@ -2451,16 +2558,16 @@
     });
   }
 
-  // ── 5. Lead Discovery (Overpass Pro + OSM + Google Maps) ────
+  // ── 5. Lead Discovery (Overpass Pro + OSM + Google Maps + Validated Import) ────
   const QUICK_SECTORS = [
-    { label: "Mimarlık Ofisi", q: "Mimarlık ofisi İstanbul | 25", sub: "İç mimar & tasarım" },
-    { label: "Makina / CNC", q: "Makina CNC fabrika İstanbul | 25", sub: "Sanayi & üretim" },
-    { label: "Lojistik & Nakliye", q: "Lojistik depo İstanbul | 25", sub: "Kargo & taşımacılık" },
-    { label: "İnşaat & Taahhüt", q: "İnşaat müteahhit Ankara | 25", sub: "Yapı & proje" },
-    { label: "Otel & Turizm", q: "Otel konaklama Antalya | 25", sub: "Turizm tesisleri" },
-    { label: "Sağlık / Klinik", q: "Klinik diş İstanbul | 25", sub: "Özel sağlık merkezleri" },
-    { label: "Otomotiv & Servis", q: "Otomotiv servis yedek parça Bursa | 25", sub: "Bayi & servis" },
-    { label: "Mobilya & Dekor", q: "Mobilya dekorasyon İzmir | 25", sub: "Showroom & üretim" },
+    { label: "Mimarlık Ofisi", label_en: "Architecture Studio", q: "Mimarlık ofisi İstanbul | 25", q_en: "Architecture studio London | 25", sub: "İç mimar & tasarım", sub_en: "Interior & design" },
+    { label: "Makina / CNC", label_en: "Machinery & CNC", q: "Makina CNC fabrika İstanbul | 25", q_en: "CNC manufacturing Berlin | 25", sub: "Sanayi & üretim", sub_en: "Industrial & parts" },
+    { label: "Lojistik & Nakliye", label_en: "Logistics & Freight", q: "Lojistik depo İstanbul | 25", q_en: "Logistics warehouse Rotterdam | 25", sub: "Kargo & taşımacılık", sub_en: "Warehousing & freight" },
+    { label: "İnşaat & Taahhüt", label_en: "Construction", q: "İnşaat müteahhit Ankara | 25", q_en: "General contractor Austin | 25", sub: "Yapı & proje", sub_en: "Commercial builders" },
+    { label: "Otel & Turizm", label_en: "Hospitality & Hotels", q: "Otel konaklama Antalya | 25", q_en: "Boutique hotel Dubai | 25", sub: "Turizm tesisleri", sub_en: "Hotels & resorts" },
+    { label: "Sağlık / Klinik", label_en: "Healthcare & Clinics", q: "Klinik diş İstanbul | 25", q_en: "Dental clinic Toronto | 25", sub: "Özel sağlık merkezleri", sub_en: "Private clinics" },
+    { label: "Otomotiv & Servis", label_en: "Automotive & Service", q: "Otomotiv servis yedek parça Bursa | 25", q_en: "Auto parts supplier Munich | 25", sub: "Bayi & servis", sub_en: "Parts & repair" },
+    { label: "Mobilya & Dekor", label_en: "Furniture & Interiors", q: "Mobilya dekorasyon İzmir | 25", q_en: "Furniture showroom Milan | 25", sub: "Showroom & üretim", sub_en: "Showrooms & manufacturing" },
   ];
 
   function _scrapeTableRowsHtml(items) {
@@ -2487,73 +2594,121 @@
     const appSt = state.bootstrap.app_settings || {};
     const defaultRegion = `${(appSt.search_country || "TR").toUpperCase()}:${(appSt.search_lang || "tr").toLowerCase()}`;
     const items = st.items || [];
-    const prefill = state.pendingScrapeQuery || "Mimarlık ofisi İstanbul | 25";
+    const prefill = state.pendingScrapeQuery || (isTr ? "Mimarlık ofisi İstanbul | 25" : "Architecture studio London | 25");
     state.pendingScrapeQuery = "";
+    const imp = state.importPreview;
 
     root.innerHTML = `
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">${esc(tr("sc_title", "B2B Müşteri Keşfi"))}</h3>
-            <span class="badge badge-ok">Overpass Pro + 6 İşçi</span>
+            <h3 class="card-title">${esc(tr("sc_title", "B2B Lead Discovery"))}</h3>
+            <span class="badge badge-ok">${isTr ? "Overpass Pro + 6 İşçi" : "Overpass Pro + 6 Workers"}</span>
           </div>
           <label class="full-label">
-            ${esc(tr("sc_queries_lbl", "Sıralı Sorgular & Firma Sayısı (Sorgu | Adet, satır satır)"))}
-            <textarea id="scQueries" rows="4" placeholder="Mimarlık ofisi İstanbul | 25&#10;Makina CNC Bursa | 20&#10;Architecture studio Berlin | 15">${esc(prefill)}</textarea>
+            ${esc(tr("sc_queries_lbl", "Ordered Queries & Quotas"))}
+            <textarea id="scQueries" rows="4" placeholder="Mimarlık ofisi İstanbul | 25&#10;Architecture studio Berlin | 15">${esc(prefill)}</textarea>
           </label>
           <div class="form-grid" style="margin-top:10px">
-            <label>${esc(tr("sc_region_lbl", "Hedef Ülke / Dil"))}
+            <label>${esc(tr("sc_region_lbl", "Target Country / Language"))}
               <select id="scRegion">
                 ${[
-                  ["TR:tr", "Türkiye (TR / tr)"],
-                  ["DE:de", "Almanya / Germany (DE / de)"],
-                  ["GB:en", "İngiltere / UK (GB / en)"],
-                  ["US:en", "ABD / USA (US / en)"],
-                  ["AE:en", "BAE / Dubai (AE / en)"],
-                  ["FR:fr", "Fransa / France (FR / fr)"],
-                  ["NL:nl", "Hollanda / Netherlands (NL / nl)"],
-                  ["IT:it", "İtalya / Italy (IT / it)"],
-                  ["ES:es", "İspanya / Spain (ES / es)"],
+                  ["TR:tr", isTr ? "Türkiye (TR / tr)" : "Turkey (TR / tr)"],
+                  ["DE:de", isTr ? "Almanya (DE / de)" : "Germany (DE / de)"],
+                  ["GB:en", isTr ? "İngiltere (GB / en)" : "United Kingdom (GB / en)"],
+                  ["US:en", isTr ? "ABD (US / en)" : "United States (US / en)"],
+                  ["AE:en", isTr ? "BAE / Dubai (AE / en)" : "UAE / Dubai (AE / en)"],
+                  ["FR:fr", isTr ? "Fransa (FR / fr)" : "France (FR / fr)"],
+                  ["NL:nl", isTr ? "Hollanda (NL / nl)" : "Netherlands (NL / nl)"],
+                  ["IT:it", isTr ? "İtalya (IT / it)" : "Italy (IT / it)"],
+                  ["ES:es", isTr ? "İspanya (ES / es)" : "Spain (ES / es)"],
                 ].map(([v, l]) => `<option value="${v}" ${defaultRegion === v ? "selected" : ""}>${l}</option>`).join("")}
               </select>
             </label>
-            <label>${esc(tr("sc_engine_lbl", "Keşif Motoru"))}
+            <label>${esc(tr("sc_engine_lbl", "Discovery Engine"))}
               <select id="scEngine">
                 <option value="overpass" selected>OSM Overpass Pro (${isTr ? "Hızlı / Ücretsiz" : "Fast / Free"})</option>
                 <option value="osm">OpenStreetMap Nominatim</option>
                 <option value="maps">Google Maps (Selenium)</option>
               </select>
             </label>
-            <label>${esc(tr("sc_quota_lbl", "Varsayılan Adet"))}
+            <label>${esc(tr("sc_quota_lbl", "Default Quota"))}
               <input id="scQuota" type="number" min="1" max="100" value="25" />
             </label>
           </div>
-          <label class="check-line"><input id="scAutoSave" type="checkbox" checked /> ${esc(tr("sc_autosave_lbl", "Bulunan firmaları otomatik olarak SQLite CRM'e kaydet"))}</label>
+          <label class="check-line"><input id="scAutoSave" type="checkbox" checked /> ${esc(tr("sc_autosave_lbl", "Automatically upsert discovered leads into SQLite CRM"))}</label>
           <div class="toolbar-row" style="margin-top:12px">
-            <button id="scStartBtn" class="btn btn-primary" type="button" ${st.running ? "disabled" : ""}>${esc(tr("sc_start_btn", "Keşfi Başlat"))}</button>
-            <button id="scStopBtn" class="btn btn-danger" type="button" ${st.running ? "" : "disabled"}>${esc(tr("sc_stop_btn", "Durdur"))}</button>
+            <button id="scStartBtn" class="btn btn-primary" type="button" ${st.running ? "disabled" : ""} data-tip="${isTr ? "Seçili bölge ve motor üzerinden açık kaynak firma keşfini başlatır." : "Start open-source B2B business discovery using the selected engine."}">${esc(tr("sc_start_btn", "Start Discovery"))}</button>
+            <button id="scStopBtn" class="btn btn-danger" type="button" ${st.running ? "" : "disabled"} data-tip="${isTr ? "Çalışan keşif işçisini güvenli biçimde durdurur." : "Safely stop the running discovery worker."}">${esc(tr("sc_stop_btn", "Stop"))}</button>
           </div>
           <p class="status-note" id="scStatusLine" style="margin-top:10px">${esc((!st.status || st.status === "Idle") ? (isTr ? "Hazır" : "Idle") : st.status)}</p>
           <div style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
             <div style="font-size:11.5px;font-weight:700;color:var(--bx-muted);margin-bottom:6px">${isTr ? "Tek Tık Sektör Şablonları" : "Quick Sector Presets"}</div>
             <div class="sector-chip-grid">
-              ${QUICK_SECTORS.map((s) => `<button type="button" class="sector-chip sc-quick-sector" data-q="${esc(s.q)}"><strong>${esc(s.label)}</strong><span>${esc(s.sub)}</span></button>`).join("")}
+              ${QUICK_SECTORS.map((s) => `<button type="button" class="sector-chip sc-quick-sector" data-q="${esc(isTr ? s.q : s.q_en)}"><strong>${esc(isTr ? s.label : s.label_en)}</strong><span>${esc(isTr ? s.sub : s.sub_en)}</span></button>`).join("")}
             </div>
           </div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">${esc(tr("sc_results_title", "Bulunan Aday Firmalar"))} (<span id="scResultsCount">${items.length}</span>)</h3>
-            <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "3D Haritada Gör"))}</button>
+            <h3 class="card-title">${esc(tr("sc_results_title", "Discovered Candidates"))} (<span id="scResultsCount">${items.length}</span>)</h3>
+            <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "View on 3D Map"))}</button>
           </div>
           <div class="table-wrap">
             <table class="bx-table">
-              <thead><tr><th>${esc(tr("th_business", "İşletme"))}</th><th>${esc(tr("th_score", "Skor"))}</th><th>${esc(tr("th_email", "E-posta"))}</th><th>${esc(tr("th_phone", "Telefon"))}</th><th>${esc(tr("th_website", "Web Sitesi"))}</th></tr></thead>
+              <thead><tr><th>${esc(tr("th_business", "Business"))}</th><th>${esc(tr("th_score", "Score"))}</th><th>${esc(tr("th_email", "Email"))}</th><th>${esc(tr("th_phone", "Phone"))}</th><th>${esc(tr("th_website", "Website"))}</th></tr></thead>
               <tbody id="scResultsBody">${_scrapeTableRowsHtml(items)}</tbody>
             </table>
           </div>
         </div>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <div class="card-head" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <h3 class="card-title">${isTr ? "Doğrulamalı CSV / JSON Veri İçe Aktarma & Mükerrer Kontrolü" : "Validated CSV / JSON Lead Import & Deduplication Preview"}</h3>
+            <p class="status-note" style="margin-top:2px">${isTr ? "Dış kaynaklı veya scraper çıktılarını CRM'e yazmadan önce bozuk e-postaları tespit edin, mükerrer (yinelenen) firmaları atlayın ve önizleyin." : "Validate scraped or external CSV/JSON lists, detect malformed emails, and skip duplicates before committing to SQLite CRM."}</p>
+          </div>
+          <label class="btn btn-secondary btn-sm" style="cursor:pointer">
+            ${isTr ? "CSV / JSON Dosyası Seç" : "Load CSV / JSON File"}
+            <input id="impFileInput" type="file" accept=".csv,.json,.txt" class="sr-only" />
+          </label>
+        </div>
+        <label class="full-label">
+          ${isTr ? "CSV (business_name,email,phone,website,address,stage) veya JSON dizisi yapıştırın" : "Paste CSV (business_name,email,phone,website,address,stage) or JSON array"}
+          <textarea id="impRawText" rows="4" placeholder="business_name,email,phone,website,address,stage&#10;Anadolu Mühendislik,info@anadolu.example,+902120000000,https://anadolu.example,İstanbul,New">${esc(state.importRawText || "")}</textarea>
+        </label>
+        <div class="toolbar-row" style="margin-top:10px;flex-wrap:wrap">
+          <input id="impGroupName" type="text" value="${isTr ? "İçe Aktarılan Liste" : "Imported Batch"}" placeholder="${isTr ? "Grup / Kaynak Adı" : "Group / Source Name"}" style="width:210px" />
+          <button id="impPreviewBtn" class="btn btn-secondary" type="button" data-tip="${isTr ? "Veritabanına kaydetmeden önce satırları doğrular ve mükerrer kayıt sayısını gösterir." : "Dry-run validation and duplicate check without writing to SQLite."}">${isTr ? "Doğrula & Önizle" : "Validate & Preview"}</button>
+          <button id="impCommitBtn" class="btn btn-teal" type="button" data-tip="${isTr ? "Yalnızca geçerli ve tekil kayıtları tek işlemde SQLite CRM'e aktarır." : "Import only valid, non-duplicate rows into SQLite CRM atomically."}">${isTr ? "Geçerli Kayıtları CRM'e Aktar" : "Commit Valid Leads to CRM"}</button>
+        </div>
+        ${imp && imp.summary ? `
+          <div style="margin-top:12px">
+            <div class="toolbar-row" style="margin-bottom:8px;flex-wrap:wrap">
+              <span class="badge badge-info">${isTr ? "Toplam Satır:" : "Total Rows:"} ${imp.summary.total}</span>
+              <span class="badge badge-ok">${isTr ? "Aktarıma Hazır:" : "Ready:"} ${imp.summary.ready}</span>
+              <span class="badge badge-muted">${isTr ? "Atlanan Mükerrer:" : "Duplicates Skipped:"} ${imp.summary.duplicates}</span>
+              <span class="badge ${imp.summary.invalid ? "badge-danger" : "badge-muted"}">${isTr ? "Hatalı Satır:" : "Invalid:"} ${imp.summary.invalid}</span>
+            </div>
+            <div class="table-wrap" style="max-height:220px;overflow:auto">
+              <table class="op-table">
+                <thead><tr><th>#</th><th>${isTr ? "İşletme" : "Business"}</th><th>${isTr ? "E-posta" : "Email"}</th><th>${isTr ? "Web Sitesi" : "Website"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "Açıklama" : "Detail"}</th></tr></thead>
+                <tbody>
+                  ${(imp.preview || []).map((r) => `<tr>
+                    <td>${r.row}</td>
+                    <td><strong>${esc(r.business_name)}</strong></td>
+                    <td>${esc(r.email || "-")}</td>
+                    <td>${esc(r.website || "-")}</td>
+                    <td><span class="badge ${r.status === "ready" ? "badge-ok" : r.status === "duplicate" ? "badge-muted" : "badge-danger"}">${esc(r.status === "ready" ? (isTr ? "Hazır" : "Ready") : r.status === "duplicate" ? (isTr ? "Mükerrer" : "Duplicate") : (isTr ? "Hatalı" : "Invalid"))}</span></td>
+                    <td>${esc(r.note || "")}</td>
+                  </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : ""}
       </div>
     `;
 
@@ -2564,6 +2719,53 @@
         if ($("scEngine")) $("scEngine").value = "overpass";
       };
     });
+    if ($("impFileInput")) {
+      $("impFileInput").onchange = (ev) => {
+        const f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          state.importRawText = String(reader.result || "");
+          if ($("impRawText")) $("impRawText").value = state.importRawText;
+        };
+        reader.readAsText(f, "utf-8");
+      };
+    }
+    if ($("impPreviewBtn")) {
+      $("impPreviewBtn").onclick = async () => {
+        state.importRawText = $("impRawText").value;
+        try {
+          const res = await apiPost("/api/leads/import-preview", {
+            raw_text: state.importRawText,
+            group_name: $("impGroupName").value,
+          });
+          state.importPreview = res;
+          showToast(isTr ? `${res.summary.ready} geçerli kayıt doğrulandı (${res.summary.duplicates} mükerrer atlandı).` : `Validated ${res.summary.ready} lead(s) (${res.summary.duplicates} duplicate(s) skipped).`, "success");
+          renderScrape(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    }
+    if ($("impCommitBtn")) {
+      $("impCommitBtn").onclick = async () => {
+        state.importRawText = $("impRawText").value;
+        try {
+          const res = await apiPost("/api/leads/import-commit", {
+            raw_text: state.importRawText,
+            group_name: $("impGroupName").value,
+          });
+          state.bootstrap.leads = res.leads;
+          state.importPreview = null;
+          state.importRawText = "";
+          updateChrome();
+          showToast(isTr ? `${res.imported} yeni kayıt CRM veritabanına aktarıldı.` : `Imported ${res.imported} validated lead(s) into CRM.`, "success");
+          renderScrape(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    }
     $("scStartBtn").onclick = async () => {
       try {
         const regVal = ($("scRegion") && $("scRegion").value) || "TR:tr";
@@ -2708,7 +2910,7 @@
             </div>
             <p class="status-note" style="margin-bottom:8px">${isTr ? "Bir sektör seçin; Müşteri Keşfi ekranı otomatik Overpass Pro (anahtarsız, 6 işçili paralel tarama) ile açılsın." : "Pick a sector to open Discovery pre-loaded with Overpass Pro."}</p>
             <div class="sector-chip-grid">
-              ${QUICK_SECTORS.map((s) => `<button type="button" class="sector-chip map-sector-jump" data-q="${esc(s.q)}"><strong>${esc(s.label)}</strong><span>${esc(s.sub)}</span></button>`).join("")}
+              ${QUICK_SECTORS.map((s) => `<button type="button" class="sector-chip map-sector-jump" data-q="${esc(isTr ? s.q : s.q_en)}"><strong>${esc(isTr ? s.label : s.label_en)}</strong><span>${esc(isTr ? s.sub : s.sub_en)}</span></button>`).join("")}
             </div>
           </div>
         </div>
@@ -3107,19 +3309,119 @@
     };
   }
 
-  // ── 9. SEO & GEO Audit ──────────────────────────────────────
+  // ── 9. SEO, GEO & Connected Own-Website Open-Source SEO Tracker ────
   function renderSeo(root) {
     const isTr = currentLang() === "tr";
     const defUrl = defaultSiteDomain();
     const s = state.lastSeoData;
     const g = state.lastGeoData;
 
+    const loadSites = async () => {
+      try {
+        const res = await apiGet("/api/seo/sites");
+        state.seoSites = res.sites || [];
+        if (state.seoSites.length && !state.seoActiveSiteId) {
+          state.seoActiveSiteId = state.seoSites[0].id;
+        }
+        if (state.view === "seo") renderSeo(root);
+      } catch (_e) {
+        state.seoSites = [];
+      }
+    };
+    if (state.seoSites === null) {
+      state.seoSites = [];
+      loadSites();
+    }
+
+    const sites = state.seoSites || [];
+    const activeSite = sites.find((x) => x.id === state.seoActiveSiteId) || sites[0] || null;
+    const auditRes = state.seoLastSiteAudit;
+    const curAudit = auditRes && auditRes.audit ? auditRes.audit : null;
+    const histRows = (auditRes && auditRes.history) || [];
+    const fmtDelta = (dVal) => {
+      const n = Number(dVal || 0);
+      if (n > 0) return `<span class="badge badge-ok">+${n} Δ</span>`;
+      if (n < 0) return `<span class="badge badge-danger">${n} Δ</span>`;
+      return `<span class="badge badge-muted">0 Δ</span>`;
+    };
+
     root.innerHTML = `
       <div class="card" style="margin-bottom:14px">
-        <div class="card-head"><h3 class="card-title">${isTr ? "Teknik SEO & GEO Hazırlık Denetimi" : "Technical SEO & GEO Readiness Audit"}</h3></div>
+        <div class="card-head" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <h3 class="card-title">${isTr ? "Kendi Web Sitem & Açık Kaynak SEO Takip Merkezi" : "Connected Own-Website & Open-Source SEO Tracker"}</h3>
+            <p class="status-note" style="margin-top:2px">${isTr ? "Kendi web sitenizi bağlayın; anahtarsız açık kaynak araçlarla (HTML On-Page, Schema.org JSON-LD, Recursive Sitemap, llms.txt, SSL/TLS kalan gün, Cloudflare DoH DNS, Tranco 1M, crt.sh) denetleyip geçmiş puan değişimini takip edin." : "Connect your own websites and track historical SEO, GEO, TLS expiry, DNS, and authority scores using zero-key open-source tools."}</p>
+          </div>
+          <span class="badge badge-ok">${isTr ? "8 Açık Kaynak Araç" : "8 Open-Source Probes"}</span>
+        </div>
+        <div class="toolbar-row" style="flex-wrap:wrap">
+          <input id="trkSiteUrl" type="url" value="${esc(activeProfile().website ? defaultSiteDomain() : "")}" placeholder="https://sirketiniz.com" style="flex:1;min-width:210px" />
+          <input id="trkSiteLabel" type="text" placeholder="${isTr ? "Site etiketi" : "Site label"}" style="width:160px" />
+          <input id="trkSiteKw" type="text" placeholder="${isTr ? "Hedef kelimeler (opsiyonel)" : "Target keywords (optional)"}" style="width:195px" />
+          <button id="trkConnectBtn" class="btn btn-primary" type="button" data-tip="${isTr ? "Web sitenizi sürekli SEO takibi için yerel SQLite listesine bağlar." : "Connect website to local SQLite for ongoing SEO monitoring."}">${isTr ? "+ Sitemi Bağla" : "+ Connect My Website"}</button>
+        </div>
+
+        ${sites.length ? `
+          <div class="table-wrap" style="margin-top:12px">
+            <table class="op-table">
+              <thead><tr><th>${isTr ? "Bağlı Web Sitesi" : "Connected Site"}</th><th>${isTr ? "Genel Skor" : "Overall"}</th><th>SEO / GEO</th><th>${isTr ? "Değişim" : "Delta"}</th><th>${isTr ? "Son Tarama" : "Last Audit"}</th><th>${isTr ? "İşlem" : "Actions"}</th></tr></thead>
+              <tbody>
+                ${sites.map((st) => `<tr>
+                  <td><strong>${esc(st.label || st.domain)}</strong><br/><span class="approval-meta">${esc(st.url)}</span></td>
+                  <td><strong>${st.last_overall_score || 0}/100</strong></td>
+                  <td>SEO ${st.last_seo_score || 0} &middot; GEO ${st.last_geo_score || 0}</td>
+                  <td>${fmtDelta(st.last_delta)}</td>
+                  <td>${esc(st.last_audited_at || (isTr ? "Henüz taranmadı" : "Not audited yet"))}</td>
+                  <td>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-teal btn-sm trk-audit-btn" data-id="${st.id}" data-tip="${isTr ? "8 açık kaynak aracıyla canlı tarama yapar ve yeni puan kaydı oluşturur." : "Run live 8-tool open-source audit and record historical snapshot."}">${isTr ? "Şimdi Denetle" : "Run Audit"}</button>
+                      <button type="button" class="btn btn-secondary btn-sm trk-hist-btn" data-id="${st.id}">${isTr ? "Geçmiş" : "History"}</button>
+                      <button type="button" class="btn btn-danger btn-sm trk-del-btn" data-id="${st.id}">${isTr ? "Kaldır" : "Remove"}</button>
+                    </div>
+                  </td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="empty-box" style="margin-top:10px">${isTr ? "Henüz bağlı bir şirket web sitesi yok. Yukarıya kendi alan adınızı girip '+ Sitemi Bağla' butonuna tıklayın." : "No connected business websites yet. Enter your domain above and click '+ Connect My Website'."}</div>`}
+
+        ${curAudit ? `
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid #edf1f6">
+            <div class="perf-kpi-grid">
+              <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Genel Sağlık" : "Overall Health"}</div><div class="perf-kpi-val">${curAudit.overall_score}/100</div><div class="perf-kpi-sub">${fmtDelta(curAudit.delta_overall)} &middot; ${curAudit.response_ms} ms</div></div>
+              <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Teknik SEO & Sitemap" : "On-Page SEO & Sitemap"}</div><div class="perf-kpi-val">${curAudit.seo_score}/100</div><div class="perf-kpi-sub">Sitemap: ${curAudit.sitemap_urls} URL &middot; ${curAudit.word_count} ${isTr ? "kelime" : "words"}</div></div>
+              <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "AI / GEO Görünürlük" : "AI / GEO Readiness"}</div><div class="perf-kpi-val">${curAudit.geo_score}/100</div><div class="perf-kpi-sub">Schema: ${curAudit.schema_count} &middot; llms.txt: ${(curAudit.metrics && curAudit.metrics.has_llms_txt) ? "OK" : "-"}</div></div>
+              <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "SSL, DNS & Otorite" : "TLS, DNS & Footprint"}</div><div class="perf-kpi-val">${curAudit.security_score}/100</div><div class="perf-kpi-sub">SSL: ${curAudit.tls_days_left != null ? curAudit.tls_days_left + (isTr ? " gün" : "d") : "-"} &middot; CT: ${curAudit.ct_subdomains}</div></div>
+            </div>
+            <div class="chip-list" style="margin-bottom:10px">
+              ${((curAudit.metrics && curAudit.metrics.open_source_tools) || []).map((tl) => `<span class="data-chip">${esc(tl)}</span>`).join("")}
+            </div>
+            <div class="grid-2">
+              <div class="card card-subtle">
+                <h4 class="card-title" style="margin-bottom:8px">${isTr ? "Öncelikli Düzeltme Listesi" : "Prioritized Fix Checklist"} (${(curAudit.issues || []).length})</h4>
+                ${(curAudit.issues || []).length ? (curAudit.issues || []).map((iss) => `<div class="approval-item"><div>${esc(isTr ? iss.tr : iss.en)}</div><span class="badge ${iss.severity === "high" ? "badge-danger" : iss.severity === "medium" ? "badge-hot" : "badge-muted"}">${esc(iss.severity.toUpperCase())}</span></div>`).join("") : `<p class="approval-meta">${isTr ? "Kritik teknik SEO eksiği tespit edilmedi." : "No critical technical SEO gaps detected."}</p>`}
+              </div>
+              <div class="card card-subtle">
+                <h4 class="card-title" style="margin-bottom:8px">${isTr ? "Denetim Geçmişi" : "Audit History"} (${histRows.length})</h4>
+                <div class="table-wrap" style="max-height:190px;overflow:auto">
+                  <table class="op-table">
+                    <thead><tr><th>${isTr ? "Tarih" : "Timestamp"}</th><th>${isTr ? "Genel" : "Overall"}</th><th>SEO</th><th>GEO</th><th>Δ</th></tr></thead>
+                    <tbody>
+                      ${histRows.map((h) => `<tr><td>${esc(h.created_at)}</td><td><strong>${h.overall_score}</strong></td><td>${h.seo_score}</td><td>${h.geo_score}</td><td>${fmtDelta(h.delta_overall)}</td></tr>`).join("")}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ""}
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><h3 class="card-title">${isTr ? "Hızlı Tekil URL Teknik SEO & GEO Denetimi" : "Instant Single-URL Technical SEO & GEO Audit"}</h3></div>
         <div class="toolbar-row">
           <input id="seoUrlInput" type="url" value="${esc(defUrl)}" style="flex:1;min-width:260px" placeholder="https://sirket.com" />
-          <button id="seoRunBtn" class="btn btn-primary" type="button">${isTr ? "SEO + GEO Analiz Et" : "Analyze SEO + GEO"}</button>
+          <button id="seoRunBtn" class="btn btn-primary" type="button" data-tip="${isTr ? "Girilen herhangi bir açık URL için anlık SEO ve AI/GEO hazırlık analizi çalıştırır." : "Run an instant technical SEO and AI/GEO inspection on any public URL."}">${isTr ? "SEO + GEO Analiz Et" : "Analyze SEO + GEO"}</button>
         </div>
       </div>
       <div class="grid-2">
@@ -3152,10 +3454,72 @@
       </div>
     `;
 
+    $("trkConnectBtn").onclick = async () => {
+      const u = $("trkSiteUrl").value.trim();
+      if (!u) return showToast(isTr ? "Lütfen geçerli bir web sitesi adresi girin." : "Enter a valid website URL.", true);
+      try {
+        const res = await apiPost("/api/seo/sites", {
+          url: u,
+          label: $("trkSiteLabel").value.trim(),
+          keywords: $("trkSiteKw").value.trim(),
+        });
+        state.seoSites = res.sites || [];
+        if (res.site) state.seoActiveSiteId = res.site.id;
+        showToast(isTr ? `${res.site ? res.site.domain : u} SEO takibine bağlandı.` : (res.message || "Website connected."), "success");
+        renderSeo(root);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+    root.querySelectorAll(".trk-audit-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const sid = Number(btn.dataset.id);
+        try {
+          showToast(isTr ? "Açık kaynak SEO, GEO, SSL ve DNS taraması çalışıyor..." : "Running open-source SEO, GEO, TLS & DNS audit...");
+          const res = await apiPost("/api/seo/sites/audit", { site_id: sid });
+          state.seoSites = res.sites || state.seoSites;
+          state.seoActiveSiteId = sid;
+          state.seoLastSiteAudit = res.result;
+          showToast(res.message || (isTr ? "SEO taraması tamamlandı." : "Audit complete."), "success");
+          renderSeo(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    });
+    root.querySelectorAll(".trk-hist-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const sid = Number(btn.dataset.id);
+        try {
+          const res = await apiGet(`/api/seo/sites/history?site_id=${sid}`);
+          const hist = res.history || [];
+          state.seoActiveSiteId = sid;
+          state.seoLastSiteAudit = { audit: hist[0] || null, history: hist };
+          if (!hist.length) showToast(isTr ? "Bu site için henüz kayıtlı denetim yok; 'Şimdi Denetle' ile başlatın." : "No audits yet; click 'Run Audit' first.");
+          renderSeo(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    });
+    root.querySelectorAll(".trk-del-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const sid = Number(btn.dataset.id);
+        try {
+          const res = await apiPost("/api/seo/sites/delete", { id: sid });
+          state.seoSites = res.sites || [];
+          if (state.seoActiveSiteId === sid) state.seoLastSiteAudit = null;
+          renderSeo(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    });
+
     $("seoRunBtn").onclick = async () => {
       const targetUrl = $("seoUrlInput").value.trim();
       try {
-        showToast("Running SEO and GEO inspection...");
+        showToast(isTr ? "SEO ve GEO denetimi çalıştırılıyor..." : "Running SEO and GEO inspection...");
         const [seoRes, geoRes] = await Promise.all([
           apiPost("/api/seo/competitor", { url: targetUrl }),
           apiPost("/api/seo/geo", { url: targetUrl }),
@@ -3304,19 +3668,19 @@
         p && !p.error
           ? `<div class="osint-grid">
               <div class="card">
-                <div class="card-head"><h3 class="card-title">Extracted People (${(p.people || []).length})</h3></div>
+                <div class="card-head"><h3 class="card-title">${isTr ? "Çıkarılan Kişiler" : "Extracted People"} (${(p.people || []).length})</h3></div>
                 ${
                   (p.people || []).length
                     ? (p.people || []).map((per) => `<div class="approval-item"><div><div class="approval-title">${esc(per.name)}</div><div class="approval-meta">${esc(per.role)}${per.email ? " | " + esc(per.email) : ""}</div></div><span class="badge badge-info">${esc(per.source)}</span></div>`).join("")
-                    : `<p class="approval-meta">No Schema.org Person entries declared on public pages.</p>`
+                    : `<p class="approval-meta">${isTr ? "Açık sayfalarda Schema.org Person kaydı bulunamadı." : "No Schema.org Person entries declared on public pages."}</p>`
                 }
               </div>
               <div class="card">
-                <div class="card-head"><h3 class="card-title">Verified Public Contacts</h3></div>
+                <div class="card-head"><h3 class="card-title">${isTr ? "Doğrulanmış Açık İletişim" : "Verified Public Contacts"}</h3></div>
                 <div class="kv-list">
-                  <div class="kv-key">Emails</div><div class="kv-val">${esc((p.emails || []).join(", ") || "None found")}</div>
-                  <div class="kv-key">Phones</div><div class="kv-val">${esc((p.phones || []).join(", ") || "None found")}</div>
-                  <div class="kv-key">RDAP Registrar</div><div class="kv-val">${esc((p.rdap && p.rdap.registrar) || "Privacy-redacted")}</div>
+                  <div class="kv-key">${isTr ? "E-postalar" : "Emails"}</div><div class="kv-val">${esc((p.emails || []).join(", ") || (isTr ? "Bulunamadı" : "None found"))}</div>
+                  <div class="kv-key">${isTr ? "Telefonlar" : "Phones"}</div><div class="kv-val">${esc((p.phones || []).join(", ") || (isTr ? "Bulunamadı" : "None found"))}</div>
+                  <div class="kv-key">${isTr ? "Kayıt Kuruluşu" : "RDAP Registrar"}</div><div class="kv-val">${esc((p.rdap && p.rdap.registrar) || (isTr ? "Gizli / Korumalı" : "Privacy-redacted"))}</div>
                 </div>
                 <div class="chip-list" style="margin-top:10px">
                   ${(p.socials || [])
@@ -3326,10 +3690,10 @@
                 </div>
               </div>
               <div class="card">
-                <div class="card-head"><h3 class="card-title">CRM Action &amp; Checked Pages</h3></div>
-                <p class="approval-meta">Audited ${(p.checked_pages || []).length} live page(s) from ${esc(p.domain)}:</p>
+                <div class="card-head"><h3 class="card-title">${isTr ? "CRM Kaydı & Taranan Sayfalar" : "CRM Action & Checked Pages"}</h3></div>
+                <p class="approval-meta">${isTr ? `${esc(p.domain)} alan adından ${(p.checked_pages || []).length} sayfa tarandı:` : `Audited ${(p.checked_pages || []).length} live page(s) from ${esc(p.domain)}:`}</p>
                 <div class="chip-list">${(p.checked_pages || []).map((u) => `<span class="data-chip">${esc(u)}</span>`).join("")}</div>
-                <button id="domSaveLeadBtn" class="btn btn-teal btn-sm" style="margin-top:12px" type="button">Save Extracted Contact to CRM</button>
+                <button id="domSaveLeadBtn" class="btn btn-teal btn-sm" style="margin-top:12px" type="button">${isTr ? "İletişim Bilgisini CRM'e Kaydet" : "Save Extracted Contact to CRM"}</button>
               </div>
             </div>`
           : ""
@@ -3338,7 +3702,7 @@
 
     $("domRunBtn").onclick = async () => {
       try {
-        showToast("Querying RDAP, crt.sh, Tranco & CommonCrawl...");
+        showToast(isTr ? "RDAP, crt.sh, Tranco ve CommonCrawl sorgulanıyor..." : "Querying RDAP, crt.sh, Tranco & CommonCrawl...");
         const res = await apiPost("/api/domain/analyze", {
           url: $("domUrl").value,
           keyword: $("domKw").value,
@@ -3353,7 +3717,7 @@
 
     $("domPeopleBtn").onclick = async () => {
       try {
-        showToast("Extracting verified people, JSON-LD & public contacts...");
+        showToast(isTr ? "Açık kişi, JSON-LD ve iletişim verileri çıkarılıyor..." : "Extracting verified people, JSON-LD & public contacts...");
         const res = await apiPost("/api/intel/people", { url: $("domUrl").value });
         state.lastPeopleIntel = res;
         if (state.lastDomainData) state.lastDomainData.people_intel = res;
@@ -3377,7 +3741,7 @@
           });
           state.bootstrap.leads = res.leads;
           updateChrome();
-          showToast(`Saved ${p.domain} with verified public contacts to CRM.`, "success");
+          showToast(isTr ? `${p.domain} iletişim bilgileri CRM'e kaydedildi.` : `Saved ${p.domain} with verified public contacts to CRM.`, "success");
         } catch (err) {
           showToast(err.message, true);
         }
@@ -3400,7 +3764,7 @@
           <button id="rkStartBtn" class="btn btn-primary" type="button" ${cs.running ? "disabled" : ""}>${esc(tr("rk_start_btn", "Audit Competitors"))}</button>
           <a href="/api/competitors/pdf-download" target="_blank" class="btn btn-secondary">${esc(tr("rk_pdf_btn", "Export PDF"))}</a>
         </div>
-        <p class="status-note" style="margin-top:8px">${esc(cs.status || "Idle")}</p>
+        <p class="status-note" style="margin-top:8px">${esc((!cs.status || cs.status === "Idle") ? (currentLang() === "tr" ? "Hazır" : "Idle") : cs.status)}</p>
       </div>
       <div class="card">
         <div class="table-wrap">
@@ -3518,6 +3882,509 @@
     };
   }
 
+  function formatAiReplyHtml(raw) {
+    const lines = String(raw || "").split(/\r?\n/);
+    const out = [];
+    for (const ln of lines) {
+      const t = ln.trim();
+      if (!t) continue;
+      let safe = esc(t).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      if (safe.startsWith("### ")) {
+        out.push(`<div class="ai-h">${safe.slice(4)}</div>`);
+      } else if (safe.startsWith("## ")) {
+        out.push(`<div class="ai-h">${safe.slice(3)}</div>`);
+      } else if (safe.startsWith("- ")) {
+        const indent = ln.startsWith("  ") ? " ai-bullet-sub" : "";
+        out.push(`<div class="ai-bullet${indent}">&bull; ${safe.slice(2)}</div>`);
+      } else {
+        out.push(`<div class="ai-p">${safe}</div>`);
+      }
+    }
+    return out.join("") || esc(raw || "");
+  }
+
+  // ── 13a. Configurable Operational AI Assistant & Copilot ────
+  function renderAssistant(root) {
+    const isTr = currentLang() === "tr";
+    const tab = state.assistantTab || "chat";
+
+    const loadAssistant = async (silent) => {
+      try {
+        state.assistantState = await apiGet("/api/assistant/state");
+        if (state.view === "assistant" && !silent) renderAssistant(root);
+      } catch (err) {
+        if (!silent) showToast(err.message, true);
+      }
+    };
+
+    if (!state.assistantState) {
+      root.innerHTML = `<div class="card"><p class="status-note">${isTr ? "AI Asistan ayarları yükleniyor..." : "Loading AI Assistant..."}</p></div>`;
+      loadAssistant(false);
+      return;
+    }
+
+    const st = state.assistantState;
+    const cfg = st.config || {};
+    const usage = st.usage || {};
+    const docs = st.documents || [];
+    const actions = st.actions || [];
+    const providers = cfg.providers_catalog || {};
+    const sectors = cfg.sectors_catalog || {};
+    const limits = cfg.limits || {};
+    const persona = cfg.persona || {};
+    const perms = cfg.permissions || {};
+    const keys = cfg.provider_keys || {};
+    const activeProv = cfg.provider || "openrouter";
+    const activeKeyInfo = keys[activeProv] || {};
+    const tierBadgeCls = !activeKeyInfo.has_key ? "badge-muted" : (cfg.tier === "free" ? "badge-ok" : "badge-info");
+    const tierBadgeTxt = !activeKeyInfo.has_key
+      ? (isTr ? "Yerel Veri Motoru (API Anahtarsız)" : "Local Data Engine (No API Key)")
+      : (cfg.tier === "free" ? (isTr ? "Ücretsiz Model (:free)" : "Free-Tier Model (:free)") : (isTr ? "Ücretli API Sağlayıcı" : "Paid API Provider"));
+
+    const tabs = [
+      { id: "chat", label: isTr ? "Sohbet & Operasyon" : "Chat & Operations" },
+      { id: "api", label: isTr ? "API & Limitler" : "API & Quotas" },
+      { id: "persona", label: isTr ? "Sektör & Sistem Promptu" : "Sector & Prompt" },
+      { id: "knowledge", label: isTr ? "Bilgi Bankası & Yetkiler" : "Knowledge & Permissions" },
+    ];
+
+    const quickPrompts = isTr
+      ? [
+          "Bugün yapılması gereken işleri listele",
+          "Yarınki görevlerimi planla",
+          "Gecikmiş görevleri özetle",
+          "Takip edilmesi gereken sıcak müşterileri göster",
+          "Satış fırsatlarını özetle",
+          "Bu haftalık operasyon raporu hazırla",
+        ]
+      : [
+          "List today's tasks and priorities",
+          "Plan my tasks for tomorrow",
+          "Summarize overdue tasks",
+          "Show hot leads that need follow-up",
+          "Summarize our sales pipeline",
+          "Generate a weekly activity report",
+        ];
+
+    const pendingActions = actions.filter((a) => a.status === "pending");
+    let panel = "";
+
+    if (tab === "chat") {
+      panel = `
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head" style="flex-wrap:wrap;gap:8px">
+              <div>
+                <h3 class="card-title">${isTr ? "Findix365 AI Operasyon Asistanı" : "Findix365 Operational AI Assistant"}</h3>
+                <p class="status-note" style="margin-top:2px">${isTr ? "Yalnızca izin verilen gerçek CRM/ERP verilerini ve yüklediğiniz dokümanları kullanır. Kontrolsüz SQL çalıştırmaz." : "Answers strictly from authorized live CRM/ERP data and uploaded docs. Never runs raw SQL."}</p>
+              </div>
+              <span class="badge ${tierBadgeCls}">${esc(tierBadgeTxt)}</span>
+            </div>
+
+            <div class="ai-chip-bar">
+              ${quickPrompts.map((qp) => `<button type="button" class="ai-prompt-chip" data-qprompt="${esc(qp)}">${esc(qp)}</button>`).join("")}
+            </div>
+
+            <div id="aiChatStream" class="ai-chat-box" role="log" aria-live="polite">
+              ${state.assistantChat.length
+                ? state.assistantChat.map((m) => `<div class="ai-msg ${m.role === "user" ? "user" : "assistant"}"><div class="ai-msg-head"><strong>${m.role === "user" ? (isTr ? "Siz" : "You") : "Findix365 AI"}</strong>${m.meta ? ` <span>(${esc(m.meta)})</span>` : ""}</div><div class="ai-msg-body">${m.role === "user" ? esc(m.content) : formatAiReplyHtml(m.content)}</div></div>`).join("")
+                : `<div class="empty-box">${isTr ? "Yukarıdaki hızlı komutlara tıklayın veya bir soru yazın. Hızlı işlem önerisi için '/task ...' veya '/lead ...' kullanabilirsiniz." : "Click a quick prompt above or type a question. Use '/task ...' or '/lead ...' to queue a confirmed CRM action."}</div>`}
+            </div>
+
+            <div class="toolbar-row">
+              <input id="aiPromptInput" type="text" placeholder="${isTr ? "Soru yazın veya '/task Yarın teklif ara'..." : "Ask about tasks, leads, ERP or '/task Follow up Acme'..."}" style="flex:1;min-width:200px" />
+              <button id="aiSendBtn" class="btn btn-primary" type="button" data-tip="${isTr ? "Asistana izin verilen canlı verilerle sorgu gönderir." : "Send prompt grounded in authorized CRM/ERP data."}">${isTr ? "Gönder" : "Send"}</button>
+              <button id="aiClearChatBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Temizle" : "Clear"}</button>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">${isTr ? "Onay Bekleyen İşlemler" : "Pending Action Confirmations"} (${pendingActions.length})</h3>
+                <button id="aiRefreshBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Yenile" : "Refresh"}</button>
+              </div>
+              ${pendingActions.length
+                ? pendingActions.map((a) => `<div class="approval-item">
+                    <div>
+                      <div class="approval-title">${esc(a.summary)}</div>
+                      <div class="approval-meta">${esc(a.action_type)} &middot; ${esc(a.proposed_by || "-")} &middot; ${esc(a.created_at || "")}</div>
+                    </div>
+                    <div style="display:flex;gap:4px">
+                      <button type="button" class="btn btn-teal btn-sm ai-act-btn" data-id="${a.id}" data-ok="1">${isTr ? "Onayla" : "Approve"}</button>
+                      <button type="button" class="btn btn-danger btn-sm ai-act-btn" data-id="${a.id}" data-ok="0">${isTr ? "İptal" : "Cancel"}</button>
+                    </div>
+                  </div>`).join("")
+                : `<p class="approval-meta">${isTr ? "Onay bekleyen asistan işlemi yok." : "No actions awaiting approval."}</p>`}
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">${isTr ? "Asistan İşlem Geçmişi (Audit Log)" : "Action Audit Log"}</h3>
+              </div>
+              <div class="table-wrap" style="max-height:220px;overflow:auto">
+                <table class="op-table">
+                  <thead><tr><th>${isTr ? "İşlem" : "Action"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "Tarih" : "Time"}</th></tr></thead>
+                  <tbody>
+                    ${actions.slice(0, 10).map((a) => `<tr>
+                      <td><strong>${esc(a.summary)}</strong><br/><span class="approval-meta">${esc(a.result_note || "")}</span></td>
+                      <td><span class="badge ${a.status === "executed" ? "badge-ok" : a.status === "pending" ? "badge-info" : "badge-muted"}">${esc(a.status)}</span></td>
+                      <td>${esc(String(a.created_at || "").slice(5, 16))}</td>
+                    </tr>`).join("") || `<tr><td colspan="3">${isTr ? "Henüz kaydedilen işlem yok." : "No recorded actions yet."}</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (tab === "api") {
+      const pEntry = providers[activeProv] || { models: [] };
+      const modelsList = pEntry.models || [];
+      panel = `
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <h3 class="card-title">${isTr ? "Sağlayıcı, Model & Maliyet/Kota Limitleri" : "Provider, Model & Usage Quotas"}</h3>
+              <p class="status-note" style="margin-top:2px">${esc(cfg.tier_notice || "")}</p>
+            </div>
+            <span class="badge ${tierBadgeCls}">${esc(tierBadgeTxt)}</span>
+          </div>
+
+          <div class="form-grid">
+            <label>${isTr ? "API Sağlayıcısı" : "AI Provider"}
+              <select id="aiProvSel">
+                ${Object.values(providers).map((p) => `<option value="${esc(p.id)}" ${p.id === activeProv ? "selected" : ""}>${esc(p.label)}</option>`).join("")}
+              </select>
+            </label>
+            <label>${isTr ? "Önerilen Modeller" : "Model Selection"}
+              <select id="aiModelPreset">
+                ${modelsList.map((m) => `<option value="${esc(m.id)}" ${m.id === cfg.model ? "selected" : ""}>${esc(m.label)}</option>`).join("")}
+              </select>
+            </label>
+            <label>${isTr ? "Aktif Model ID (özel yazılabilir)" : "Active Model ID (custom allowed)"}
+              <input id="aiModelCustom" type="text" value="${esc(cfg.model || "")}" />
+            </label>
+            <label>${isTr ? "API Anahtarı (gitignored kasa)" : "API Key (local vault)"} (${esc(activeKeyInfo.hint || (isTr ? "ayarlanmadı" : "unset"))})
+              <input id="aiApiKeyInp" type="password" placeholder="${isTr ? "Değiştirmek için yeni anahtar girin" : "Enter key to save or replace"}" autocomplete="off" />
+            </label>
+            <label>${isTr ? "Özel Uç Nokta (OpenAI uyumlu, opsiyonel)" : "Custom Endpoint (optional)"}
+              <input id="aiEndpointInp" type="url" value="${esc(cfg.custom_endpoint || "")}" placeholder="https://openrouter.ai/api/v1/chat/completions" />
+            </label>
+            <label>${isTr ? "Yanıt Token Limiti (Max Tokens)" : "Max Output Tokens"}
+              <input id="aiMaxTok" type="number" min="128" max="8192" value="${limits.max_tokens || 900}" />
+            </label>
+            <label>${isTr ? "Günlük İstek Limiti" : "Daily Request Limit"}
+              <input id="aiDayLim" type="number" min="1" value="${limits.daily_request_limit || 100}" />
+            </label>
+            <label>${isTr ? "Aylık İstek Limiti" : "Monthly Request Limit"}
+              <input id="aiMonLim" type="number" min="1" value="${limits.monthly_request_limit || 2000}" />
+            </label>
+            <label>${isTr ? "Aylık Token Limiti" : "Monthly Token Limit"}
+              <input id="aiMonTok" type="number" min="1000" value="${limits.monthly_token_limit || 1500000}" />
+            </label>
+            <label>${isTr ? "Aylık Bütçe Sınırı (USD, ücretli modeller)" : "Monthly Budget Cap (USD)"}
+              <input id="aiBudget" type="number" min="0" step="0.5" value="${limits.monthly_budget_usd != null ? limits.monthly_budget_usd : 10}" />
+            </label>
+          </div>
+          <p class="status-note" style="margin:8px 0">${isTr ? "Önemli Not: Ücretsiz (:free) model kotası ve kullanılabilirliği harici API sağlayıcıları tarafından değiştirilebilir; kesin ücretsiz kullanım garantisi verilmez. Anahtarlar asla ön yüze veya GitHub'a gönderilmez." : "Important: External free-tier model availability and rate limits change over time and are not guaranteed. API keys remain strictly local in a gitignored vault."}</p>
+          <div class="toolbar-row" style="margin-top:8px;flex-wrap:wrap">
+            <button id="aiSaveCfgBtn" class="btn btn-primary" type="button">${isTr ? "API Ayarlarını Kaydet" : "Save API & Limits"}</button>
+            <button id="aiTestConnBtn" class="btn btn-teal" type="button">${isTr ? "Bağlantıyı Test Et" : "Test Connection"}</button>
+            ${state.assistantLastTest ? `<span class="badge ${state.assistantLastTest.ok ? "badge-ok" : "badge-danger"}">${esc(state.assistantLastTest.message)}</span>` : ""}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">${isTr ? "API Kullanım İstatistikleri" : "Usage Telemetry"}</h3></div>
+          <div class="perf-kpi-grid">
+            <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Bugünkü İstek" : "Requests Today"}</div><div class="perf-kpi-val">${usage.today_requests || 0} / ${limits.daily_request_limit || 100}</div></div>
+            <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Aylık İstek" : "Requests This Month"}</div><div class="perf-kpi-val">${usage.month_requests || 0} / ${limits.monthly_request_limit || 2000}</div></div>
+            <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Aylık Token" : "Monthly Tokens"}</div><div class="perf-kpi-val">${(usage.month_tokens || 0).toLocaleString()}</div></div>
+            <div class="perf-kpi-card"><div class="perf-kpi-label">${isTr ? "Tahmini Maliyet (USD)" : "Est. Cost (USD)"}</div><div class="perf-kpi-val">$${Number(usage.month_cost_usd || 0).toFixed(4)}</div></div>
+          </div>
+        </div>
+      `;
+    } else if (tab === "persona") {
+      panel = `
+        <div class="card">
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <h3 class="card-title">${isTr ? "Sektörel Yapılandırma & Sistem Talimatı" : "Sector Preset & System Prompt"}</h3>
+            <button id="aiResetPromptBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Varsayılan Prompt'a Dön" : "Reset to Default Prompt"}</button>
+          </div>
+          <div class="form-grid">
+            <label>${isTr ? "Faaliyet Sektörü" : "Business Sector"}
+              <select id="aiSectorSel">
+                ${Object.entries(sectors).map(([k, v]) => `<option value="${esc(k)}" ${persona.sector === k ? "selected" : ""}>${esc(isTr ? v.tr : v.en)}</option>`).join("")}
+              </select>
+            </label>
+            <label>${isTr ? "Asistan Rolü" : "Assistant Role"}
+              <input id="aiRoleInp" type="text" value="${esc(persona.assistant_role || "")}" />
+            </label>
+            <label>${isTr ? "Yanıt Dili Tercihi" : "Response Language"}
+              <select id="aiLangSel">
+                <option value="auto" ${(persona.language_pref || "auto") === "auto" ? "selected" : ""}>${isTr ? "Otomatik (Arayüz Dili)" : "Auto (UI Language)"}</option>
+                <option value="tr" ${persona.language_pref === "tr" ? "selected" : ""}>Türkçe</option>
+                <option value="en" ${persona.language_pref === "en" ? "selected" : ""}>English</option>
+              </select>
+            </label>
+            <label>${isTr ? "İşletme Bilgileri" : "Business Context"}
+              <input id="aiBizInfo" type="text" value="${esc(persona.business_info || "")}" placeholder="${isTr ? "Örn. B2B güneş enerjisi ve montaj hizmeti" : "e.g. Regional B2B HVAC distributor"}" />
+            </label>
+          </div>
+          <label class="full-label" style="margin-top:8px">
+            ${isTr ? "Sistem Promptu (Davranış & Güvenlik Talimatı)" : "System Prompt (Behavior & Guardrails)"}
+            <textarea id="aiSysPrompt" rows="5">${esc(persona.system_prompt || cfg.default_system_prompt || "")}</textarea>
+          </label>
+          <div class="form-grid" style="margin-top:8px">
+            <label>${isTr ? "Çalışma Kuralları" : "Working Rules"}<textarea id="aiWorkRules" rows="2">${esc(persona.working_rules || "")}</textarea></label>
+            <label>${isTr ? "Yapmaması Gereken İşlemler" : "Forbidden Actions"}<textarea id="aiForbidRules" rows="2">${esc(persona.forbidden_actions || "")}</textarea></label>
+          </div>
+          <div class="toolbar-row" style="margin-top:10px">
+            <button id="aiSavePersonaBtn" class="btn btn-primary" type="button">${isTr ? "Sektör & Prompt Ayarlarını Kaydet" : "Save Persona & Prompt"}</button>
+          </div>
+        </div>
+      `;
+    } else {
+      const modPerms = [
+        ["allow_leads", isTr ? "CRM Müşteri & Fırsat Kayıtları" : "CRM Leads & Pipeline"],
+        ["allow_tasks", isTr ? "Görevler & Son Tarihler" : "Tasks & Due Dates"],
+        ["allow_quotes", isTr ? "Ticari Teklifler" : "Commercial Quotes"],
+        ["allow_erp", isTr ? "ERP Özet KPI (Cari / Fatura / Kasa)" : "ERP Summary KPIs"],
+        ["allow_inventory", isTr ? "Stok & Kritik Seviye Uyarıları" : "Inventory & Low-Stock Alerts"],
+        ["allow_reports", isTr ? "Günlük E-posta & Rapor İstatistikleri" : "Outreach & Activity Reports"],
+        ["allow_company_info", isTr ? "Şirket Profili Bilgileri" : "Company Profile Metadata"],
+        ["allow_documents", isTr ? "Yüklenen Şirket Dokümanları (RAG)" : "Uploaded Documents (RAG Retrieval)"],
+      ];
+      const actPerms = [
+        ["allow_create_task", isTr ? "Görev oluşturma önerisine izin ver" : "Allow proposing new tasks"],
+        ["allow_create_lead", isTr ? "Yeni müşteri kaydı önerisine izin ver" : "Allow proposing new CRM leads"],
+        ["allow_update_stage", isTr ? "Aşama güncelleme önerisine izin ver" : "Allow proposing stage updates"],
+        ["require_action_confirmation", isTr ? "Tüm işlemlerde kullanıcı onayı zorunlu olsun" : "Require explicit approval before executing"],
+      ];
+      panel = `
+        <div class="grid-equal-2">
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:8px">${isTr ? "Modül Veri Erişimi & İşlem Yetkileri" : "Module Data Access & Action Permissions"}</h3>
+            <div class="perf-toggle-list" style="margin-top:6px">
+              ${modPerms.map(([k, lbl]) => `<label class="perf-toggle-item"><span>${esc(lbl)}</span><input type="checkbox" class="ai-perm-chk" data-pkey="${k}" ${perms[k] ? "checked" : ""} /></label>`).join("")}
+            </div>
+            <h4 class="card-title" style="margin:12px 0 6px">${isTr ? "İşlem Güvenliği" : "Action Safety Gates"}</h4>
+            <div class="perf-toggle-list" style="margin-top:4px">
+              ${actPerms.map(([k, lbl]) => `<label class="perf-toggle-item"><span>${esc(lbl)}</span><input type="checkbox" class="ai-perm-chk" data-pkey="${k}" ${perms[k] ? "checked" : ""} /></label>`).join("")}
+            </div>
+            <button id="aiSavePermsBtn" class="btn btn-primary btn-sm" style="margin-top:12px" type="button">${isTr ? "Erişim & Güvenlik Ayarlarını Kaydet" : "Save Permissions"}</button>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">${isTr ? "Şirket Bilgi Bankası (RAG Doküman Getirme)" : "Knowledge Base (RAG Retrieval)"}</h3>
+              <span class="badge badge-info">${docs.length}</span>
+            </div>
+            <p class="status-note" style="margin-bottom:8px">${isTr ? "Not: Bu özellik model eğitimi (fine-tuning) değildir; sorulan soruyla eşleşen şirket metinlerini anahtar kelime ile getirip asistan bağlamına ekler." : "Note: This performs keyword-based Document Retrieval (RAG) at prompt time — it does not retrain or fine-tune external models."}</p>
+            <div class="form-grid">
+              <label>${isTr ? "Doküman Başlığı *" : "Document Title *"}<input id="aiDocTitle" type="text" placeholder="${isTr ? "Örn. Satış & İade Politikası" : "e.g. Refund & SLA Policy"}" /></label>
+              <label>${isTr ? "Kategori" : "Category"}<input id="aiDocCat" type="text" value="SOP" /></label>
+            </div>
+            <label class="full-label">
+              ${isTr ? "İçerik Metni *" : "Document Text *"}
+              <textarea id="aiDocContent" rows="4" placeholder="${isTr ? "Politika, fiyat listesi özeti veya SSS metnini yapıştırın..." : "Paste SOP, pricing notes, or FAQ content..."}"></textarea>
+            </label>
+            <button id="aiAddDocBtn" class="btn btn-teal btn-sm" style="margin-top:8px" type="button">${isTr ? "+ Bilgi Bankası Dokümanı Ekle" : "+ Add Knowledge Doc"}</button>
+            <div style="margin-top:12px">
+              ${docs.length
+                ? docs.map((d) => `<div class="approval-item">
+                    <div>
+                      <div class="approval-title">${esc(d.title)} <span class="badge badge-muted">${esc(d.category)}</span></div>
+                      <div class="approval-meta">${d.char_len} ${isTr ? "karakter" : "chars"} &middot; ${esc(d.preview || "")}</div>
+                    </div>
+                    <button type="button" class="btn btn-danger btn-sm ai-del-doc" data-id="${d.id}">${isTr ? "Sil" : "Del"}</button>
+                  </div>`).join("")
+                : `<p class="approval-meta">${isTr ? "Henüz doküman eklenmedi." : "No documents added yet."}</p>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    root.innerHTML = `
+      <div class="st-tabs" role="tablist">
+        ${tabs.map((t) => `<button type="button" class="st-tab ${tab === t.id ? "active" : ""}" data-ai-tab="${t.id}">${esc(t.label)}</button>`).join("")}
+      </div>
+      <div class="st-panel">${panel}</div>
+    `;
+
+    root.querySelectorAll("[data-ai-tab]").forEach((btn) => {
+      btn.onclick = () => { state.assistantTab = btn.dataset.aiTab; renderAssistant(root); };
+    });
+
+    if (tab === "chat") {
+      const chatBox = $("aiChatStream");
+      if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+      const sendPrompt = async (txt) => {
+        const p = (txt != null ? txt : $("aiPromptInput").value).trim();
+        if (!p) return;
+        state.assistantChat.push({ role: "user", content: p });
+        if ($("aiPromptInput")) $("aiPromptInput").value = "";
+        renderAssistant(root);
+        try {
+          const res = await apiPost("/api/assistant/ask", {
+            prompt: p,
+            history: state.assistantChat.slice(-10),
+            lang: currentLang(),
+          });
+          const metaLabel = res.engine === "local_copilot"
+            ? (isTr ? "Yerel Veri Motoru" : "Local Engine")
+            : `${res.provider} / ${res.model}${res.latency_ms ? " · " + res.latency_ms + "ms" : ""}`;
+          state.assistantChat.push({ role: "assistant", content: res.reply + (res.api_warning ? `\n\n[API Fallback: ${res.api_warning}]` : ""), meta: metaLabel });
+          if (res.usage && state.assistantState) state.assistantState.usage = res.usage;
+          if (res.proposed_action) await loadAssistant(true);
+          renderAssistant(root);
+        } catch (err) {
+          state.assistantChat.push({ role: "assistant", content: err.message, meta: "Limit / Error" });
+          showToast(err.message, true);
+          renderAssistant(root);
+        }
+      };
+      $("aiSendBtn").onclick = () => sendPrompt();
+      $("aiPromptInput").onkeydown = (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); sendPrompt(); }
+      };
+      $("aiClearChatBtn").onclick = () => { state.assistantChat = []; renderAssistant(root); };
+      $("aiRefreshBtn").onclick = () => loadAssistant(false);
+      root.querySelectorAll("[data-qprompt]").forEach((btn) => {
+        btn.onclick = () => sendPrompt(btn.dataset.qprompt);
+      });
+      root.querySelectorAll(".ai-act-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/assistant/actions/decide", { id: Number(btn.dataset.id), approve: btn.dataset.ok === "1" });
+            if (state.assistantState) state.assistantState.actions = res.actions || [];
+            if (res.tasks && state.bootstrap) state.bootstrap.tasks = res.tasks;
+            if (res.open_task_count != null && state.bootstrap) state.bootstrap.open_task_count = res.open_task_count;
+            if (res.leads && state.bootstrap) state.bootstrap.leads = res.leads;
+            updateChrome();
+            showToast(res.message || "OK", "success");
+            renderAssistant(root);
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        };
+      });
+    } else if (tab === "api") {
+      $("aiProvSel").onchange = () => {
+        const nextP = $("aiProvSel").value;
+        const defM = (providers[nextP] && providers[nextP].default_model) || "";
+        if (state.assistantState && state.assistantState.config) {
+          state.assistantState.config.provider = nextP;
+          state.assistantState.config.model = defM;
+        }
+        renderAssistant(root);
+      };
+      $("aiModelPreset").onchange = () => {
+        $("aiModelCustom").value = $("aiModelPreset").value;
+      };
+      $("aiSaveCfgBtn").onclick = async () => {
+        const pv = $("aiProvSel").value;
+        const rawKey = $("aiApiKeyInp").value.trim();
+        const body = {
+          provider: pv,
+          model: $("aiModelCustom").value.trim() || $("aiModelPreset").value,
+          custom_endpoint: $("aiEndpointInp").value.trim(),
+          limits: {
+            max_tokens: Number($("aiMaxTok").value || 900),
+            daily_request_limit: Number($("aiDayLim").value || 100),
+            monthly_request_limit: Number($("aiMonLim").value || 2000),
+            monthly_token_limit: Number($("aiMonTok").value || 1500000),
+            monthly_budget_usd: Number($("aiBudget").value || 0),
+          },
+        };
+        if (rawKey) body.provider_keys = { [pv]: rawKey };
+        try {
+          const res = await apiPost("/api/assistant/config", body);
+          state.assistantState.config = res.config;
+          showToast(isTr ? "AI API ve limit ayarları kaydedildi." : "AI API & quota settings saved.", "success");
+          renderAssistant(root);
+        } catch (err) { showToast(err.message, true); }
+      };
+      $("aiTestConnBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/assistant/test", {
+            provider: $("aiProvSel").value,
+            model: $("aiModelCustom").value.trim(),
+            api_key: $("aiApiKeyInp").value.trim(),
+          });
+          state.assistantLastTest = { ok: true, message: res.message };
+          if (res.usage) state.assistantState.usage = res.usage;
+          showToast(res.message, "success");
+          renderAssistant(root);
+        } catch (err) {
+          state.assistantLastTest = { ok: false, message: err.message };
+          showToast(err.message, true);
+          renderAssistant(root);
+        }
+      };
+    } else if (tab === "persona") {
+      $("aiResetPromptBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/assistant/config", { reset_system_prompt: true });
+          state.assistantState.config = res.config;
+          showToast(isTr ? "Sistem promptu varsayılana döndürüldü." : "System prompt reset to default.", "success");
+          renderAssistant(root);
+        } catch (err) { showToast(err.message, true); }
+      };
+      $("aiSavePersonaBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/assistant/config", {
+            persona: {
+              sector: $("aiSectorSel").value,
+              assistant_role: $("aiRoleInp").value,
+              language_pref: $("aiLangSel").value,
+              business_info: $("aiBizInfo").value,
+              system_prompt: $("aiSysPrompt").value,
+              working_rules: $("aiWorkRules").value,
+              forbidden_actions: $("aiForbidRules").value,
+            },
+          });
+          state.assistantState.config = res.config;
+          showToast(isTr ? "Sektör ve sistem promptu kaydedildi." : "Persona & system prompt saved.", "success");
+          renderAssistant(root);
+        } catch (err) { showToast(err.message, true); }
+      };
+    } else {
+      $("aiSavePermsBtn").onclick = async () => {
+        const nextPerms = {};
+        root.querySelectorAll(".ai-perm-chk").forEach((ch) => { nextPerms[ch.dataset.pkey] = ch.checked; });
+        try {
+          const res = await apiPost("/api/assistant/config", { permissions: nextPerms });
+          state.assistantState.config = res.config;
+          showToast(isTr ? "Asistan veri erişim ve güvenlik yetkileri kaydedildi." : "Assistant permissions saved.", "success");
+        } catch (err) { showToast(err.message, true); }
+      };
+      $("aiAddDocBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/assistant/docs", {
+            title: $("aiDocTitle").value,
+            category: $("aiDocCat").value,
+            content: $("aiDocContent").value,
+          });
+          state.assistantState.documents = res.documents || [];
+          showToast(isTr ? "Bilgi bankası dokümanı eklendi." : "Knowledge document added.", "success");
+          renderAssistant(root);
+        } catch (err) { showToast(err.message, true); }
+      };
+      root.querySelectorAll(".ai-del-doc").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/assistant/docs/delete", { id: Number(btn.dataset.id) });
+            state.assistantState.documents = res.documents || [];
+            renderAssistant(root);
+          } catch (err) { showToast(err.message, true); }
+        };
+      });
+    }
+  }
+
   // ── 13b. Integrations Catalog, Dedicated API Modal & Webhook Tester ──
   function openIntegrationModal(item) {
     const isTr = currentLang() === "tr";
@@ -3630,7 +4497,7 @@
         <p class="status-note" style="margin-bottom:10px">${esc(tr("int_webhook_note", ""))}</p>
         <div class="form-grid">
           <label>Webhook URL<input id="intWebhookUrl" type="url" placeholder="https://hooks.slack.com/services/..." /></label>
-          <label>${isTr ? "Test Mesajı" : "Message"}<input id="intWebhookMsg" type="text" value="Findix 24 test alert: CRM &amp; team link verified." /></label>
+          <label>${isTr ? "Test Mesajı" : "Message"}<input id="intWebhookMsg" type="text" value="Findix365 test alert: CRM &amp; team link verified." /></label>
         </div>
         <div class="toolbar-row" style="margin-top:8px">
           <button id="intWebhookSendBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("int_webhook_btn", "Send Test Ping"))}</button>
@@ -3804,7 +4671,7 @@
             <label>${isTr ? "Tutar *" : "Amount *"}<input id="erpFAmt" type="number" step="0.01" value="0" /></label>
             <label>${isTr ? "Açıklama" : "Description"}<input id="erpFDesc" type="text" /></label>
             <label>${isTr ? "Cari / Kişi" : "Party"}<input id="erpFParty" type="text" /></label>
-            <label>${isTr ? "Ödeme Kanalı" : "Method"}<select id="erpFMethod"><option>Banka / EFT</option><option>Kasa / Nakit</option><option>Kredi Kartı</option><option>Çek / Senet</option></select></label>
+            <label>${isTr ? "Ödeme Kanalı" : "Method"}<select id="erpFMethod"><option value="Banka / EFT">${isTr ? "Banka / EFT" : "Bank Transfer"}</option><option value="Kasa / Nakit">${isTr ? "Kasa / Nakit" : "Cash"}</option><option value="Kredi Kartı">${isTr ? "Kredi Kartı" : "Card"}</option><option value="Çek / Senet">${isTr ? "Çek / Senet" : "Check / Note"}</option></select></label>
             <label>${isTr ? "Tarih" : "Date"}<input id="erpFDate" type="date" value="${new Date().toISOString().slice(0, 10)}" /></label>
             <div style="display:flex;align-items:flex-end"><button id="erpFAddBtn" class="btn btn-primary" style="width:100%" type="button">${isTr ? "+ Hareket Ekle" : "+ Record Entry"}</button></div>
           </div>
@@ -3814,7 +4681,7 @@
         </tbody></table></div></div>`;
     } else if (tab === "hr_prod") {
       panel = `
-        <div class="grid-2">
+        <div class="grid-equal-2">
           <div class="card">
             <div class="card-head"><h3 class="card-title">${isTr ? "İK & Personel (Temel)" : "HR & Employees (Basic)"}</h3></div>
             <div class="form-grid">
@@ -4032,7 +4899,13 @@
             </label>
             <label>${isTr ? "Şube / Dükkan Türü" : "Store / Branch Type"}
               <select id="stStoreType">
-                ${["Merkez", "Şube", "Mağaza / Dükkan", "Depo", "E-Ticaret"].map((st) => `<option value="${st}" ${(prof.store_type || "Merkez") === st ? "selected" : ""}>${st}</option>`).join("")}
+                ${[
+                  ["Merkez", isTr ? "Merkez" : "HQ"],
+                  ["Şube", isTr ? "Şube" : "Branch"],
+                  ["Mağaza / Dükkan", isTr ? "Mağaza / Dükkan" : "Store / Shop"],
+                  ["Depo", isTr ? "Depo" : "Warehouse"],
+                  ["E-Ticaret", isTr ? "E-Ticaret" : "E-Commerce"],
+                ].map(([val, lbl]) => `<option value="${val}" ${(prof.store_type || "Merkez") === val ? "selected" : ""}>${lbl}</option>`).join("")}
               </select>
             </label>
             <label>${isTr ? "Logo URL (E-posta Yedek)" : "Public Logo URL (Email Fallback)"}<input id="stLogoUrl" type="url" value="${esc(prof.logo_url || "")}" placeholder="https://example.com/logo.png" /></label>
@@ -4294,24 +5167,46 @@
         </div>
       `;
     } else if (tab === "database") {
+      if (state.dbBackups === null) {
+        state.dbBackups = [];
+        apiGet("/api/db/backups").then((r) => {
+          state.dbBackups = r.backups || [];
+          if (state.view === "settings" && state.settingsTab === "database") renderSettings(root);
+        }).catch(() => {});
+      }
+      const baks = state.dbBackups || [];
       bodyHtml = `
         <div class="card">
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
-            <h3 class="card-title">${esc(tr("settings_db_health", "SQLite WAL Health & Portable Exports"))}</h3>
-            <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${esc(health.quick_check || "ok").toUpperCase()} (${esc(health.journal_mode || "wal")})</span>
+            <h3 class="card-title">${esc(tr("settings_db_health", "SQLite WAL + FTS5 Health & Verified Backups"))}</h3>
+            <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${esc(health.quick_check || "ok").toUpperCase()} (${esc(health.journal_mode || "wal").toUpperCase()} + FTS5)</span>
           </div>
           <div class="kv-list" style="margin-bottom:12px">
+            <div class="kv-key">${isTr ? "Veritabanı Motoru" : "Storage Engine"}</div><div class="kv-val">SQLite WAL + FTS5 Full-Text Search (PRAGMA user_version = ${health.schema_version || 365})</div>
             <div class="kv-key">${isTr ? "Veritabanı Dosyası" : "Database File"}</div><div class="kv-val">${esc(health.db_path || "crm_database.db")} (${health.size_kb || 0} KB &middot; WAL ${health.wal_kb || 0} KB)</div>
             <div class="kv-key">${isTr ? "Sayfa / Boşluk" : "Pages / Freelist"}</div><div class="kv-val">${health.page_count || 0} ${isTr ? "sayfa" : "pages"} &middot; ${health.freelist_count || 0} ${isTr ? "boş" : "free"} &middot; ${isTr ? "Havuz" : "Pool"} ${health.pool_idle || 0}/${health.pool_max || 4}</div>
             <div class="kv-key">${isTr ? "Kayıtlı Veri" : "Stored Records"}</div><div class="kv-val">${isTr ? "Müşteri" : "Leads"}: ${tblCounts.leads || 0} | ${isTr ? "Teklif" : "Quotes"}: ${tblCounts.quotes || 0} | ${isTr ? "Görev" : "Tasks"}: ${tblCounts.tasks || 0} | ${isTr ? "Kuyruk" : "Queue"}: ${tblCounts.mail_queue || 0} | Log: ${tblCounts.campaign_logs || 0}</div>
           </div>
-          <div class="export-group">
-            <a href="/api/export/database.db" class="btn btn-primary btn-sm">${isTr ? "Tam Yedek (.db)" : "Hot Backup (.db)"}</a>
-            <a href="/api/export/crm.json" class="btn btn-secondary btn-sm">JSON</a>
-            <a href="/api/export/crm.csv" class="btn btn-secondary btn-sm">CRM CSV</a>
-            <a href="/api/export/crm.xlsx" class="btn btn-secondary btn-sm">CRM XLSX</a>
-            <a href="/api/export/contacts.vcf" class="btn btn-secondary btn-sm">vCard (.vcf)</a>
+          <div class="toolbar-row" style="margin-bottom:12px;flex-wrap:wrap">
+            <button id="stSnapNowBtn" class="btn btn-teal btn-sm" type="button" data-tip="${isTr ? "quick_check doğrulamalı otomatik yerel yedek (rolling snapshot) oluşturur." : "Create a verified rolling local backup snapshot with integrity check."}">${isTr ? "Doğrulanmış Anlık Yedek Oluştur" : "Create Verified Snapshot"}</button>
+            <div class="export-group">
+              <a href="/api/export/database.db" class="btn btn-primary btn-sm">${isTr ? "Tam Yedek (.db)" : "Hot Backup (.db)"}</a>
+              <a href="/api/export/crm.json" class="btn btn-secondary btn-sm">JSON</a>
+              <a href="/api/export/crm.csv" class="btn btn-secondary btn-sm">CRM CSV</a>
+              <a href="/api/export/crm.xlsx" class="btn btn-secondary btn-sm">CRM XLSX</a>
+              <a href="/api/export/contacts.vcf" class="btn btn-secondary btn-sm">vCard (.vcf)</a>
+            </div>
           </div>
+          ${baks.length ? `
+            <div class="table-wrap" style="margin-bottom:12px">
+              <table class="op-table">
+                <thead><tr><th>${isTr ? "Doğrulanmış Yedek Dosyası" : "Verified Snapshot"}</th><th>${isTr ? "Boyut" : "Size"}</th><th>${isTr ? "Tarih" : "Created"}</th></tr></thead>
+                <tbody>
+                  ${baks.map((b) => `<tr><td><span class="inv-mono">${esc(b.name)}</span></td><td>${b.size_kb} KB</td><td>${esc(b.created_at)}</td></tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : `<p class="approval-meta" style="margin-bottom:10px">${isTr ? "Henüz doğrulanmış yerel anlık yedek oluşturulmadı." : "No rolling local snapshots created yet."}</p>`}
           <div class="toolbar-row" style="margin-top:14px;padding-top:12px;border-top:1px solid #edf1f6">
             <button id="stReplayTourBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_replay_tour", "Replay Guided Tour"))}</button>
           </div>
@@ -4533,7 +5428,7 @@
         } catch (e) { showToast(e.message, true); }
       };
     } else if (tab === "ai") {
-      if ($("stGoIntBtn")) $("stGoIntBtn").onclick = () => setView("integrations");
+      if ($("stGoIntBtn")) $("stGoIntBtn").onclick = () => navigate("integrations");
       $("stSaveKeysBtn").onclick = async () => {
         const payload = {};
         root.querySelectorAll(".ak-model").forEach((el) => {
@@ -4667,6 +5562,16 @@
       }
     } else if (tab === "database") {
       if ($("stReplayTourBtn")) $("stReplayTourBtn").onclick = () => startTour(0);
+      if ($("stSnapNowBtn")) {
+        $("stSnapNowBtn").onclick = async () => {
+          try {
+            const res = await apiPost("/api/db/backup-now", { keep: 7 });
+            state.dbBackups = res.backups || [];
+            showToast(res.message || (isTr ? "Doğrulanmış yedek oluşturuldu." : "Verified snapshot created."), "success");
+            renderSettings(root);
+          } catch (e) { showToast(e.message, true); }
+        };
+      }
     }
   }
 
@@ -4741,7 +5646,7 @@
     if ($("tourOverlay")) $("tourOverlay").hidden = true;
     if (markCompleted) {
       try {
-        localStorage.setItem("findix24_tour_done", "1");
+        localStorage.setItem("findix365_tour_done", "1");
       } catch (_err) { /* ignore */ }
       if (state.bootstrap && state.bootstrap.ui_prefs) {
         state.bootstrap.ui_prefs.tour_completed = true;
@@ -4790,7 +5695,7 @@
     const prefs = state.bootstrap.ui_prefs || {};
     let localLang = "";
     try {
-      localLang = localStorage.getItem("findix24_lang") || "";
+      localLang = localStorage.getItem("findix365_lang") || localStorage.getItem("findix24_lang") || "";
     } catch (_err) { /* ignore */ }
     if (!localLang && prefs.lang && window.FindixI18n) {
       window.FindixI18n.setLang(prefs.lang);
@@ -4843,6 +5748,39 @@
     if ($("btnLangEn")) $("btnLangEn").onclick = () => switchLanguage("en");
     if ($("btnStartTour")) $("btnStartTour").onclick = () => startTour(0);
     if ($("btnFullscreen")) $("btnFullscreen").onclick = toggleFullscreen;
+    if ($("btnToggleModuleGuide")) {
+      $("btnToggleModuleGuide").onclick = () => {
+        state.guideOpen = !state.guideOpen;
+        updateModuleGuideBar();
+      };
+    }
+    const tipEl = $("fxHelpTooltip");
+    if (tipEl) {
+      const showTip = (target) => {
+        const el = target && target.closest ? target.closest("[data-tip]") : null;
+        if (!el) return;
+        const txt = el.getAttribute("data-tip") || "";
+        if (!txt) return;
+        tipEl.textContent = txt;
+        tipEl.hidden = false;
+        const rect = el.getBoundingClientRect();
+        const tipW = Math.min(300, tipEl.offsetWidth || 260);
+        const top = rect.bottom + 8 + 70 > window.innerHeight ? Math.max(8, rect.top - (tipEl.offsetHeight || 42) - 8) : rect.bottom + 8;
+        const left = Math.max(10, Math.min(window.innerWidth - tipW - 10, rect.left + rect.width / 2 - tipW / 2));
+        tipEl.style.top = `${top}px`;
+        tipEl.style.left = `${left}px`;
+      };
+      const hideTip = () => { tipEl.hidden = true; };
+      document.addEventListener("mouseover", (ev) => showTip(ev.target));
+      document.addEventListener("mouseout", (ev) => { if (ev.target && ev.target.closest && ev.target.closest("[data-tip]")) hideTip(); });
+      document.addEventListener("focusin", (ev) => showTip(ev.target));
+      document.addEventListener("focusout", hideTip);
+      document.addEventListener("scroll", hideTip, true);
+      document.addEventListener("touchstart", (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest("[data-tip]")) showTip(ev.target);
+        else hideTip();
+      }, { passive: true });
+    }
     if ($("tourBackBtn")) {
       $("tourBackBtn").onclick = () => {
         state.tourIndex = Math.max(0, state.tourIndex - 1);
@@ -4930,7 +5868,7 @@
     window.addEventListener("message", async (ev) => {
       if (ev.origin !== window.location.origin) return;
       const d = ev.data;
-      if (d && d.type === "findix24_compare" && d.a && d.b) {
+      if (d && (d.type === "findix365_compare" || d.type === "findix24_compare") && d.a && d.b) {
         state.cmpPrefillA = d.a.website || "";
         state.cmpPrefillB = d.b.website || "";
         navigate("compare");
@@ -5002,9 +5940,21 @@
     $("sbBtnMap").onclick = () => navigate("map");
 
     $("globalSearch").oninput = () => {
-      if (state.view !== "dashboard" && state.view !== "crm") return;
       if (state.searchTimer) clearTimeout(state.searchTimer);
-      state.searchTimer = setTimeout(() => renderView(), 120);
+      const qVal = ($("globalSearch").value || "").trim();
+      state.searchTimer = setTimeout(async () => {
+        if (!qVal) {
+          state.ftsMatchNames = null;
+        } else {
+          try {
+            const res = await apiGet(`/api/leads/search?q=${encodeURIComponent(qVal)}`);
+            state.ftsMatchNames = new Set((res.leads || []).map((l) => l.business_name));
+          } catch (_e) {
+            state.ftsMatchNames = null;
+          }
+        }
+        if (state.view === "dashboard" || state.view === "crm") renderView();
+      }, 140);
     };
 
     $("companySwitch").onchange = async (e) => {
@@ -5062,13 +6012,13 @@
       const prefs = (state.bootstrap && state.bootstrap.ui_prefs) || {};
       let localDone = false;
       try {
-        localDone = localStorage.getItem("findix24_tour_done") === "1";
+        localDone = localStorage.getItem("findix365_tour_done") === "1" || localStorage.getItem("findix24_tour_done") === "1";
       } catch (_err) { /* ignore */ }
       if ((!auth.auth_required || auth.authenticated) && !prefs.tour_completed && !localDone) {
         setTimeout(() => startTour(0), 450);
       }
     } catch (err) {
-      $("viewRoot").innerHTML = `<div class="card"><h3>Failed to initialize Findix24</h3><p>${esc(err.message)}</p></div>`;
+      $("viewRoot").innerHTML = `<div class="card"><h3>Failed to initialize Findix365</h3><p>${esc(err.message)}</p></div>`;
     }
   });
 })();

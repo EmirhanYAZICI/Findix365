@@ -632,9 +632,11 @@ class WebWorkstationTests(unittest.TestCase):
             self.assertIsNone(scraper.normalize_and_validate_url("https://rebind.attacker.org/"))
         scraper._DNS_HOST_SAFETY_CACHE.clear()
 
-        # HTTP 302 redirect to loopback must be rejected by seo_engine
-        redirected = MagicMock(status_code=200, url="http://127.0.0.1:8080/private", text="<html></html>", headers={})
-        with patch("src.services.seo_engine.requests.get", return_value=redirected):
+        # HTTP 302 redirect to loopback must be rejected by both fetch_html_limited and seo_engine
+        hop_resp = MagicMock(status_code=302, headers={"Location": "http://127.0.0.1:8080/private"})
+        hop_resp.__enter__.return_value = hop_resp
+        hop_resp.__exit__.return_value = False
+        with patch("src.services.scraper.requests.Session.get", return_value=hop_resp):
             geo = seo_engine.analyze_geo_readiness("https://public-site.example")
             self.assertIn("error", geo)
             comp = seo_engine.analyze_competitor_website("https://public-site.example")

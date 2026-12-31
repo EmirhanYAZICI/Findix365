@@ -1,169 +1,250 @@
-# Findix24
+<p align="center">
+  <img src="assets/brand/findix365-logo-light.png" alt="Findix365 Logo" width="520" />
+</p>
 
-Local-first ERP and CRM workstation built for small businesses that want to manage customer acquisition, pipeline stages, commercial quote PDFs, inventory sync, outreach campaigns, territory mapping, and digital audits privately on their own computer (`127.0.0.1`).
+<h1 align="center">Findix365</h1>
 
-Findix24 stores every lead, quote, timeline note, follow-up task, and campaign log locally in SQLite (WAL mode) with zero external SaaS lock-in, reading optional defaults from `.env` while managing company profiles, logos, mail presets, and API keys locally inside the 6-tab Settings hub.
+<p align="center">
+  <strong>Findix365 — Plan it, track it, grow. One simple place to run the show.</strong>
+</p>
 
-> **Prebuilt Windows Release:** Download the latest standalone `Findix24.exe` with verified SHA-256 checksums from [GitHub Releases](https://github.com/EmirhanYAZICI/findix24/releases/latest).
+<p align="center">
+  A free and open-source CRM &amp; ERP platform built to help small businesses organize their work, manage customers, and grow.
+</p>
 
----
-
-## Workstation Previews
-
-### Executive Workspace & Pipeline Overview
-![Findix24 Workspace Dashboard](docs/screenshots/dashboard.png)
-
-### Drag-and-Drop CRM Pipeline & Lead Drawer
-![Findix24 CRM Pipeline](docs/screenshots/crm-pipeline.png)
-
-### B2B Mail Studio & Live HTML Preview
-![Findix24 Mail Studio](docs/screenshots/mail-studio.png)
-
-### Commercial Quotes & Proforma PDF
-![Findix24 Commercial Quotes](docs/screenshots/quotes.png)
-
-### Modular Enterprise ERP Suite (Accounts, POs, Invoices, Cashbook, HR & Production)
-![Findix24 Modular Enterprise ERP Suite](docs/screenshots/erp-suite.png)
-
-### Internal Team Chat & Single-Source WhatsApp Dispatch
-![Findix24 Team Chat](docs/screenshots/team-chat.png)
-
-### Customizable Multi-Channel Inventory, Logo ERP & Trendyol Sync
-![Findix24 Inventory & Channel Sync](docs/screenshots/inventory.png)
-
-### Integrations Hub & Per-Connector API Dialogs
-![Findix24 Integrations Hub](docs/screenshots/integrations.png)
-
-### Brand Logo Studio & Multi-Store Company Settings
-![Findix24 Brand Logo Studio](docs/screenshots/settings-logo.png)
-
-### Performance, Memory & SQLite Optimizer
-![Findix24 Performance and Memory Optimizer](docs/screenshots/settings-performance.png)
-
-### Open-Source Domain & People Intelligence
-![Findix24 Open-Source Domain Intelligence](docs/screenshots/domain-intel.png)
-
-### Unified Tool Hub
-![Findix24 Tool Hub](docs/screenshots/tool-hub.png)
+<p align="center">
+  <a href="https://github.com/EmirhanYAZICI/Findix365/actions"><img src="https://github.com/EmirhanYAZICI/Findix365/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0e4a9e.svg" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/Database-SQLite%20WAL%20%2B%20FTS5-0891b2.svg" alt="SQLite WAL and FTS5" />
+  <img src="https://img.shields.io/badge/Languages-TR%20%7C%20EN-059669.svg" alt="Bilingual Turkish and English" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Local--First-0f172a.svg" alt="Local-First Desktop" />
+</p>
 
 ---
 
-## Core Capabilities
+## 1. Project Overview
 
-- **Local-First Architecture (`127.0.0.1`) & Operator Auth**: Launches automatically as a Chromium desktop app window backed by a threaded Python HTTP server and local SQLite WAL persistence (`logs/crm_database.db`), plus an optional fallback Tkinter desktop mode (`--desktop`). Supports optional PBKDF2-HMAC-SHA256 operator accounts with `HttpOnly` sessions and workspace login locking (`AUTH_REQUIRED`).
-- **Modular Enterprise ERP Suite (`ERP Suite` / `src/services/erp_module.py`)**: Clean, extensible SQLite core covering all classic enterprise ERP pillars: **Accounts & Vendors** (`CR-YYYY-NNNN` with tax ID, IBAN, payment terms), **Procurement / Purchase Orders** (`PO-YYYY-NNNN` where goods receipt atomically increments Inventory stock and logs supplier expense), **Sales Invoices** (`INV-YYYY-NNNN` with 1-click Quote conversion and payment to cashbook; local ERP tracking record, not statutory e-invoice submission), **Finance & Cashbook** (income/expense ledger, live Net Cash/AR/AP KPIs, formula-safe CSV export), **HR & Employees** (`EMP-YYYY-NNNN`, leave tracking, 1-click salary expense to cashbook), and **Production / Work Orders** (`WO-YYYY-NNNN` where completion atomically increments finished-good SKU stock).
-- **Commercial Quotes & Proforma PDF (`Quotes & Offers`)**: Generates auto-numbered commercial offers (`FX-YYYY-NNNN`) in `TRY`, `USD`, or `EUR` with per-line discounts and VAT, CRM lead auto-fill, inventory SKU picker, automatic `Won` lead promotion upon approval, and ReportLab + `DejaVuSans` Unicode PDF exports with company logo, tax office/ID/MERSIS/IBAN, signature box, and explicit non-tax-invoice proforma disclaimer.
-- **Brand Logo Studio & Multi-Store Profiles**: Drag-and-drop logo uploader with dual Light/Dark live previews, quick corporate color swatches, per-store logos (`Headquarters`, `Branch`, `Retail Store`, `Warehouse`, `E-Commerce`), automatic Pillow optimization (`<=384x384`, EXIF stripped, stale file cleanup), and SVG monogram fallback.
-- **6-Tab Settings & Low-Memory Performance Optimizer**: Reorganizes configuration into `Company & Logo`, `Mail & Templates`, `Performance & Memory`, `AI Models`, `Team & Security`, and `Database & Backup`. Uses bounded LRU caches (`StaticAssetCache`, `TTLCache`, logo cache with `ETag`/`304`, compact maps JSON), lean SQLite WAL pooling (`pool_max=4`, `cache_size=-1024`, `temp_store=MEMORY`, `mmap_size=16MB`), live process RSS monitoring, one-click Optimize/`VACUUM`, and persistent Low Memory / Compact / No-Animation modes.
-- **Multi-User Seats & Admin Security**: Free tier supports up to 5 active operator seats (`HTTP 402 SEAT_LIMIT_REACHED` guard), HMAC-signed Pro licensing, admin role promotion/demotion, password reset modal, user deletion with last-active-admin protection, registration policy (`open` or `admin_only`), and brute-force login rate limiting (`HTTP 429`).
-- **Lead Discovery & Contact Enrichment**: Discovers regional and global businesses via keyless OpenStreetMap Overpass/Nominatim queries (with 6-worker SSRF-safe website enrichment and worldwide jump) or Selenium Google Maps automation, scoring every prospect (`Hot` / `Warm` / `Cold`).
-- **Pipeline CRM, Tasks & Multi-Format Exports**: Organizes leads across seven stages (`New`, `Interested`, `In Discussion`, `Proposal Sent`, `Follow-Up`, `Won`, `Lost`) in Kanban and sortable List views with deal values, tags, timeline logging, follow-up tasks, WhatsApp click-to-chat links, hot SQLite `.db` online backups, JSON snapshots, vCard 3.0 `.vcf` contacts, Google Ads CSV, and formula-safe Excel/CSV workbooks.
-- **Internal Team Chat, Auto-Grouping & WhatsApp Bridge**: Auto-creates structured channels (`#general`, `#wa-dispatch`, per-company workspaces, and department groups) from local operator and profile rosters, runs on-demand channel write/read health checks, and converts `/task` commands or composer dispatches into synced SQLite tasks plus one-click employee (`wa.me`) and WhatsApp Group (`chat.whatsapp.com`) announcements.
-- **Customizable Inventory, Connected Websites, Logo ERP & Marketplaces**: Supports user-defined custom product attributes (`attributes_json`), linked multi-channel stock rules (`shared`, safety `buffer`, `dedicated`), atomic channel stock deduction with an immutable `stock_movements` audit ledger, Logo Tiger 3 / GO 3 XML/JSON/CSV mapping, Trendyol / Hepsiburada / N11 / Shopier connectors with dedicated API modals, and token-authenticated inbound website checkout webhooks (`/api/webhooks/channel-order`).
-- **Open-Source Domain & People Intelligence (Zero Synthetic Metrics)**: Replaces guessed traffic/backlink multipliers with live public standards: IETF RDAP registration records, Certificate Transparency logs (`crt.sh`), Tranco Top 1M research rankings, CommonCrawl CDX index counts, live `/sitemap.xml` URL counts, optional OpenPageRank, and Schema.org JSON-LD `Person`/contact extraction from audited public pages.
-- **OpenFreeMap 3D Territory & Route Planner**: Interactive MapLibre GL JS viewer (`Liberty`, `Positron`, `Dark`, `Bright`, `Fiord` vector styles) with background Nominatim geocoding and nearest-neighbor multi-stop field routing.
-- **B2B Mail Studio, SMTP Diagnostics & IMAP Tracker**: Spintax-enabled sector templates (`Clean Logo`, `Plain Text`, `Newsletter`), live SMTP SSL/STARTTLS authentication checks, anti-spam scoring, live Cloudflare DNS (`MX`, `SPF`, `DMARC`) checks, human-paced SMTP drip queueing with 7-day cooldown guards, `.eml` manual handoff export, and automated IMAP bounce/reply tracking.
-- **Technical SEO, GEO & AI Research Lab**: Evaluates websites for Schema.org JSON-LD entities, `llms.txt`, AI crawler rules, domain archive age (Wayback Machine), CommonCrawl footprint, OpenPageRank backlinks, CMS stack detection, side-by-side company comparison, PDF competitor briefs, and optional OpenRouter AI chat.
+Findix365 is a lightweight, local-first B2B CRM, ERP, inventory sync, territory mapping, outreach, open-source SEO monitoring, and configurable AI operations workstation. All customer records, quotes, invoices, stock ledgers, team chat threads, and audit logs live on your own machine inside a hardened SQLite WAL + FTS5 database (`logs/crm_database.db`), keeping memory usage low (`~50-65 MB` typical idle RSS) without forcing small businesses into monthly cloud SaaS subscriptions.
+
+Canonical brand assets live inside the repository at:
+- `assets/brand/findix365-logo.png` (512x512 emblem)
+- `CRM/assets/brand/findix365-logo.png` (512x512 CRM distribution copy)
+- `assets/brand/findix365-logo-light.png` & `assets/brand/findix365-logo-dark.png` (light/dark horizontal banners)
+- `assets/brand/findix365.ico` (multi-size Windows executable & favicon icon)
 
 ---
 
-## Quick Start
+## 2. Purpose
 
-### 1. Clone and Install Dependencies
+Small and growing businesses frequently juggle spreadsheets for leads, separate apps for quotes and cashbook entries, disconnected marketplace stock counts, and expensive SaaS tools for SEO checks or email outreach. Findix365 unifies those daily workflows into a single local workspace that owners and small teams can install, understand immediately through built-in tooltips and step-by-step Quick Guides, and own completely.
+
+---
+
+## 3. Benefits for Small Businesses
+
+- **Zero Mandatory Cloud Fees:** Runs locally on Windows or any Python 3.12+ workstation; free tier supports up to 5 active operator accounts on one workspace (optional signed Pro seat license key unlocks 5+ seats).
+- **Private & Local-First Data Ownership:** No third-party vendor locks your customer list, financials, or API credentials. Hot backups (`database.db`), JSON snapshots, CSV, XLSX, and vCard (`.vcf`) exports are always one click away.
+- **Fast Startup & Low Memory Footprint:** Built with lazy-loaded heavy dependencies (Selenium, Pandas), bounded static/logo caches with ETag/304 responses, and one-click RAM/SQLite WAL optimization.
+- **Accessible for Non-Technical Teams:** Every screen includes a toggleable **Quick Guide (`?`)** and hover/focus/tap button tooltips in both Turkish and English, plus a skippable interactive onboarding tour.
+- **Honest Status & Security:** Integrations clearly distinguish ready connectors, webhook bridges, and closed enterprise APIs. Unimplemented features are never presented as working.
+
+---
+
+## 4. CRM Features
+
+- **Kanban Board & Sortable List View:** Seven pipeline stages (`New`, `Interested`, `In Discussion`, `Proposal Sent`, `Follow-Up`, `Won`, `Lost`) with drag-and-drop updates, estimated deal values, quick deal creation, and stage/group filters.
+- **Full-Text Search (SQLite FTS5):** Instant indexed search across business names, emails, phones, websites, addresses, tags, and notes via `/api/leads/search`.
+- **Lead Scoring & Activity Timeline:** Deterministic score tiers (`Hot`, `Warm`, `Cold`), editable account drawers, tags, WhatsApp links, and chronological timeline logs.
+- **Bulk Actions & Multi-Format Exports:** Bulk stage moves, bulk email queue enrollment, bulk deletion, and formula-injection-safe exports (`XLSX`, `CSV`, `Ads CSV`, `vCard .vcf`, `JSON`, hot `SQLite .db`).
+- **Multi-Company / Multi-Store Profiles:** Manage separate branches, brands, tax IDs (`VKN`/`MERSIS`/`IBAN`), logos (auto-compressed `<= 384x384`), and SMTP/IMAP mailboxes under one application.
+- **Internal Team Chat & WhatsApp Dispatch:** Channel-based workspace chat (`#general`, auto-grouped company/department channels) with `/task` assignment parsing, SQLite persistence, and one-click WhatsApp employee/group message dispatch.
+- **Local Multi-User RBAC & Seat Management:** PBKDF2-HMAC-SHA256 password hashing, optional workspace login lock, admin/member roles, admin password reset, brute-force rate limiting, and signup policy (`open` or `admin_only`).
+
+---
+
+## 5. ERP Features
+
+- **Commercial Quotes & Proforma PDF:** Sequential quotes (`FX-YYYY-NNNN`), multi-currency (`TRY`, `USD`, `EUR`), Inventory SKU insertion, live discount % and VAT % calculation, Unicode DejaVuSans PDF rendering (`reportlab`), and automatic CRM promotion to `Won` when marked `Approved`. *Note: Generated PDFs are commercial quotes/proformas, not statutory tax e-invoices.*
+- **Modular 6-Pillar Enterprise ERP Suite:**
+  1. **Accounts & Vendors:** Customer/supplier cards with tax IDs, IBAN, and payment terms.
+  2. **Procurement (PO):** Purchase orders with atomic **Receive** action (`BEGIN IMMEDIATE`) that increments linked Inventory SKU stock and logs a supplier expense.
+  3. **Invoices:** Manual invoice ledger or one-click conversion from quotes (unique partial index prevents duplicate active conversions); marking **Paid** atomically records cashbook income.
+  4. **Finance & Cashbook:** Income/expense ledger with category, payment channel, running net cash KPIs, and CSV export.
+  5. **HR & Basic Payroll:** Employee directory, leave day tracking, and payroll expense posting to the cashbook.
+  6. **Production & Work Orders:** Planned manufacturing orders whose completion atomically adds finished-good SKU quantity into stock.
+- **Customizable Inventory & Multi-Channel Sync:** User-defined SKU attributes, immutable stock movement audit ledger, safety buffers, Logo Yazilim (Tiger/GO) XML/CSV/REST bridge, inbound checkout webhook (`POST /api/webhooks/channel-order`), and marketplace connectors for Trendyol, Hepsiburada, N11, Shopier, and WooCommerce (with dry-run preview payloads).
+
+---
+
+## 6. Scraper & Data Collection Features
+
+- **Keyless B2B Discovery (Global & Local):** Discover businesses by ordered niche queries and target quotas across Turkey, Europe, UK, US, and UAE using **OSM Overpass Pro** (parallel 6-worker keyless queries), **OpenStreetMap Nominatim**, or optional **Google Maps (Selenium)**.
+- **3D OpenFreeMap Territory Routing:** Visualize CRM leads and regional competitors on MapLibre/OpenFreeMap vector styles (`Liberty`, `Positron`, `Dark`, `Bright`, `Fiord`) with clustering, heatmaps, nearest-neighbor route calculation, and missing-address geocoding.
+- **Validated CSV / JSON Import & Deduplication Preview:** Dry-run parser (`/api/leads/import-preview`) flags malformed emails, missing business names, and duplicate names/emails before atomically committing clean records (`/api/leads/import-commit`).
+- **Regional Competitor Audit & PDF Brief:** Discovers local competitors, runs SEO/GEO audits, places pins on the 3D map, and exports a downloadable PDF report.
+- **Compliance & Guardrails:** Respects site terms and public access boundaries. Findix365 never implements CAPTCHA solving, login bypassing, or unauthorized access. All outbound URL probes enforce SSRF protection (`allow_redirects=False`, per-hop DNS/IP validation, and byte caps).
+
+---
+
+## 7. AI Assistant & Open-Source SEO Tracker
+
+### Configurable Operational AI Assistant
+- **Multi-Provider API Panel:** Supports **OpenRouter** (clearly separating `:free` models from paid models — external free-tier availability is provider-controlled and not guaranteed), **OpenAI**, **Anthropic Claude**, **Google Gemini**, **DeepSeek**, and custom OpenAI-compatible endpoints.
+- **Zero-Key Local Data Engine:** Works out of the box without an external API key by answering operational questions (today's tasks, tomorrow's plan, overdue items, hot follow-ups, pipeline value, low-stock SKUs, ERP net cash) directly from live authorized SQLite tables.
+- **Usage Limits & Telemetry:** Configurable max output tokens, daily/monthly request caps, monthly token cap, and optional USD budget cap enforced prior to execution (`HTTP 429`), with live telemetry logged in `ai_usage_logs`.
+- **10 Sector Presets & Editable System Prompt:** Presets for General SMB, Retail, E-Commerce, Consulting, Construction, Real Estate, Field Service/Support, Healthcare, Manufacturing, and Education — plus editable role, working rules, forbidden actions, language preference, and one-click reset to default.
+- **Knowledge Base (Document Retrieval / RAG) & Governance:** Granular checkboxes control which CRM/ERP modules the assistant can read. Uploaded SOP/policy documents are matched at query time via keyword retrieval (**RAG — explicitly not model training or fine-tuning**).
+- **Controlled Service-Layer Actions:** Supports `/task` and `/lead` proposals (`create_task`, `create_lead`, `update_lead_stage`) through a confirmation gate (`pending` -> Approve/Cancel) with an immutable `ai_action_logs` audit trail. Raw SQL execution is strictly disallowed.
+
+### Connected Own-Website Open-Source SEO Tracker
+- Connect your own websites inside **SEO & GEO Lab** to run 8 zero-key open-source checks in parallel:
+  1. On-page HTML parser (title/meta length, H1, canonical, viewport, `lang`, `noindex`, image `alt`)
+  2. Schema.org JSON-LD structured data detection
+  3. `robots.txt` AI crawler rules & recursive `sitemap.xml` URL discovery
+  4. `llms.txt` GEO readiness probe
+  5. TLS/SSL X.509 certificate expiry days (`stdlib ssl`)
+  6. Cloudflare DNS-over-HTTPS (`MX`, `SPF`, `DMARC` TXT checks)
+  7. Tranco Top 1M research ranking lookup
+  8. `crt.sh` Certificate Transparency subdomain footprint
+- Stores historical snapshots in `seo_site_audits` and highlights score deltas over time.
+
+---
+
+## 8. Turkish & English Language Support
+
+- Centralized `src/web/static/i18n.js` with verified **1-to-1 key parity** between `tr` and `en` dictionaries (enforced automatically by `tests/test_findix365_v4.py`).
+- Instant **TR | EN** toggle in the top header with no restart required; preference persists in `localStorage` and SQLite `app_settings`.
+- Covers navigation, subtabs, KPIs, Kanban/list CRM, dialogs (`New Lead`, `Auth`, `Reset Password`, `API Modal`, `Pro Plan`), tooltips, step-by-step Quick Guides, guided tour, AI Assistant, SEO Tracker, Inventory, Team Chat, ERP Suite, Quotes, and Settings. User-entered business names and notes are never auto-translated.
+
+---
+
+## 9. Local-First Database Architecture & Comparison
+
+Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA user_version = 365`, `schema_migrations`, bounded connection pool, `BEGIN IMMEDIATE` write guards, atomic verified hot backups, and rolling local snapshots):
+
+| Criteria | SQLite WAL + FTS5 (Chosen) | Embedded PostgreSQL | DuckDB |
+| --- | --- | --- | --- |
+| Deployment footprint | Single file, zero daemon, ~50-65 MB app RAM | Requires server binary + initdb (~150-300+ MB) | Single file, geared for OLAP scans |
+| Concurrent local reads/writes | Excellent for 1-15 office users (WAL + `BEGIN IMMEDIATE`) | Highest write concurrency (multi-server) | Weak for frequent row-level OLTP updates |
+| Windows EXE portability | Zero-config single `.exe` + atomic `.db` copy | Complex packaging & upgrade migrations | Good, but poor fit for CRM CRUD/locks |
+| Full-text lead search | Built-in `FTS5` virtual table + sync triggers | Built-in `tsvector` | Extension-based |
+| Backup safety | `sqlite3.backup()` + `PRAGMA quick_check` + atomic swap | `pg_dump` | File copy |
+
+---
+
+## 10. Technology Stack
+
+- **Backend & Local HTTP Workstation:** Python 3.12+ standard `http.server` with gzip compression, ETag/304 caching, CSRF origin protection, SSRF-safe HTTP client, and threaded background workers.
+- **Database:** SQLite 3 (WAL + FTS5 + `schema_migrations` + verified rolling snapshots).
+- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (Inter + Plus Jakarta Sans, royal sapphire to teal palette), and modular ES6 JavaScript (`i18n.js`, `app.js`).
+- **Reporting & Media:** ReportLab (`DejaVuSans` Unicode PDF), OpenPyXL (XLSX), Pillow (auto-compressed brand logos).
+- **Discovery & Maps:** MapLibre GL / OpenFreeMap vector tiles, OpenStreetMap Overpass & Nominatim, optional Selenium ChromeDriver.
+- **Packaging & CI:** PyInstaller (`Findix365.spec`), GitHub Actions CI (`ci.yml`, `release-please.yml`).
+
+---
+
+## 11. Screenshots
+
+All screenshots use anonymized demo data (`Acme Systems Group`).
+
+| Overview Dashboard | Operational AI Assistant |
+| :---: | :---: |
+| ![Overview Dashboard](docs/screenshots/dashboard.png) | ![AI Assistant](docs/screenshots/ai-assistant.png) |
+
+| CRM Kanban Pipeline | Commercial Quotes & PDF |
+| :---: | :---: |
+| ![CRM Pipeline](docs/screenshots/crm-pipeline.png) | ![Quotes](docs/screenshots/quotes.png) |
+
+| Modular Enterprise ERP Suite | Own-Website SEO Tracker |
+| :---: | :---: |
+| ![ERP Suite](docs/screenshots/erp-suite.png) | ![SEO Tracker](docs/screenshots/seo-tracker.png) |
+
+| Lead Discovery & Import Preview | Brand Logo Studio |
+| :---: | :---: |
+| ![Lead Discovery](docs/screenshots/lead-discovery.png) | ![Settings Logo](docs/screenshots/settings-logo.png) |
+
+| Integrations Catalog | Performance & Memory |
+| :---: | :---: |
+| ![Integrations](docs/screenshots/integrations.png) | ![Performance](docs/screenshots/settings-performance.png) |
+
+---
+
+## 12. Installation (From Source)
 
 ```bash
-git clone https://github.com/EmirhanYAZICI/findix24.git
-cd findix24
+git clone https://github.com/EmirhanYAZICI/Findix365.git
+cd Findix365
+
 python -m venv .venv
-```
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+# Linux / macOS:
+# source .venv/bin/activate
 
-Activate the virtual environment and install dependencies:
-
-- **Windows (PowerShell)**:
-  ```powershell
-  .\.venv\Scripts\Activate.ps1
-  pip install -r requirements.txt
-  ```
-- **macOS / Linux**:
-  ```bash
-  source .venv/bin/activate
-  pip install -r requirements.txt
-  ```
-
-### 2. Configure `.env`
-
-Copy the template and populate your own company profile(s), SMTP/IMAP credentials, and optional OpenRouter API keys inside `.env` (which is ignored by Git):
-
-```bash
+pip install -r requirements.txt
 cp .env.example .env
+python main.py
 ```
 
-Key environment variables supported in `.env`:
+---
 
-| Group | Variables | Purpose |
-| --- | --- | --- |
-| Runtime | `APP_HOST`, `APP_PORT`, `LOG_LEVEL`, `DB_NAME`, `AUTH_REQUIRED` | Local server binding (`127.0.0.1`), port, SQLite filename, and optional operator login lock |
-| Locale | `DEFAULT_CITY`, `DEFAULT_PHONE_CODE`, `SEARCH_LANG`, `SEARCH_COUNTRY` | Default city, dialing code normalization, and search localization |
-| Company 1 / 2 | `COMPANY_1_DISPLAY_NAME`, `COMPANY_1_SMTP_EMAIL`, `COMPANY_1_SMTP_PASSWORD`, `COMPANY_1_SMTP_HOST`, `COMPANY_1_SMTP_PORT`, `COMPANY_1_IMAP_HOST`, `COMPANY_1_PHONE`, `COMPANY_1_WEBSITE`, `COMPANY_1_ADDRESS`, `COMPANY_1_COLOR`, `COMPANY_1_SIGNATURE_TITLE` | Multi-company branding and mail credentials (repeat with `COMPANY_2_*`) |
-| AI (Optional) | `OPENROUTER_SEO_KEY`, `OPENROUTER_CONTENT_KEY`, `OPENROUTER_CRM_KEY`, `OPENROUTER_FALLBACK_KEY`, plus corresponding `*_MODEL` variables | Optional OpenRouter analysis and email refinement |
-
-### 3. Run Findix24
+## 13. Development & Testing
 
 ```bash
-# Default: launch local web workstation window on 127.0.0.1
-python main.py
+# Syntax checks
+python -m compileall -q main.py src tests
+node --check src/web/static/i18n.js
+node --check src/web/static/app.js
 
-# Headless server without auto-opening a browser window
+# Full unit & integration test suite (65 tests)
+python -m unittest discover -s tests -v
+
+# Headless server mode (without opening a browser window)
 python main.py --no-browser
 
-# Fallback classic Tkinter desktop interface (--desktop or --tk)
+# Legacy Tkinter desktop mode
 python main.py --desktop
 ```
 
 ---
 
-## Verification & Testing
+## 14. Windows Executable (EXE) Build & Usage
 
-Run bytecode verification and the automated unit/integration test suite:
+Build a standalone portable Windows executable using `Findix365.spec`:
 
-```bash
-python -m compileall -q main.py src tests
-python -m unittest discover -s tests -v
+```powershell
+pyinstaller --clean -y Findix365.spec
 ```
 
----
-
-## Project Layout
-
-```text
-findix24/
-├── main.py                     # Application entrypoint (Web Workstation or --desktop)
-├── .env.example                # Environment variable template (never commit real .env)
-├── requirements.txt            # Python runtime dependencies
-├── assets/
-│   ├── fonts/                  # DejaVu Unicode fonts for PDF reports
-│   └── map_viewer/             # MapLibre GL JS + OpenFreeMap 3D HTML viewer
-├── docs/screenshots/           # Web workstation preview images
-├── src/
-│   ├── core/                   # .env config loader, frozen/dev path resolver, logger
-│   ├── database/               # SQLite WAL engine, CRM, quotes, tasks, outbox tables
-│   ├── services/               # Overpass/Maps scrapers, quote/audit PDFs, SMTP/IMAP, sync
-│   ├── web/                    # Threaded 127.0.0.1 REST server, LRU/gzip cache, SPA
-│   └── ui/                     # Fallback Tkinter desktop interface and 12 mixins
-└── tests/                      # Security, database, mail queue, map, and HTTP tests
-```
+Runtime data (`logs/`, `exports/`, `logos/`, `.env`, `ai_assistant_config.json`, `channel_credentials.json`) is stored alongside `Findix365.exe` so upgrading the binary never deletes your business data. Pre-built release artifacts include `SHA256SUMS.txt` verification hashes.
 
 ---
 
-## Security & Open-Source Hygiene
+## 15. Configuration & API Settings
 
-- Never commit `.env`, local SQLite databases (`logs/*.db`), caches, or exported lead sheets.
-- SSRF protections validate public HTTP(S) targets before crawling external websites or GEO audits.
-- Excel and CSV exports neutralize formula-injection prefixes (`=`, `+`, `-`, `@`).
-- See [SECURITY.md](SECURITY.md) for vulnerability reporting and credential hygiene guidelines.
+Copy `.env.example` to `.env` or configure directly inside the app:
+- **Mail Presets (SMTP/IMAP):** Zoho Mail (`.com`, `.eu`, `.in`), Gmail (App Password), Office 365/Outlook, Yandex, or custom SMTP/IMAP.
+- **AI Assistant Vault:** API keys entered in **AI Assistant -> API & Quotas** are stored locally in `ai_assistant_config.json` (gitignored) and returned masked (`configured (...1234)`).
+- **Marketplace & ERP Keys:** Stored locally in `logs/channel_credentials.json` (gitignored); webhook tokens are masked after initial creation.
+- **Optional Pro Seat License:** Set `FINDIX365_LICENSE_SECRET` in `.env` when issuing HMAC-signed `FINDIX365-PRO-<SEATS>-<SIG>` seat licenses.
 
 ---
 
-## License
+## 16. Security & Privacy
 
-Released under the [MIT License](LICENSE). Contributions are welcome via pull request; see [CONTRIBUTING.md](CONTRIBUTING.md).
+- All sensitive files (`.env`, `.env.*`, `profiles.json`, `api_config.json`, `ai_assistant_config.json`, `channel_credentials.json`, `logs/`, `exports/`, `logos/`, `*.db`) are excluded via `.gitignore`.
+- **SSRF Protection:** Outbound web probes, SEO audits, and webhooks enforce `http`/`https` schemes, block loopback/private/metadata IP ranges (including DNS rebinding checks), validate every redirect hop (`allow_redirects=False`), and cap response byte size.
+- **CSRF & XSS Protections:** Mutating POST endpoints enforce same-origin checks and `application/json`; user content is escaped in UI rendering; uploaded SVGs are served with strict sandbox CSP headers.
+- **Safe Exports:** CSV and Excel exports sanitize spreadsheet formula-injection prefixes (`=`, `+`, `-`, `@`).
+
+---
+
+## 17. Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) before opening a pull request. Use Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`), keep PRs focused on a branch, and ensure `python -m unittest discover -s tests -v` and `node --check` pass before submitting.
+
+---
+
+## 18. License
+
+Findix365 is released under the [MIT License](LICENSE). Third-party open-source packages remain governed by their respective upstream licenses.

@@ -1,4 +1,4 @@
-"""Lightweight HTTP performance primitives for Findix24.
+"""Lightweight HTTP performance primitives for Findix365.
 
 Provides:
 - FastThreadingHTTPServer with TCP_NODELAY and graceful disconnect handling

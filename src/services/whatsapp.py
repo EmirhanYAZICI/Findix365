@@ -84,7 +84,7 @@ class WhatsAppService:
     task_id: int | None = None,
   ) -> str:
     """Format a structured, emoji-free WhatsApp dispatch notice from an internal team chat item."""
-    comp = (company_name or active_profile().get("display_name") or "Findix 24").strip()
+    comp = (company_name or active_profile().get("display_name") or "Findix365").strip()
     lines = [f"[{comp} | #{channel_name or 'general'}]"]
     if task_id:
       lines.append(f"Assignment #{task_id} ({priority or 'Normal'} Priority)")
@@ -97,7 +97,7 @@ class WhatsAppService:
     lines.append("")
     lines.append((body or "").strip())
     lines.append("")
-    lines.append(f"Issued via Findix 24 by {sender_name or 'Team Lead'}")
+    lines.append(f"Issued via Findix365 by {sender_name or 'Team Lead'}")
     return "\n".join(lines).strip()
 
   def build_employee_dispatch(self, phone_str: str, announcement: str) -> tuple[str | None, str]:

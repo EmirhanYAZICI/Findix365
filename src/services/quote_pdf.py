@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import math
 import os
 import re
 from xml.sax.saxutils import escape as xml_escape
@@ -19,14 +20,20 @@ def _esc(val: object) -> str:
     return xml_escape(str(val if val is not None else ""))
 
 
+def _esc_nl(val: object) -> str:
+    return _esc(val).replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br/>")
+
+
 def _fmt_money(val: object, currency: str = "TRY") -> str:
     try:
         num = float(val or 0.0)
+        if not math.isfinite(num):
+            num = 0.0
     except (TypeError, ValueError):
         num = 0.0
     sym = _CURR_SYMBOLS.get((currency or "TRY").upper(), currency or "₺")
     s = f"{num:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
-    return f"{s} {sym}"
+    return f"{s}\u00a0{sym}"
 
 
 def generate_quote_pdf(quote: dict, profile: dict, dest_path: str) -> bool:
@@ -57,14 +64,19 @@ def generate_quote_pdf(quote: dict, profile: dict, dest_path: str) -> bool:
         st_title = ParagraphStyle("qTitle", fontName=font_b, fontSize=18, textColor=navy, leading=22)
         st_sub = ParagraphStyle("qSub", fontName=font_n, fontSize=9, textColor=muted, leading=13)
         st_sec = ParagraphStyle("qSec", fontName=font_b, fontSize=10, textColor=navy, spaceBefore=6, spaceAfter=4)
-        st_body = ParagraphStyle("qBody", fontName=font_n, fontSize=8.5, textColor=colors.HexColor("#0f172a"), leading=12)
-        st_body_b = ParagraphStyle("qBodyB", fontName=font_b, fontSize=8.5, textColor=colors.HexColor("#0f172a"), leading=12)
+        st_body = ParagraphStyle("qBody", fontName=font_n, fontSize=8.5, textColor=colors.HexColor("#0f172a"), leading=12, wordWrap="CJK")
+        st_body_b = ParagraphStyle("qBodyB", fontName=font_b, fontSize=8.5, textColor=colors.HexColor("#0f172a"), leading=12, wordWrap="CJK")
         st_right = ParagraphStyle("qRight", fontName=font_n, fontSize=8.5, textColor=colors.HexColor("#0f172a"), leading=12, alignment=2)
         st_right_b = ParagraphStyle("qRightB", fontName=font_b, fontSize=9.5, textColor=navy, leading=13, alignment=2)
         st_legal = ParagraphStyle("qLegal", fontName=font_n, fontSize=7.3, textColor=muted, leading=10)
 
+        parent_dir = os.path.dirname(os.path.abspath(dest_path))
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+        tmp_path = f"{dest_path}.tmp.{os.getpid()}"
+
         doc = SimpleDocTemplate(
-            dest_path,
+            tmp_path,
             pagesize=A4,
             leftMargin=14 * mm,
             rightMargin=14 * mm,
@@ -73,7 +85,7 @@ def generate_quote_pdf(quote: dict, profile: dict, dest_path: str) -> bool:
             title=f"Teklif {quote.get('quote_no', '')}",
         )
 
-        comp_name = str(profile.get("display_name") or quote.get("company") or "Findix 24").strip()
+        comp_name = str(profile.get("display_name") or quote.get("company") or "Findix365").strip()
         store_type = str(profile.get("store_type") or "Merkez").strip()
         curr = str(quote.get("currency") or "TRY").upper()
         quote_no = str(quote.get("quote_no") or "FX-DRAFT")
@@ -218,11 +230,11 @@ def generate_quote_pdf(quote: dict, profile: dict, dest_path: str) -> bool:
         # Terms, IBAN & Signatures
         terms_bits = []
         if quote.get("payment_terms"):
-            terms_bits.append(f"<b>Ödeme &amp; Teslim Şartları:</b> {_esc(quote['payment_terms'])}")
+            terms_bits.append(f"<b>Ödeme &amp; Teslim Şartları:</b> {_esc_nl(quote['payment_terms'])}")
         if profile.get("iban"):
             terms_bits.append(f"<b>Banka / IBAN:</b> {_esc(profile['iban'])}")
         if quote.get("notes"):
-            terms_bits.append(f"<b>Açıklama:</b> {_esc(quote['notes'])}")
+            terms_bits.append(f"<b>Açıklama:</b> {_esc_nl(quote['notes'])}")
         if terms_bits:
             elems.append(Paragraph("<br/>".join(terms_bits), st_body))
             elems.append(Spacer(1, 6 * mm))
@@ -255,7 +267,20 @@ def generate_quote_pdf(quote: dict, profile: dict, dest_path: str) -> bool:
         ])
 
         doc.build(elems)
-        return os.path.isfile(dest_path) and os.path.getsize(dest_path) > 500
+        if os.path.isfile(tmp_path) and os.path.getsize(tmp_path) > 500:
+            os.replace(tmp_path, dest_path)
+            return True
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
+        return False
     except Exception as exc:
         logger.error("Quote PDF generation failed: %s", exc, exc_info=True)
+        try:
+            if "tmp_path" in locals() and os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
         return False

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Findix 24 — Local ERP &amp; CRM Workstation</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
+  <title>Findix365 — Local CRM &amp; ERP Platform</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
@@ -14,33 +14,30 @@
   <div id="appShell" class="app-shell">
     <header class="fx-topbar">
       <div class="fx-topbar-left">
-        <button id="btnCollapseNav" class="fx-burger" type="button" title="Toggle navigation" aria-label="Toggle navigation">
+        <button id="btnCollapseNav" class="fx-burger" type="button" data-i18n-title="tip_collapse_nav" title="Menüyü daralt / genişlet" aria-label="Toggle navigation">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <line x1="3" y1="12" x2="21" y2="12"></line>
             <line x1="3" y1="18" x2="21" y2="18"></line>
           </svg>
         </button>
-        <button id="btnWordmarkHome" class="fx-wordmark" type="button" title="Go to Workspace Overview" aria-label="Findix 24 Home">
-          <span class="fx-wordmark-text">Findix</span><span class="fx-wordmark-num">24</span>
-          <svg class="fx-wordmark-clock" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9.5"></circle>
-            <polyline points="12 7 12 12 15.5 13.5"></polyline>
-          </svg>
+        <button id="btnWordmarkHome" class="fx-wordmark" type="button" data-i18n-title="tip_wordmark_home" title="Genel Bakış ekranına git" aria-label="Findix365 Home">
+          <img class="fx-brand-mark" src="/api/brand-logo" alt="Findix365" />
+          <span class="fx-wordmark-text">Findix</span><span class="fx-wordmark-num">365</span>
         </button>
-        <div class="bx-company-pill">
+        <div class="bx-company-pill" data-i18n-title="tip_company_switch">
           <img id="topbarLogo" class="bx-mini-logo" src="/api/company-logo" alt="Company Logo" />
           <select id="companySwitch" aria-label="Active company profile"></select>
         </div>
-        <span id="topPageTitle" class="fx-page-title-chip">Workspace Overview</span>
+        <span id="topPageTitle" class="fx-page-title-chip">Genel Bakış</span>
       </div>
 
-      <div class="bx-search-wrap">
+      <div class="bx-search-wrap" data-i18n-title="tip_global_search">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
           <circle cx="11" cy="11" r="8"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <input id="globalSearch" type="search" placeholder="Search leads, emails, domains..." autocomplete="off" />
+        <input id="globalSearch" type="search" data-i18n-placeholder="search_placeholder" placeholder="Müşteri, e-posta, alan adı ara..." autocomplete="off" />
       </div>
 
       <div class="fx-clock-group">
@@ -48,12 +45,12 @@
       </div>
 
       <div class="fx-topbar-right">
-        <div class="fx-lang-switch" role="group" aria-label="Language switcher">
+        <div class="fx-lang-switch" role="group" aria-label="Language switcher" data-i18n-title="tip_lang_switch">
           <button id="btnLangTr" class="fx-lang-btn active" type="button" data-lang="tr">TR</button>
           <button id="btnLangEn" class="fx-lang-btn" type="button" data-lang="en">EN</button>
         </div>
-        <button id="btnStartTour" class="btn btn-glass btn-sm" type="button" title="Guided tour">Tour</button>
-        <button id="btnFullscreen" class="btn btn-glass btn-sm fx-icon-btn" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">
+        <button id="btnStartTour" class="btn btn-glass btn-sm" type="button" data-i18n="btn_tour" data-i18n-title="tip_tour">Tur</button>
+        <button id="btnFullscreen" class="btn btn-glass btn-sm fx-icon-btn" type="button" data-i18n-title="tip_fullscreen" title="Tam Ekran" aria-label="Toggle fullscreen">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 3 21 3 21 9"></polyline>
             <polyline points="9 21 3 21 3 15"></polyline>
@@ -61,10 +58,10 @@
             <line x1="3" y1="21" x2="10" y2="14"></line>
           </svg>
         </button>
-        <button id="btnOpenHub" class="btn btn-glass btn-sm" type="button">Tool Hub</button>
-        <button id="btnOperator" class="btn btn-glass btn-sm" type="button">Operators</button>
-        <button id="btnOpenSettings" class="btn btn-glass btn-sm" type="button">Settings</button>
-        <button id="btnQuickNewLead" class="btn btn-teal btn-sm fx-cta-pill" type="button">+ New Lead</button>
+        <button id="btnOpenHub" class="btn btn-glass btn-sm" type="button" data-i18n="btn_tool_hub" data-i18n-title="tip_tool_hub">Araç Merkezi</button>
+        <button id="btnOperator" class="btn btn-glass btn-sm" type="button" data-i18n-title="tip_operators">Kullanıcılar</button>
+        <button id="btnOpenSettings" class="btn btn-glass btn-sm" type="button" data-i18n="btn_settings" data-i18n-title="tip_settings">Ayarlar</button>
+        <button id="btnQuickNewLead" class="btn btn-teal btn-sm fx-cta-pill" type="button" data-i18n="btn_new_lead" data-i18n-title="tip_new_lead">+ Yeni Kayıt</button>
       </div>
     </header>
 
@@ -73,13 +70,13 @@
         <nav id="sidebarNav" class="bx-nav" aria-label="Primary sections"></nav>
 
         <div class="bx-sidebar-foot">
-          <button id="btnNavOpenMap" class="bx-map-shortcut" type="button" title="Open OpenFreeMap Territory View">
+          <button id="btnNavOpenMap" class="bx-map-shortcut" type="button" data-i18n-title="tip_map_shortcut">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
               <line x1="8" y1="2" x2="8" y2="18"></line>
               <line x1="16" y1="6" x2="16" y2="22"></line>
             </svg>
-            <span>OpenFreeMap 3D</span>
+            <span data-i18n="btn_map_shortcut">OpenFreeMap 3D</span>
           </button>
         </div>
       </aside>
@@ -87,25 +84,31 @@
       <main class="bx-main">
         <nav id="fxSubNav" class="fx-subnav" aria-label="Section tabs">
           <div id="fxSubNavTabs" class="fx-subnav-tabs"></div>
+          <button id="btnToggleModuleGuide" class="fx-guide-trigger" type="button" data-i18n-title="tip_module_guide">
+            <span class="fx-guide-q">?</span>
+            <span id="lblModuleGuideBtn" data-i18n="guide_btn_label">Kullanım Rehberi</span>
+          </button>
         </nav>
+
+        <div id="fxModuleGuideBar" class="fx-guide-panel" hidden></div>
 
         <div id="viewRoot" class="bx-content"></div>
 
         <footer id="bxStatusBar" class="bx-statusbar">
           <div class="sb-left">
-            <span class="sb-item"><span id="sbBrandDot" class="sb-dot"></span><strong id="sbCompany">Acme Group</strong></span>
+            <span class="sb-item"><span id="sbBrandDot" class="sb-dot"></span><strong id="sbCompany">Findix365</strong></span>
             <span class="sb-sep">|</span>
-            <span id="sbLeads" class="sb-item">0 leads</span>
+            <span id="sbLeads" class="sb-item">0</span>
             <span class="sb-sep">|</span>
-            <span id="sbQueue" class="sb-item">Queue: 0 pending</span>
+            <span id="sbQueue" class="sb-item">0</span>
             <span class="sb-sep">|</span>
-            <span id="sbImap" class="sb-item">IMAP: Idle</span>
+            <span id="sbImap" class="sb-item">IMAP</span>
           </div>
           <div class="sb-right">
-            <button id="sbBtnRefresh" class="sb-link" type="button">Sync</button>
-            <button id="sbBtnQueue" class="sb-link" type="button">Outbox Queue</button>
-            <button id="sbBtnCompare" class="sb-link" type="button">Compare Sites</button>
-            <button id="sbBtnMap" class="sb-link" type="button">3D Map</button>
+            <button id="sbBtnRefresh" class="sb-link" type="button" data-i18n="sb_sync" data-i18n-title="tip_sb_sync">Eşitle</button>
+            <button id="sbBtnQueue" class="sb-link" type="button" data-i18n="sb_outbox" data-i18n-title="tip_sb_outbox">Giden Kutusu</button>
+            <button id="sbBtnCompare" class="sb-link" type="button" data-i18n="sb_compare" data-i18n-title="tip_sb_compare">Site Kıyası</button>
+            <button id="sbBtnMap" class="sb-link" type="button" data-i18n="sb_map" data-i18n-title="tip_sb_map">3D Harita</button>
           </div>
         </footer>
       </main>
@@ -116,10 +119,10 @@
   <aside id="crmDrawer" class="bx-drawer" hidden aria-label="Lead details drawer">
     <div class="drawer-head">
       <div>
-        <div id="drawerCompanyTag" class="drawer-kicker">CRM RECORD</div>
-        <h2 id="drawerTitle" class="drawer-title">Lead Details</h2>
+        <div id="drawerCompanyTag" class="drawer-kicker" data-i18n="drawer_kicker">CRM KAYDI</div>
+        <h2 id="drawerTitle" class="drawer-title">Detay</h2>
       </div>
-      <button id="btnCloseDrawer" class="btn btn-secondary btn-sm" type="button">Close</button>
+      <button id="btnCloseDrawer" class="btn btn-secondary btn-sm" type="button" data-i18n="btn_close">Kapat</button>
     </div>
     <div id="drawerStageBar" class="drawer-stage-bar"></div>
     <div id="drawerBody" class="drawer-body"></div>
@@ -128,51 +131,51 @@
   <dialog id="newLeadDialog" class="bx-dialog">
     <form id="newLeadForm" class="dialog-card" method="dialog">
       <div class="dialog-head">
-        <h2 id="newLeadTitle">Add CRM Lead</h2>
+        <h2 id="newLeadTitle" data-i18n="dlg_nl_title">Yeni Müşteri / Fırsat Ekle</h2>
       </div>
       <div class="dialog-body">
         <div class="form-grid">
           <label>
-            Business Name *
-            <input id="nlName" type="text" required placeholder="e.g. Acme Architecture LLC" />
+            <span data-i18n="dlg_nl_name">İşletme / Müşteri Adı *</span>
+            <input id="nlName" type="text" required data-i18n-placeholder="dlg_nl_name_ph" placeholder="Örn. Marmara Yapı A.Ş." />
           </label>
           <label>
-            Pipeline Stage
+            <span data-i18n="dlg_nl_stage">Satış Aşaması</span>
             <select id="nlStage"></select>
           </label>
           <label>
-            Email Address
-            <input id="nlMail" type="email" placeholder="hello@acme.example" />
+            <span data-i18n="dlg_nl_email">E-posta Adresi</span>
+            <input id="nlMail" type="email" data-i18n-placeholder="dlg_nl_email_ph" placeholder="iletisim@firma.com" />
           </label>
           <label>
-            Phone Number
-            <input id="nlPhone" type="text" placeholder="+1 555 0100" />
+            <span data-i18n="dlg_nl_phone">Telefon Numarası</span>
+            <input id="nlPhone" type="text" data-i18n-placeholder="dlg_nl_phone_ph" placeholder="+90 555 000 0000" />
           </label>
           <label>
-            Website URL
-            <input id="nlWeb" type="text" placeholder="https://acme.example" />
+            <span data-i18n="dlg_nl_web">Web Sitesi</span>
+            <input id="nlWeb" type="text" data-i18n-placeholder="dlg_nl_web_ph" placeholder="https://firma.com" />
           </label>
           <label>
-            City / Street Address
-            <input id="nlAddress" type="text" placeholder="120 Market St, Downtown" />
+            <span data-i18n="dlg_nl_addr">Şehir / Açık Adres</span>
+            <input id="nlAddress" type="text" data-i18n-placeholder="dlg_nl_addr_ph" placeholder="Organize Sanayi Bölgesi, Cadde No:10" />
           </label>
           <label>
-            Estimated Value (USD)
+            <span data-i18n="dlg_nl_val">Tahmini Fırsat Tutarı (USD)</span>
             <input id="nlValue" type="number" min="0" step="100" placeholder="15000" />
           </label>
           <label>
-            Tags (comma-separated)
-            <input id="nlTags" type="text" placeholder="vip, commercial" />
+            <span data-i18n="dlg_nl_tags">Etiketler (virgülle ayırın)</span>
+            <input id="nlTags" type="text" data-i18n-placeholder="dlg_nl_tags_ph" placeholder="kurumsal, öncelikli" />
           </label>
         </div>
         <label class="full-label">
-          Notes
-          <textarea id="nlNote" rows="3" placeholder="Decision maker context, project requirements, or next follow-up..."></textarea>
+          <span data-i18n="dlg_nl_notes">Notlar</span>
+          <textarea id="nlNote" rows="3" data-i18n-placeholder="dlg_nl_notes_ph" placeholder="Yetkili kişi, talep detayı veya sonraki takip adımı..."></textarea>
         </label>
       </div>
       <div class="dialog-foot">
-        <button id="btnCancelNewLead" class="btn btn-secondary" type="button">Cancel</button>
-        <button class="btn btn-primary" type="submit">Save Lead</button>
+        <button id="btnCancelNewLead" class="btn btn-secondary" type="button" data-i18n="btn_cancel">Vazgeç</button>
+        <button id="btnSaveNewLead" class="btn btn-primary" type="submit" data-i18n="dlg_nl_save" data-i18n-title="tip_save_lead">Müşteriyi Kaydet</button>
       </div>
     </form>
   </dialog>
@@ -180,53 +183,56 @@
   <dialog id="authDialog" class="bx-dialog" aria-labelledby="authDialogTitle">
     <form id="authForm" class="dialog-card" method="dialog">
       <div class="dialog-head">
-        <div>
-          <h2 id="authDialogTitle">Yerel Kullanıcı Girişi</h2>
-          <p id="authDialogSub" class="approval-meta">Hesabınızla giriş yapın veya yeni çalışan ekleyin.</p>
+        <div style="display:flex;align-items:center;gap:10px">
+          <img src="/api/brand-logo" alt="Findix365" style="width:34px;height:34px;border-radius:8px" />
+          <div>
+            <h2 id="authDialogTitle" data-i18n="dlg_auth_title">Findix365 Kullanıcı Girişi</h2>
+            <p id="authDialogSub" class="approval-meta" data-i18n="dlg_auth_sub">Hesabınızla giriş yapın veya yeni çalışan ekleyin.</p>
+          </div>
         </div>
-        <button id="btnCloseAuth" class="btn btn-secondary btn-sm" type="button">Kapat</button>
+        <button id="btnCloseAuth" class="btn btn-secondary btn-sm" type="button" data-i18n="btn_close">Kapat</button>
       </div>
       <div id="authSeatBanner" class="int-status-strip" style="display:none"></div>
       <div class="segmented" style="margin-bottom:12px">
-        <button type="button" id="authTabLogin" class="active">Giriş Yap</button>
-        <button type="button" id="authTabRegister">Yeni Kullanıcı</button>
+        <button type="button" id="authTabLogin" class="active" data-i18n="dlg_auth_tab_login">Giriş Yap</button>
+        <button type="button" id="authTabRegister" data-i18n="dlg_auth_tab_reg">Yeni Kullanıcı</button>
       </div>
       <div id="authFields" class="form-grid">
         <label>
-          <span id="auUserLbl">Kullanıcı Adı *</span>
-          <input id="auUsername" type="text" required autocomplete="username" placeholder="ör. admin" />
+          <span id="auUserLbl" data-i18n="dlg_auth_user">Kullanıcı Adı *</span>
+          <input id="auUsername" type="text" required autocomplete="username" data-i18n-placeholder="dlg_auth_user_ph" placeholder="ör. admin" />
         </label>
         <label>
-          <span id="auPassLbl">Şifre *</span>
-          <input id="auPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="En az 6 karakter" />
+          <span id="auPassLbl" data-i18n="dlg_auth_pass">Şifre *</span>
+          <input id="auPassword" type="password" required minlength="6" autocomplete="current-password" data-i18n-placeholder="dlg_auth_pass_ph" placeholder="En az 6 karakter" />
         </label>
         <label id="auDispWrap" style="display:none">
-          <span id="auDispLbl">Ad Soyad</span>
-          <input id="auDisplay" type="text" placeholder="Örn. Ahmet Yılmaz" />
+          <span id="auDispLbl" data-i18n="dlg_auth_disp">Ad Soyad</span>
+          <input id="auDisplay" type="text" data-i18n-placeholder="dlg_auth_disp_ph" placeholder="Örn. Ahmet Yılmaz" />
         </label>
         <label id="auMailWrap" style="display:none">
-          <span id="auMailLbl">E-posta</span>
-          <input id="auEmail" type="email" placeholder="calisan@sirket.com" />
+          <span id="auMailLbl" data-i18n="dlg_auth_mail">E-posta</span>
+          <input id="auEmail" type="email" data-i18n-placeholder="dlg_auth_mail_ph" placeholder="calisan@sirket.com" />
         </label>
         <label id="auPhoneWrap" style="display:none">
-          <span id="auPhoneLbl">WhatsApp Telefon</span>
+          <span id="auPhoneLbl" data-i18n="dlg_auth_phone">WhatsApp Telefon</span>
           <input id="auPhone" type="text" placeholder="+90 555 000 0000" />
         </label>
         <label id="auDeptWrap" style="display:none">
-          <span id="auDeptLbl">Departman / Grup</span>
-          <input id="auDepartment" type="text" placeholder="Satış &amp; Teklif" />
+          <span id="auDeptLbl" data-i18n="dlg_auth_dept">Departman / Grup</span>
+          <input id="auDepartment" type="text" data-i18n-placeholder="dlg_auth_dept_ph" placeholder="Satış &amp; Teklif" />
         </label>
         <label id="auRoleWrap" style="display:none">
-          <span id="auRoleLbl">Yetki Rolü</span>
+          <span id="auRoleLbl" data-i18n="dlg_auth_role">Yetki Rolü</span>
           <select id="auRole">
-            <option value="member">Çalışan (Üye)</option>
-            <option value="admin">Yönetici (Admin)</option>
+            <option value="member" data-i18n="role_member">Çalışan (Üye)</option>
+            <option value="admin" data-i18n="role_admin">Yönetici (Admin)</option>
           </select>
         </label>
       </div>
       <p id="authErrorMsg" class="status-note" style="color:#b91c1c;display:none"></p>
       <div class="dialog-foot">
-        <button id="authSubmitBtn" class="btn btn-primary" type="submit">Giriş Yap</button>
+        <button id="authSubmitBtn" class="btn btn-primary" type="submit" data-i18n="dlg_auth_tab_login">Giriş Yap</button>
       </div>
     </form>
   </dialog>
@@ -235,18 +241,18 @@
     <form id="resetPwForm" class="dialog-card" method="dialog">
       <div class="dialog-head">
         <div>
-          <h2 id="resetPwTitle">Yönetici Şifre Sıfırlama</h2>
-          <p id="resetPwSub" class="approval-meta">Seçili çalışanın eski oturumları kapatılır ve yeni şifre atanır.</p>
+          <h2 id="resetPwTitle" data-i18n="dlg_rpw_title">Yönetici Şifre Sıfırlama</h2>
+          <p id="resetPwSub" class="approval-meta" data-i18n="dlg_rpw_sub">Seçili çalışanın eski oturumları kapatılır ve yeni şifre atanır.</p>
         </div>
-        <button id="btnCloseResetPw" class="btn btn-secondary btn-sm" type="button">Kapat</button>
+        <button id="btnCloseResetPw" class="btn btn-secondary btn-sm" type="button" data-i18n="btn_close">Kapat</button>
       </div>
       <label class="full-label">
-        Yeni Şifre (en az 6 karakter)
-        <input id="resetPwInput" type="password" required minlength="6" autocomplete="new-password" placeholder="Yeni güçlü şifre..." />
+        <span data-i18n="dlg_rpw_lbl">Yeni Şifre (en az 6 karakter)</span>
+        <input id="resetPwInput" type="password" required minlength="6" autocomplete="new-password" data-i18n-placeholder="dlg_auth_pass_ph" placeholder="En az 6 karakter" />
       </label>
       <p id="resetPwFeedback" class="status-note" style="margin-top:6px;display:none"></p>
       <div class="dialog-foot">
-        <button class="btn btn-primary" type="submit">Şifreyi Sıfırla</button>
+        <button class="btn btn-primary" type="submit" data-i18n="dlg_rpw_btn">Şifreyi Sıfırla</button>
       </div>
     </form>
   </dialog>
@@ -255,17 +261,17 @@
     <form id="intForm" class="dialog-card" method="dialog">
       <div class="dialog-head">
         <div style="min-width:0">
-          <h2 id="intDialogTitle">API &amp; Bağlantı Ayarları</h2>
+          <h2 id="intDialogTitle" data-i18n="dlg_int_title">API &amp; Bağlantı Ayarları</h2>
           <p id="intDialogSub" class="approval-meta"></p>
         </div>
-        <button id="btnCloseInt" class="btn btn-secondary btn-sm" type="button">Kapat</button>
+        <button id="btnCloseInt" class="btn btn-secondary btn-sm" type="button" data-i18n="btn_close">Kapat</button>
       </div>
       <div id="intDialogStatusBar" class="int-status-strip"></div>
       <div id="intDialogFields" class="form-grid"></div>
       <p id="intDialogFeedback" class="status-note" style="margin-top:8px;display:none"></p>
       <div class="dialog-foot">
-        <button id="btnTestInt" class="btn btn-teal" type="button">Bağlantıyı Test Et</button>
-        <button id="btnSaveInt" class="btn btn-primary" type="submit">Kaydet</button>
+        <button id="btnTestInt" class="btn btn-teal" type="button" data-i18n="dlg_int_test">Bağlantıyı Test Et</button>
+        <button id="btnSaveInt" class="btn btn-primary" type="submit" data-i18n="btn_save">Kaydet</button>
       </div>
     </form>
   </dialog>
@@ -273,41 +279,44 @@
   <dialog id="proPlanDialog" class="bx-dialog" aria-labelledby="proPlanTitle">
     <form id="proPlanForm" class="dialog-card" method="dialog">
       <div class="dialog-head">
-        <div>
-          <h2 id="proPlanTitle">Findix 24 Plan &amp; Ekip Koltukları</h2>
-          <p id="proPlanSub" class="approval-meta">Ücretsiz planda en fazla 5 aktif çalışan hesabı kullanılabilir.</p>
+        <div style="display:flex;align-items:center;gap:10px">
+          <img src="/api/brand-logo" alt="Findix365" style="width:32px;height:32px;border-radius:8px" />
+          <div>
+            <h2 id="proPlanTitle" data-i18n="dlg_pro_title">Findix365 Plan &amp; Ekip Koltukları</h2>
+            <p id="proPlanSub" class="approval-meta" data-i18n="dlg_pro_sub">Ücretsiz planda en fazla 5 aktif çalışan hesabı kullanılabilir.</p>
+          </div>
         </div>
-        <button id="btnCloseProPlan" class="btn btn-secondary btn-sm" type="button">Kapat</button>
+        <button id="btnCloseProPlan" class="btn btn-secondary btn-sm" type="button" data-i18n="btn_close">Kapat</button>
       </div>
       <div class="plan-compare-grid">
         <div class="plan-tier-box">
-          <div class="plan-tier-name">Ücretsiz (Core)</div>
-          <div class="plan-tier-price">0 TL / ay</div>
+          <div class="plan-tier-name" data-i18n="dlg_pro_free_name">Ücretsiz (Core)</div>
+          <div class="plan-tier-price" data-i18n="dlg_pro_free_price">0 TL / ay</div>
           <ul class="plan-tier-list">
-            <li>En fazla 5 aktif çalışan</li>
-            <li>Yerel SQLite CRM &amp; görevler</li>
-            <li>3D OpenFreeMap bölge haritası</li>
-            <li>E-posta, stok ve ekip sohbeti</li>
+            <li data-i18n="dlg_pro_f1">En fazla 5 aktif çalışan</li>
+            <li data-i18n="dlg_pro_f2">Yerel SQLite WAL + FTS5 CRM &amp; ERP</li>
+            <li data-i18n="dlg_pro_f3">3D OpenFreeMap bölge haritası</li>
+            <li data-i18n="dlg_pro_f4">E-posta, teklif PDF, stok ve ekip sohbeti</li>
           </ul>
         </div>
         <div class="plan-tier-box pro">
-          <div class="plan-tier-name">Pro / Ekip</div>
-          <div class="plan-tier-price">Lisans Anahtarı ile</div>
+          <div class="plan-tier-name" data-i18n="dlg_pro_paid_name">Pro / Ekip</div>
+          <div class="plan-tier-price" data-i18n="dlg_pro_paid_price">Lisans Anahtarı ile</div>
           <ul class="plan-tier-list">
-            <li>5+ sınırsız çalışan koltuğu</li>
-            <li>Çoklu şirket profili ve yetki yönetimi</li>
-            <li>Öncelikli pazaryeri ve ERP otomasyonu</li>
-            <li>Kurumsal LAN/ofis paylaşım desteği</li>
+            <li data-i18n="dlg_pro_p1">5+ çalışan koltuğu</li>
+            <li data-i18n="dlg_pro_p2">Çoklu şirket profili ve yetki yönetimi</li>
+            <li data-i18n="dlg_pro_p3">Öncelikli pazaryeri ve ERP otomasyonu</li>
+            <li data-i18n="dlg_pro_p4">Kurumsal ofis paylaşım desteği</li>
           </ul>
         </div>
       </div>
       <label class="full-label" style="margin-top:12px">
-        Pro Lisans Anahtarı
-        <input id="proLicenseInput" type="text" placeholder="FINDIX24-PRO-25-XXXXXXXXXXXX" autocomplete="off" />
+        <span data-i18n="dlg_pro_key_lbl">Pro Lisans Anahtarı</span>
+        <input id="proLicenseInput" type="text" placeholder="FINDIX365-PRO-25-XXXXXXXXXXXX" autocomplete="off" />
       </label>
       <p id="proPlanFeedback" class="status-note" style="margin-top:6px;display:none"></p>
       <div class="dialog-foot">
-        <button id="btnActivatePro" class="btn btn-primary" type="submit">Lisansı Doğrula &amp; Etkinleştir</button>
+        <button id="btnActivatePro" class="btn btn-primary" type="submit" data-i18n="dlg_pro_activate">Lisansı Doğrula &amp; Etkinleştir</button>
       </div>
     </form>
   </dialog>
@@ -331,6 +340,7 @@
     </div>
   </div>
 
+  <div id="fxHelpTooltip" class="fx-help-tooltip" role="tooltip" hidden></div>
   <div id="toastStack" class="toast-stack" role="region" aria-label="Notifications" aria-live="polite"></div>
 
   <script src="/i18n.js"></script>

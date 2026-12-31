@@ -44,7 +44,7 @@ class AIOrchestrator:
     self.base_url = "https://openrouter.ai/api/v1/chat/completions"
     self.headers = {
       "HTTP-Referer": "http://localhost",
-      "X-Title": "Findix24",
+      "X-Title": "Findix365",
       "Content-Type": "application/json",
     }
 

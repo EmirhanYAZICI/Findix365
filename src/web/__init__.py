@@ -1,1 +1,1 @@
-"""Local web workstation package for Findix24."""
+"""Local web workstation package for Findix365."""
