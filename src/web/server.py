@@ -294,7 +294,12 @@ class Findix24Server:
                     elif path in ("/api/company-logo", "/favicon.ico"):
                         comp = query.get("company", [None])[0]
                         data, ctype = server_ref.get_company_logo_bytes(comp)
-                        self._send_bytes(200, ctype, data)
+                        self._send_bytes(
+                            200,
+                            ctype,
+                            data,
+                            {"Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"},
+                        )
                     elif path.startswith("/api/") and auth_info["auth_required"] and not auth_info["signed_in_user"]:
                         self._send_json(401, {"error": "Operator authentication required.", "auth_required": True})
                     elif path == "/api/db/health":
@@ -321,7 +326,7 @@ class Findix24Server:
                     elif path == "/api/mail/queue/status":
                         self._send_json(200, server_ref.outbox.get_status())
                     elif path == "/api/mail/queue/next-manual":
-                        raw_id = query.get("item_id", [None])[0]
+                        raw_id = query.get("item_id", [None])[0] or query.get("id", [None])[0]
                         item_id = int(raw_id) if raw_id and raw_id.isdigit() else None
                         prof = app_config.active_profile()
                         preview = server_ref.outbox.prepare_item_preview(
@@ -333,7 +338,7 @@ class Findix24Server:
                         else:
                             self._send_json(200, {"item": preview})
                     elif path == "/api/mail/queue/eml":
-                        raw_id = query.get("item_id", [None])[0]
+                        raw_id = query.get("item_id", [None])[0] or query.get("id", [None])[0]
                         item_id = int(raw_id) if raw_id and raw_id.isdigit() else None
                         res = server_ref.outbox.build_eml_draft_bytes(item_id=item_id)
                         if not res:
@@ -497,6 +502,34 @@ class Findix24Server:
                     logger.error("GET %s failed: %s", path, exc, exc_info=True)
                     self._send_json(500, {"error": str(exc)})
 
+            def _check_same_origin_post(self, path: str, content_length: int) -> tuple[bool, int, str]:
+                if path == "/api/webhooks/channel-order":
+                    return True, 200, ""
+                allowed_hosts = ("127.0.0.1", "localhost", "::1")
+                sec_fetch = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+                if sec_fetch == "cross-site":
+                    return False, 403, "Cross-origin POST requests are forbidden."
+                raw_origin = self.headers.get("Origin")
+                if raw_origin is not None:
+                    orig = raw_origin.strip()
+                    if not orig or orig.lower() == "null":
+                        return False, 403, "Cross-origin POST requests are forbidden."
+                    p_orig = urllib.parse.urlparse(orig)
+                    if p_orig.scheme.lower() not in ("http", "https") or (p_orig.hostname or "").lower() not in allowed_hosts:
+                        return False, 403, "Cross-origin POST requests are forbidden."
+                else:
+                    raw_ref = self.headers.get("Referer")
+                    if raw_ref is not None:
+                        ref = raw_ref.strip()
+                        p_ref = urllib.parse.urlparse(ref)
+                        if p_ref.scheme.lower() not in ("http", "https") or (p_ref.hostname or "").lower() not in allowed_hosts:
+                            return False, 403, "Cross-origin POST requests are forbidden."
+                if content_length > 0:
+                    ctype = (self.headers.get("Content-Type") or "").strip().lower()
+                    if not ctype.startswith("application/json"):
+                        return False, 403, "POST requests must use Content-Type: application/json."
+                return True, 200, ""
+
             def do_POST(self):
                 parsed = urllib.parse.urlparse(self.path)
                 path = parsed.path
@@ -505,6 +538,10 @@ class Findix24Server:
                     length = int(self.headers.get("Content-Length", "0") or 0)
                     if length > 6 * 1024 * 1024:
                         self._send_json(413, {"error": "Request body exceeds 6 MB limit."})
+                        return
+                    csrf_ok, csrf_code, csrf_err = self._check_same_origin_post(path, length)
+                    if not csrf_ok:
+                        self._send_json(csrf_code, {"error": csrf_err})
                         return
                     raw_body = self.rfile.read(length) if length > 0 else b"{}"
                     body = json.loads(raw_body.decode("utf-8")) if raw_body.strip() else {}
@@ -528,8 +565,9 @@ class Findix24Server:
                         return
 
                     auth_info = server_ref._auth_state(sess_tok)
+                    signed_user = auth_info.get("signed_in_user")
                     public_post = path in ("/api/auth/login", "/api/auth/register", "/api/auth/logout")
-                    if not public_post and auth_info["auth_required"] and not auth_info["signed_in_user"]:
+                    if not public_post and auth_info["auth_required"] and not signed_user:
                         self._send_json(401, {"error": "Operator authentication required.", "auth_required": True})
                         return
                     if path == "/api/auth/login":
@@ -545,15 +583,21 @@ class Findix24Server:
                         )
                         return
                     if path == "/api/auth/register":
-                        if auth_info["auth_required"] and auth_info["has_users"] and not auth_info["signed_in_user"]:
+                        if auth_info["auth_required"] and auth_info["has_users"] and not signed_user:
                             self._send_json(403, {"ok": False, "error": "Sign in as an existing operator to add new users while workspace lock is enabled."})
                             return
+                        req_role = str(body.get("role") or "member").strip().lower()
+                        can_assign_admin = (not auth_info["has_users"]) or bool(signed_user and signed_user.get("role") == "admin")
+                        if req_role == "admin" and not can_assign_admin:
+                            safe_role = "member"
+                        else:
+                            safe_role = req_role if req_role in ("admin", "member") else "member"
                         ok, msg, usr = server_ref.db.create_user(
                             username=body.get("username", ""),
                             password=body.get("password", ""),
                             display_name=body.get("display_name", ""),
                             email=body.get("email", ""),
-                            role=body.get("role", "member"),
+                            role=safe_role,
                             phone=body.get("phone", ""),
                             department=body.get("department", "General"),
                         )
@@ -568,6 +612,26 @@ class Findix24Server:
                             extra_headers={"Set-Cookie": f"findix24_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
                         )
                         return
+                    if path == "/api/auth/change-password":
+                        op_uname = (signed_user or {}).get("username", "")
+                        uname = (body.get("username") or op_uname or "").strip()
+                        if not uname:
+                            self._send_json(400, {"ok": False, "error": "Username is required."})
+                            return
+                        if signed_user and signed_user.get("role") != "admin" and uname.lower() != op_uname.lower():
+                            self._send_json(403, {"ok": False, "error": "Only admin operators can change another operator's password."})
+                            return
+                        ok, msg = server_ref.db.change_user_password(uname, body.get("old_password", ""), body.get("new_password", ""))
+                        if not ok:
+                            self._send_json(400, {"ok": False, "message": msg, "error": msg})
+                            return
+                        extra_hdrs = None
+                        active_tok = sess_tok
+                        if signed_user and uname.lower() == op_uname.lower():
+                            active_tok = server_ref.db.create_session(op_uname)
+                            extra_hdrs = {"Set-Cookie": f"findix24_session={active_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"}
+                        self._send_json(200, {"ok": True, "message": msg, "auth": server_ref._auth_state(active_tok)}, extra_headers=extra_hdrs)
+                        return
                     if path == "/api/auth/logout":
                         server_ref.db.revoke_session(sess_tok)
                         self._send_json(
@@ -577,7 +641,12 @@ class Findix24Server:
                         )
                         return
 
-                    status_code, resp = server_ref.handle_post(path, body, current_user=auth_info.get("signed_in_user"))
+                    status_code, resp = server_ref.handle_post(
+                        path,
+                        body,
+                        current_user=signed_user,
+                        session_token=sess_tok,
+                    )
                     self._send_json(status_code, resp)
                 except Exception as exc:
                     logger.error("POST %s failed: %s", path, exc, exc_info=True)
@@ -1325,24 +1394,46 @@ class Findix24Server:
         def worker():
             try:
                 res = seo_engine.discover_and_audit_competitors(query, city=city, limit=limit)
-                items = res.get("items") or []
-                center = res.get("center")
+                items = res.get("analysis") or res.get("items") or []
+                raw_points = res.get("map_points") or []
                 points = []
-                for idx, it in enumerate(items):
-                    lat = it.get("lat")
-                    lng = it.get("lng")
-                    if lat is not None and lng is not None:
-                        points.append(
-                            {
-                                "name": it.get("company") or f"Competitor {idx + 1}",
-                                "lat": lat,
-                                "lng": lng,
-                                "address": it.get("address", ""),
-                                "rating": it.get("rating", 0),
-                                "website": it.get("website", ""),
-                                "is_competitor": True,
-                            }
-                        )
+                if raw_points:
+                    for idx, pt in enumerate(raw_points):
+                        if pt.get("lat") is not None and pt.get("lng") is not None:
+                            points.append(
+                                {
+                                    "name": pt.get("name") or pt.get("company") or f"Competitor {idx + 1}",
+                                    "lat": pt.get("lat"),
+                                    "lng": pt.get("lng"),
+                                    "address": pt.get("address", ""),
+                                    "rating": pt.get("rating", 0),
+                                    "website": pt.get("website", ""),
+                                    "is_competitor": True,
+                                }
+                            )
+                else:
+                    for idx, it in enumerate(items):
+                        lat = it.get("lat")
+                        lng = it.get("lng")
+                        if lat is not None and lng is not None:
+                            points.append(
+                                {
+                                    "name": it.get("company") or f"Competitor {idx + 1}",
+                                    "lat": lat,
+                                    "lng": lng,
+                                    "address": it.get("address", ""),
+                                    "rating": it.get("rating", 0),
+                                    "website": it.get("website", ""),
+                                    "is_competitor": True,
+                                }
+                            )
+                center = res.get("center")
+                if not center and points:
+                    center = {
+                        "lat": round(sum(float(p["lat"]) for p in points) / len(points), 6),
+                        "lng": round(sum(float(p["lng"]) for p in points) / len(points), 6),
+                        "name": city,
+                    }
                 if points:
                     map_server.set_competitor_data(center, points)
 
@@ -1360,7 +1451,13 @@ class Findix24Server:
         threading.Thread(target=worker, daemon=True, name="Findix24CompetitorAudit").start()
         return 200, {"started": True, "status": dict(self._competitor_state)}
 
-    def handle_post(self, path: str, body: dict, current_user: dict | None = None) -> tuple[int, dict]:
+    def handle_post(
+        self,
+        path: str,
+        body: dict,
+        current_user: dict | None = None,
+        session_token: str = "",
+    ) -> tuple[int, dict]:
         """Dispatch POST API calls cleanly and return (http_status, response_dict)."""
         op_user = (current_user or {}).get("username", "")
 
@@ -1370,12 +1467,14 @@ class Findix24Server:
             if enable and not self.db.list_users():
                 return 400, {"ok": False, "error": "Create at least one operator account before enabling workspace lock."}
             self.db.set_auth_required(enable)
-            return 200, {"ok": True, "auth": self._auth_state()}
+            return 200, {"ok": True, "auth": self._auth_state(session_token)}
 
         if path == "/api/auth/change-password":
             uname = (body.get("username") or op_user or "").strip()
             if not uname:
                 return 400, {"ok": False, "error": "Username is required."}
+            if (self.db.is_auth_required() or current_user) and (current_user or {}).get("role") != "admin" and uname.lower() != op_user.lower():
+                return 403, {"ok": False, "error": "Only admin operators can change another operator's password."}
             ok, msg = self.db.change_user_password(uname, body.get("old_password", ""), body.get("new_password", ""))
             return (200 if ok else 400), {"ok": ok, "message": msg}
 
@@ -1985,13 +2084,13 @@ class Findix24Server:
                 self._competitor_state["last_pdf"] = str(out_path)
             return 200, {"ok": True, "filename": fname, "download_url": "/api/competitors/pdf-download"}
 
-        # --- Profiles & API Keys (.env persisted) ---
+        # --- Profiles & API Keys (.env defaults + local overrides) ---
         if path == "/api/profiles/select":
             cname = (body.get("company") or "").strip()
             if cname not in app_config.COMPANY_PROFILES:
                 return 404, {"error": f"Company profile not found: {cname}"}
             app_config.set_active_company(cname)
-            return 200, {"ok": True, "bootstrap": self.get_bootstrap()}
+            return 200, {"ok": True, "bootstrap": self.get_bootstrap(token=session_token)}
 
         if path == "/api/profiles/create":
             cname = (body.get("company") or body.get("display_name") or "").strip()
@@ -2020,7 +2119,7 @@ class Findix24Server:
             app_config.set_active_company(cname)
             app_config.save_profiles()
             provision_auto_groups(self.db)
-            return 200, {"ok": True, "bootstrap": self.get_bootstrap()}
+            return 200, {"ok": True, "bootstrap": self.get_bootstrap(token=session_token)}
 
         if path == "/api/profiles/save":
             cname = (body.get("company") or app_config.ACTIVE_COMPANY).strip()
@@ -2041,7 +2140,7 @@ class Findix24Server:
             if new_pw and not new_pw.startswith("••••") and not new_pw.startswith("configured"):
                 target["smtp_password"] = new_pw
             app_config.save_profiles()
-            return 200, {"ok": True, "bootstrap": self.get_bootstrap()}
+            return 200, {"ok": True, "bootstrap": self.get_bootstrap(token=session_token)}
 
         if path == "/api/profiles/upload-logo":
             cname = (body.get("company") or app_config.ACTIVE_COMPANY).strip()
@@ -2062,6 +2161,14 @@ class Findix24Server:
                 return 400, {"error": "Invalid base64 image payload."}
             if len(img_bytes) > 2 * 1024 * 1024:
                 return 400, {"error": "Logo image exceeds 2 MB limit."}
+            if ext == ".svg":
+                svg_txt = img_bytes.decode("utf-8", errors="ignore")
+                if re.search(
+                    r"<\s*script\b|javascript\s*:|on[a-z]+\s*=|<\s*foreignObject\b|<\s*iframe\b",
+                    svg_txt,
+                    flags=re.IGNORECASE,
+                ):
+                    return 400, {"error": "SVG logo contains disallowed active script or event attributes."}
             logos_dir = Path(get_data_path("logos"))
             logos_dir.mkdir(parents=True, exist_ok=True)
             safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", cname).strip("_").lower() or "company"
@@ -2069,7 +2176,7 @@ class Findix24Server:
             out_file.write_bytes(img_bytes)
             app_config.COMPANY_PROFILES[cname]["logo_local"] = str(out_file)
             app_config.save_profiles()
-            return 200, {"ok": True, "bootstrap": self.get_bootstrap()}
+            return 200, {"ok": True, "bootstrap": self.get_bootstrap(token=session_token)}
 
         if path == "/api/api-keys/save":
             updates = body.get("api_keys") or body
@@ -2105,10 +2212,7 @@ class Findix24Server:
 
         if path == "/api/cache/clear":
             try:
-                cache_file = Path(maps_cache.cache_file)
-                if cache_file.is_file():
-                    cache_file.unlink()
-                maps_cache.data = {}
+                maps_cache.clear()
             except Exception as exc:
                 return 500, {"error": str(exc)}
             return 200, {"ok": True, "stats": maps_cache.stats()}
@@ -2294,13 +2398,24 @@ class Findix24Server:
             uname = (body.get("username") or "").strip().lower()
             if not uname:
                 return 400, {"error": "Operator username is required."}
+            is_admin = bool(current_user and current_user.get("role") == "admin")
+            if self.db.is_auth_required() and not is_admin and uname != op_user.lower():
+                return 403, {"ok": False, "error": "Only admin operators can modify other operator profiles."}
+            requested_role = body.get("role")
+            if requested_role is not None:
+                req_role_clean = str(requested_role).strip().lower()
+                if req_role_clean == "admin" and not is_admin:
+                    return 403, {"ok": False, "error": "Admin privileges required to assign admin role."}
+                role_to_apply = req_role_clean if is_admin else None
+            else:
+                role_to_apply = None
             ok, msg, usr = self.db.update_user_profile(
                 username=uname,
                 display_name=body.get("display_name"),
                 email=body.get("email"),
                 phone=body.get("phone"),
                 department=body.get("department"),
-                role=body.get("role"),
+                role=role_to_apply,
             )
             if not ok:
                 return 404, {"ok": False, "error": msg}
@@ -2309,7 +2424,7 @@ class Findix24Server:
                 "ok": True,
                 "message": msg,
                 "user": usr,
-                "auth": self._auth_state(),
+                "auth": self._auth_state(session_token),
                 "team": self._team_state(channel_slug=(body.get("channel_slug") or "general")),
             }
 

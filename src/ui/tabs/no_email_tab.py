@@ -76,7 +76,7 @@ class NoEmailTabMixin:
                     continue
                 emails = extract_emails_from_html(resp.text)
                 if not emails:
-                    for sub_url in find_contact_subpages(resp.text, url):
+                    for sub_url in find_contact_subpages(url, resp.text):
                         sub_resp = fetch_html_limited(sub_url)
                         if sub_resp:
                             emails.extend(extract_emails_from_html(sub_resp.text))
