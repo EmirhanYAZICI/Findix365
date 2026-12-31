@@ -400,7 +400,6 @@
     if ($("authTabRegister")) $("authTabRegister").textContent = isTr ? "Kullanıcı Oluştur" : "Create Operator";
     if ($("btnCloseAuth")) $("btnCloseAuth").textContent = isTr ? "Kapat" : "Close";
 
-    if ($("fxWorkStatus")) $("fxWorkStatus").textContent = tr("status_local", "LOCAL");
     if ($("btnStartTour")) $("btnStartTour").textContent = tr("btn_tour", "Tour");
     if ($("btnOpenHub")) $("btnOpenHub").textContent = tr("btn_tool_hub", "Tool Hub");
     if ($("btnQuickNewLead")) $("btnQuickNewLead").textContent = tr("btn_new_lead", "+ New Lead");

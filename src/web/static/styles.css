@@ -197,16 +197,6 @@ a:focus-visible {
   color: #e6f2ff;
   font-variant-numeric: tabular-nums;
 }
-.fx-work-status {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.16);
-  border: 1px solid rgba(16, 185, 129, 0.36);
-  padding: 3px 9px;
-  border-radius: 5px;
-}
 
 .fx-body {
   flex: 1;
@@ -442,8 +432,7 @@ a:focus-visible {
   flex-shrink: 0;
 }
 @media (max-width: 1580px) {
-  .fx-page-title-chip,
-  .fx-work-status { display: none; }
+  .fx-page-title-chip { display: none; }
 }
 
 .bx-search-wrap {
