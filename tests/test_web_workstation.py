@@ -1169,6 +1169,93 @@ class WebWorkstationTests(unittest.TestCase):
         self.assertLessEqual(opt["stats"]["db"]["pool_idle"], 1)
         self.assertGreaterEqual(opt["elapsed_ms"], 0.0)
 
+    def test_modular_erp_suite_cross_module_workflows(self):
+        # 1. Create Party (supplier)
+        p_res = self._post_json("/api/erp/parties", {
+            "name": "Atlas Supply Co",
+            "party_type": "supplier",
+            "tax_id": "1112223334",
+            "payment_terms_days": 45,
+        })
+        self.assertTrue(p_res["ok"])
+        self.assertTrue(p_res["party"]["code"].startswith("CR-"))
+
+        # 2. Create PO & Receive -> atomically updates inventory + logs expense
+        po_res = self._post_json("/api/erp/purchase-orders", {
+            "supplier_name": "Atlas Supply Co",
+            "sku": "RAW-50",
+            "item_name": "Aluminum Profile Bar",
+            "qty": 10,
+            "unit_cost": 100,
+            "vat_rate": 20,
+        })
+        self.assertTrue(po_res["ok"])
+        po_id = po_res["po"]["id"]
+        self.assertAlmostEqual(po_res["po"]["total_amount"], 1200.0)
+
+        rec = self._post_json("/api/erp/purchase-orders/receive", {"id": po_id})
+        self.assertTrue(rec["ok"])
+        self.assertEqual(rec["po"]["status"], "Teslim Alindi")
+        raw_item = self.db.get_inventory_item("RAW-50")
+        self.assertIsNotNone(raw_item)
+        self.assertEqual(raw_item["quantity"], 10)
+
+        # 3. Create Quote -> Convert to Invoice -> Mark Paid -> logs income
+        q = self._post_json("/api/quotes", {
+            "customer_name": "Northline Build LLC",
+            "currency": "TRY",
+            "items": [{"sku": "FG-100", "name": "Finished Frame", "qty": 1, "unit_price": 5000, "vat_rate": 20}],
+        })
+        self.assertTrue(q["ok"])
+        inv = self._post_json("/api/erp/invoices/from-quote", {"quote_id": q["quote"]["id"]})
+        self.assertTrue(inv["ok"])
+        self.assertAlmostEqual(inv["invoice"]["grand_total"], 6000.0)
+        paid = self._post_json("/api/erp/invoices/status", {"id": inv["invoice"]["id"], "status": "Ödendi"})
+        self.assertTrue(paid["ok"])
+
+        # 4. Employee + Leave + Payroll Expense
+        emp = self._post_json("/api/erp/employees", {
+            "full_name": "Deniz Kaya",
+            "department": "Production",
+            "salary": 2000,
+        })
+        self.assertTrue(emp["ok"])
+        eid = emp["employee"]["id"]
+        lv = self._post_json("/api/erp/employees/leave", {"id": eid, "delta_days": 2})
+        self.assertEqual(lv["employee"]["used_leave_days"], 2)
+        pr = self._post_json("/api/erp/employees/payroll", {"id": eid})
+        self.assertTrue(pr["ok"])
+
+        # 5. Work Order -> Complete -> increments finished SKU stock
+        wo = self._post_json("/api/erp/work-orders", {
+            "sku": "FG-100",
+            "product_name": "Finished Frame",
+            "target_qty": 5,
+        })
+        self.assertTrue(wo["ok"])
+        wo_done = self._post_json("/api/erp/work-orders/complete", {"id": wo["work_order"]["id"]})
+        self.assertTrue(wo_done["ok"])
+        fg_item = self.db.get_inventory_item("FG-100")
+        self.assertIsNotNone(fg_item)
+        self.assertEqual(fg_item["quantity"], 5)
+
+        # 6. Verify live summary KPI math: income=6000, expense=1200+2000=3200, net=2800
+        with urllib.request.urlopen(f"{self.base}/api/erp/summary", timeout=10) as r:
+            summary = json.loads(r.read().decode("utf-8"))
+        k = summary["kpis"]
+        self.assertAlmostEqual(k["total_income"], 6000.0)
+        self.assertAlmostEqual(k["total_expense"], 3200.0)
+        self.assertAlmostEqual(k["net_cash"], 2800.0)
+        self.assertEqual(k["open_work_orders"], 0)
+        self.assertEqual(k["active_employees"], 1)
+
+        # 7. Export formula-safe finance CSV
+        with urllib.request.urlopen(f"{self.base}/api/erp/export/finance.csv", timeout=10) as cr:
+            self.assertEqual(cr.status, 200)
+            csv_txt = cr.read().decode("utf-8")
+            self.assertIn("Atlas Supply Co", csv_txt)
+            self.assertIn("Northline Build LLC", csv_txt)
+
 
 if __name__ == "__main__":
     unittest.main()

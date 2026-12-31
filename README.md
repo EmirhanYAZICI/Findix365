@@ -22,6 +22,9 @@ Findix24 stores every lead, quote, timeline note, follow-up task, and campaign l
 ### Commercial Quotes & Proforma PDF
 ![Findix24 Commercial Quotes](docs/screenshots/quotes.png)
 
+### Modular Enterprise ERP Suite (Accounts, POs, Invoices, Cashbook, HR & Production)
+![Findix24 Modular Enterprise ERP Suite](docs/screenshots/erp-suite.png)
+
 ### Internal Team Chat & Single-Source WhatsApp Dispatch
 ![Findix24 Team Chat](docs/screenshots/team-chat.png)
 
@@ -48,6 +51,7 @@ Findix24 stores every lead, quote, timeline note, follow-up task, and campaign l
 ## Core Capabilities
 
 - **Local-First Architecture (`127.0.0.1`) & Operator Auth**: Launches automatically as a Chromium desktop app window backed by a threaded Python HTTP server and local SQLite WAL persistence (`logs/crm_database.db`), plus an optional fallback Tkinter desktop mode (`--desktop`). Supports optional PBKDF2-HMAC-SHA256 operator accounts with `HttpOnly` sessions and workspace login locking (`AUTH_REQUIRED`).
+- **Modular Enterprise ERP Suite (`ERP Suite` / `src/services/erp_module.py`)**: Clean, extensible SQLite core covering all classic enterprise ERP pillars: **Accounts & Vendors** (`CR-YYYY-NNNN` with tax ID, IBAN, payment terms), **Procurement / Purchase Orders** (`PO-YYYY-NNNN` where goods receipt atomically increments Inventory stock and logs supplier expense), **Sales Invoices** (`INV-YYYY-NNNN` with 1-click Quote conversion and payment to cashbook; local ERP tracking record, not statutory e-invoice submission), **Finance & Cashbook** (income/expense ledger, live Net Cash/AR/AP KPIs, formula-safe CSV export), **HR & Employees** (`EMP-YYYY-NNNN`, leave tracking, 1-click salary expense to cashbook), and **Production / Work Orders** (`WO-YYYY-NNNN` where completion atomically increments finished-good SKU stock).
 - **Commercial Quotes & Proforma PDF (`Quotes & Offers`)**: Generates auto-numbered commercial offers (`FX-YYYY-NNNN`) in `TRY`, `USD`, or `EUR` with per-line discounts and VAT, CRM lead auto-fill, inventory SKU picker, automatic `Won` lead promotion upon approval, and ReportLab + `DejaVuSans` Unicode PDF exports with company logo, tax office/ID/MERSIS/IBAN, signature box, and explicit non-tax-invoice proforma disclaimer.
 - **Brand Logo Studio & Multi-Store Profiles**: Drag-and-drop logo uploader with dual Light/Dark live previews, quick corporate color swatches, per-store logos (`Headquarters`, `Branch`, `Retail Store`, `Warehouse`, `E-Commerce`), automatic Pillow optimization (`<=384x384`, EXIF stripped, stale file cleanup), and SVG monogram fallback.
 - **6-Tab Settings & Low-Memory Performance Optimizer**: Reorganizes configuration into `Company & Logo`, `Mail & Templates`, `Performance & Memory`, `AI Models`, `Team & Security`, and `Database & Backup`. Uses bounded LRU caches (`StaticAssetCache`, `TTLCache`, logo cache with `ETag`/`304`, compact maps JSON), lean SQLite WAL pooling (`pool_max=4`, `cache_size=-1024`, `temp_store=MEMORY`, `mmap_size=16MB`), live process RSS monitoring, one-click Optimize/`VACUUM`, and persistent Low Memory / Compact / No-Animation modes.
