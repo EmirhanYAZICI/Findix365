@@ -275,7 +275,7 @@
         desc: isTr
           ? "Müşteri adaylarını, ticari PDF teklifleri, stok/pazaryeri senkronunu, cari/fatura/kasa ERP süreçlerini ve yapay zeka asistanını yönetin."
           : "Manage leads, commercial PDF quotes, multi-channel stock, accounts/invoices/cashbook ERP modules, and the AI operations copilot.",
-        color: "#0e4a9e",
+        color: "#0b9fff",
         tools: [
           { title: isTr ? "AI Operasyon Asistanı" : "Operational AI Assistant", desc: isTr ? "Bugünkü işleri, gecikmiş görevleri ve sıcak fırsatları kendi API anahtarınızla veya yerel veri motoruyla sorgulayın." : "Query today's tasks, overdue follow-ups, and pipeline plans with your own API key or the Local Data Engine.", view: "assistant" },
           { title: isTr ? "Kanban & CRM Satış Hattı" : "Kanban & CRM Pipeline", desc: isTr ? "Fırsatları Yeni aşamasından Kazanıldı aşamasına SQLite FTS5 hızında taşıyın." : "Move deals from New to Won with instant SQLite WAL + FTS5 persistence.", view: "crm" },
@@ -291,7 +291,7 @@
         desc: isTr
           ? "Ücretli harita anahtarı olmadan doğrulanmış B2B firmalar keşfedin, CSV/JSON listeleri mükerrer kontrolüyle aktarın ve saha rotası çıkarın."
           : "Discover B2B prospects without paid map keys, validate/deduplicate CSV imports, and build 3D field routes.",
-        color: "#08306b",
+        color: "#15c0ff",
         tools: [
           { title: isTr ? "Overpass Pro & Harita Keşfi" : "Overpass Pro & Maps Discovery", desc: isTr ? "Sektör ve şehre göre yurt içi/yurt dışı firma keşfi ve doğrulamalı CSV/JSON içe aktarım." : "Discover prospects worldwide by sector and city with validated CSV/JSON import preview.", view: "scrape" },
           { title: isTr ? "OpenFreeMap 3D Bölge Haritası" : "OpenFreeMap 3D Territory", desc: isTr ? "Müşteri kümelerini 3D vektör haritada inceleyin ve en kısa ziyaret rotasını hesaplayın." : "Inspect lead clusters on 3D vector terrain and compute shortest multi-stop routes.", view: "map" },
@@ -304,7 +304,7 @@
         desc: isTr
           ? "Spintax B2B e-postalar hazırlayın, DNS SPF/DMARC sağlığını ölçün ve IMAP yanıt/bounce takibi yapın."
           : "Compose spintax B2B proposals, verify DNS SPF/DMARC health, and monitor IMAP replies and bounces.",
-        color: "#3f56c9",
+        color: "#1777f1",
         tools: [
           { title: isTr ? "Mail Stüdyosu" : "Mail Studio", desc: isTr ? "Logolu HTML ve sade metin şablonlarını canlı önizleme ve spam testiyle hazırlayın." : "Preview Clean Logo and Plain Text layouts live with built-in spam risk scoring.", view: "mail" },
           { title: isTr ? "Aralıklı Gönderim Kuyruğu & IMAP" : "Drip Outbox Queue & IMAP", desc: isTr ? "Günlük kota, 7 gün koruma, .EML dışa aktarım ve otomatik bounce engelleme." : "Human-paced SMTP drip queue with daily quotas, 7-day cooldown, .EML export, and IMAP sync.", view: "queue" },
@@ -316,7 +316,7 @@
         desc: isTr
           ? "Kendi web sitelerinizi bağlayıp açık kaynak araçlarla SEO/SSL/DNS skor değişimini izleyin ve rakip siteleri kıyaslayın."
           : "Connect your own websites for continuous open-source SEO/TLS/DNS tracking and benchmark competitors.",
-        color: "#0891b2",
+        color: "#7fc7ec",
         tools: [
           { title: isTr ? "SEO, GEO & Kendi Sitemi Takip" : "SEO, GEO & Own-Site Tracker", desc: isTr ? "Kendi sitelerinizi bağlayın; Schema.org, Sitemap, TLS süresi, DNS ve geçmiş skor farkını (Δ) izleyin." : "Track your own sites with Schema.org, Sitemap, TLS expiry, Cloudflare DoH, and score deltas.", view: "seo" },
           { title: isTr ? "Yan Yana Firma Kıyası" : "Side-by-Side Compare", desc: isTr ? "İki web sitesini hız, GEO, otorite ve e-posta altyapısı açısından karşılaştırın." : "Benchmark two websites head-to-head across speed, GEO, authority, and DNS.", view: "compare" },
@@ -362,28 +362,39 @@
 
   function navSvg(id) {
     const map = {
-      dashboard: '<rect x="3" y="3" width="7.5" height="8.5" rx="2"></rect><rect x="13.5" y="3" width="7.5" height="5.5" rx="2"></rect><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="2"></rect><rect x="3" y="14.5" width="7.5" height="6.5" rx="2"></rect>',
-      assistant: '<path d="M12 3a4 4 0 0 1 4 4v.5h1.5A2.5 2.5 0 0 1 20 10v6a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16v-6a2.5 2.5 0 0 1 2.5-2.5H8V7a4 4 0 0 1 4-4Z"></path><path d="M9 13h.01M15 13h.01"></path><path d="M9.5 16h5"></path>',
-      hub: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><circle cx="17" cy="17" r="3.5"></circle>',
-      crm: '<rect x="3" y="4" width="5" height="16" rx="1.5"></rect><rect x="9.5" y="4" width="5" height="11" rx="1.5"></rect><rect x="16" y="4" width="5" height="14" rx="1.5"></rect>',
-      quotes: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"></path><path d="M14 3v5h5"></path><path d="M9 13h6M9 17h4"></path>',
-      erp: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z"></path><path d="M12 12 20 7.5M12 12 4 7.5M12 12v9"></path>',
-      tasks: '<rect x="4" y="4" width="16" height="16" rx="3"></rect><path d="m8.5 12.2 2.4 2.4 4.8-4.9"></path>',
-      scrape: '<circle cx="11" cy="11" r="6.5"></circle><path d="m20 20-4.2-4.2"></path><path d="M8.5 11h5M11 8.5v5"></path>',
-      map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20Z"></path><path d="M9 4v13.5M15 6.5V20"></path>',
-      mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"></rect><path d="m4 7 8 5.5L20 7"></path>',
-      queue: '<path d="M4 12h3.5l2-5 4 10 2.5-5H20"></path>',
-      seo: '<path d="M4 19h16"></path><rect x="6" y="11" width="3" height="8" rx="1"></rect><rect x="10.5" y="7" width="3" height="12" rx="1"></rect><rect x="15" y="4" width="3" height="15" rx="1"></rect>',
-      compare: '<rect x="3" y="4" width="7.5" height="16" rx="2"></rect><rect x="13.5" y="4" width="7.5" height="16" rx="2"></rect><path d="M6.75 9v6M17.25 10.5v3"></path>',
-      domain: '<circle cx="12" cy="12" r="8.5"></circle><path d="M3.8 12h16.4"></path><path d="M12 3.5a13 13 0 0 1 0 17M12 3.5a13 13 0 0 0 0 17"></path>',
-      competitors: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"></path><circle cx="12" cy="10" r="2.2"></circle>',
-      chat: '<path d="M5 19v-2.5A2.5 2.5 0 0 1 3 14V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H9.5Z"></path><path d="M8.5 9.5h7M8.5 13h4"></path>',
-      team: '<circle cx="9" cy="8.5" r="3"></circle><path d="M3.5 18.5a5.5 5.5 0 0 1 11 0"></path><circle cx="16.5" cy="9.5" r="2.3"></circle><path d="M16 14.2a4.5 4.5 0 0 1 4.5 4.3"></path>',
-      inventory: '<path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z"></path><path d="m4 8.5 8 4.5 8-4.5M12 13v7"></path><path d="m8 6.2 8 4.6"></path>',
-      integrations: '<path d="M9 3v4M15 3v4"></path><path d="M6 7h12v4a6 6 0 0 1-12 0Z"></path><path d="M12 17v4"></path>',
-      settings: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.6 1.6 0 0 0 .32 1.76l.06.06a2 2 0 1 1-2.82 2.82l-.06-.06a1.6 1.6 0 0 0-1.76-.32 1.6 1.6 0 0 0-1 1.46V21a2 2 0 1 1-4 0v-.08a1.6 1.6 0 0 0-1-1.46 1.6 1.6 0 0 0-1.76.32l-.06.06a2 2 0 1 1-2.82-2.82l.06-.06a1.6 1.6 0 0 0 .32-1.76 1.6 1.6 0 0 0-1.46-1H3a2 2 0 1 1 0-4h.08a1.6 1.6 0 0 0 1.46-1 1.6 1.6 0 0 0-.32-1.76l-.06-.06a2 2 0 1 1 2.82-2.82l.06.06a1.6 1.6 0 0 0 1.76.32h.02A1.6 1.6 0 0 0 9.8 3.1V3a2 2 0 1 1 4 0v.08a1.6 1.6 0 0 0 1 1.46h.02a1.6 1.6 0 0 0 1.76-.32l.06-.06a2 2 0 1 1 2.82 2.82l-.06.06a1.6 1.6 0 0 0-.32 1.76v.02a1.6 1.6 0 0 0 1.46 1H21a2 2 0 1 1 0 4h-.08a1.6 1.6 0 0 0-1.46 1Z"></path>',
+      dashboard: '<rect x="3" y="3" width="8" height="9" rx="2.2"></rect><rect x="13" y="3" width="8" height="5.5" rx="2"></rect><rect x="13" y="10.8" width="8" height="10.2" rx="2.2"></rect><rect x="3" y="14.3" width="8" height="6.7" rx="2"></rect><circle cx="7" cy="7.5" r="1.15" fill="currentColor" stroke="none"></circle>',
+      assistant: '<path d="M12 3.2 13.7 8.3 18.8 10 13.7 11.7 12 16.8 10.3 11.7 5.2 10l5.1-1.7Z"></path><path d="M18.5 16.5v3.5M16.75 18.25h3.5"></path><circle cx="6" cy="17.5" r="1.35" fill="currentColor" stroke="none"></circle>',
+      hub: '<rect x="3.5" y="3.5" width="7" height="7" rx="2.2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2.2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2.2"></rect><path d="M17 13.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7Z"></path><circle cx="17" cy="17" r="1.1" fill="currentColor" stroke="none"></circle>',
+      crm: '<path d="M4 19V7.5A1.5 1.5 0 0 1 5.5 6h2A1.5 1.5 0 0 1 9 7.5V19"></path><path d="M10.5 19V5.5A1.5 1.5 0 0 1 12 4h2a1.5 1.5 0 0 1 1.5 1.5V19"></path><path d="M17 19v-8a1.5 1.5 0 0 1 1.5-1.5h1A1.5 1.5 0 0 1 21 11v8"></path><path d="M2.5 19h19"></path>',
+      quotes: '<path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8Z"></path><path d="M14 3v5h5"></path><path d="M8.5 12.5h7M8.5 16h4.2"></path><circle cx="9.2" cy="8.7" r="1.05" fill="currentColor" stroke="none"></circle>',
+      erp: '<path d="M12 2.8 20.2 7.4v9.2L12 21.2l-8.2-4.6V7.4Z"></path><path d="M12 12 20.2 7.4M12 12 3.8 7.4M12 12v9.2"></path><circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none"></circle>',
+      tasks: '<rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4"></rect><path d="m8.2 12.2 2.5 2.6 5.2-5.4"></path>',
+      scrape: '<circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m19.8 19.8-4.1-4.1"></path><path d="M10.8 7.8v6M7.8 10.8h6"></path>',
+      map: '<path d="M3 6.8 9 4.2l6 2.6L21 4.2v13L15 19.8l-6-2.6-6 2.6Z"></path><path d="M9 4.2v13M15 6.8v13"></path><circle cx="12" cy="11.8" r="1.3" fill="currentColor" stroke="none"></circle>',
+      mail: '<rect x="2.8" y="5" width="18.4" height="14" rx="2.8"></rect><path d="m3.8 7.2 8.2 5.6 8.2-5.6"></path>',
+      queue: '<path d="M3.5 12h3.8l2-5.2 4.2 10.4 2.4-5.2h4.6"></path><circle cx="20.2" cy="12" r="1.15" fill="currentColor" stroke="none"></circle>',
+      seo: '<path d="M3.5 19.2h17"></path><path d="M6.5 15.2v-4M12 15.2V6.8M17.5 15.2v-6.2"></path><circle cx="12" cy="4.4" r="1.15" fill="currentColor" stroke="none"></circle>',
+      compare: '<rect x="3.2" y="4.2" width="7.2" height="15.6" rx="2.1"></rect><rect x="13.6" y="4.2" width="7.2" height="15.6" rx="2.1"></rect><path d="M6.8 8.8v6.4M17.2 10.4v3.2"></path>',
+      domain: '<circle cx="12" cy="12" r="8.6"></circle><path d="M3.6 12h16.8"></path><path d="M12 3.4a12.8 12.8 0 0 1 0 17.2M12 3.4a12.8 12.8 0 0 0 0 17.2"></path>',
+      competitors: '<path d="M12 20.8s-6.6-5.7-6.6-11a6.6 6.6 0 0 1 13.2 0c0 5.3-6.6 11-6.6 11Z"></path><circle cx="12" cy="9.8" r="2.3"></circle>',
+      chat: '<path d="M5.2 19.2v-2.4A2.6 2.6 0 0 1 3 14.2V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v7.2a3 3 0 0 1-3 3H9.2Z"></path><path d="M8.5 9.5h7M8.5 13h4.2"></path>',
+      team: '<circle cx="9.2" cy="8.4" r="3"></circle><path d="M3.4 18.6a5.8 5.8 0 0 1 11.6 0"></path><circle cx="16.8" cy="9.6" r="2.2"></circle><path d="M16.2 14.4a4.4 4.4 0 0 1 4.4 4.2"></path>',
+      inventory: '<path d="M3.8 8.4 12 4l8.2 4.4v7.2L12 20l-8.2-4.4Z"></path><path d="m3.8 8.4 8.2 4.4 8.2-4.4M12 12.8V20"></path><path d="m8 6.1 8.1 4.4"></path>',
+      integrations: '<path d="M9 3.2v3.6M15 3.2v3.6"></path><path d="M6.2 6.8h11.6v4.2a5.8 5.8 0 0 1-11.6 0Z"></path><path d="M12 16.8v4"></path>',
+      settings: '<circle cx="12" cy="12" r="3.1"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .32 1.76l.06.06a2 2 0 1 1-2.82 2.82l-.06-.06a1.65 1.65 0 0 0-1.76-.32 1.65 1.65 0 0 0-1 1.46V21a2 2 0 1 1-4 0v-.08a1.65 1.65 0 0 0-1-1.46 1.65 1.65 0 0 0-1.76.32l-.06.06a2 2 0 1 1-2.82-2.82l.06-.06a1.65 1.65 0 0 0 .32-1.76 1.65 1.65 0 0 0-1.46-1H3a2 2 0 1 1 0-4h.08a1.65 1.65 0 0 0 1.46-1 1.65 1.65 0 0 0-.32-1.76l-.06-.06a2 2 0 1 1 2.82-2.82l.06.06a1.65 1.65 0 0 0 1.76.32h.02A1.65 1.65 0 0 0 9.8 3.1V3a2 2 0 1 1 4 0v.08a1.65 1.65 0 0 0 1 1.46h.02a1.65 1.65 0 0 0 1.76-.32l.06-.06a2 2 0 1 1 2.82 2.82l-.06.06a1.65 1.65 0 0 0-.32 1.76v.02a1.65 1.65 0 0 0 1.46 1H21a2 2 0 1 1 0 4h-.08a1.65 1.65 0 0 0-1.46 1Z"></path>',
     };
     return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${map[id] || map.dashboard}</svg>`;
+  }
+
+  function hubSvg(catId, size) {
+    const s = size || 20;
+    const icons = {
+      crm: '<rect x="3" y="4.5" width="4.6" height="15" rx="1.6"></rect><rect x="9.7" y="4.5" width="4.6" height="10.2" rx="1.6"></rect><rect x="16.4" y="4.5" width="4.6" height="13.2" rx="1.6"></rect><circle cx="12" cy="19" r="1.25" fill="currentColor" stroke="none"></circle>',
+      discovery: '<path d="M3 6.8 9 4.2l6 2.6L21 4.2v13L15 19.8l-6-2.6-6 2.6Z"></path><path d="M9 4.2v13M15 6.8v13"></path><circle cx="12" cy="11.8" r="1.6" fill="currentColor" stroke="none"></circle>',
+      outreach: '<rect x="2.8" y="5" width="18.4" height="14" rx="2.8"></rect><path d="m3.8 7.4 8.2 5.4 8.2-5.4"></path><path d="M16.6 15.2h2.2"></path>',
+      intelligence: '<path d="M3.5 19.2h17"></path><path d="M6.4 15.4v-4.2M12 15.4V7M17.6 15.4v-6.4"></path><path d="m6.4 8.6 5.6-4.2 5.6 2.8"></path><circle cx="17.6" cy="7.2" r="1.2" fill="currentColor" stroke="none"></circle>',
+    };
+    return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[catId] || icons.crm}</svg>`;
   }
 
   function showToast(msg, variant) {
@@ -681,6 +692,7 @@
     const isTr = currentLang() === "tr";
     const secondaryActive = NAV_GROUPS.slice(3).some((g) => g.items.some((i) => i.id === state.view));
     const showAll = Boolean(state.navShowAll || secondaryActive);
+    const isCollapsed = $("appShell") ? $("appShell").classList.contains("nav-collapsed") : false;
     const html = NAV_GROUPS.map((g, gIdx) => {
       const isSecondary = gIdx >= 3;
       const hiddenCls = isSecondary && !showAll ? " is-extra-hidden" : "";
@@ -690,15 +702,19 @@
           const active = state.view === it.id ? "active" : "";
           const badgeVal = it.badgeKey ? counts[it.badgeKey] || 0 : 0;
           const badgeHtml = it.badgeKey && badgeVal > 0 ? `<span class="bx-nav-badge">${badgeVal}</span>` : "";
-          const chevHtml = active && !badgeHtml ? `<span class="bx-nav-chev">&rsaquo;</span>` : "";
+          const dashToggleHtml = it.id === "dashboard"
+            ? `<span class="bx-nav-toggle-chev${isCollapsed ? " is-collapsed" : ""}" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg></span>`
+            : "";
+          const chevHtml = !dashToggleHtml && active && !badgeHtml ? `<span class="bx-nav-chev">&rsaquo;</span>` : "";
           const labelTxt = it.titleKey ? tr(it.titleKey, it.title) : it.title;
+          const ariaExp = it.id === "dashboard" ? ` aria-expanded="${isCollapsed ? "false" : "true"}"` : "";
           const treeHtml = isDashActive
             ? `<div class="bx-sub-tree">${dashSubLinks.map((sl) => `<button type="button" class="bx-sub-link ${sl.id === "dashboard" ? "active" : ""}" data-subnav="${sl.id}"><span class="bx-sub-dot"></span><span>${esc(sl.label)}</span></button>`).join("")}</div>`
             : "";
-          return `<button type="button" class="bx-nav-item ${active}${hiddenCls}" data-nav="${it.id}" data-tip="${esc(labelTxt)}" aria-label="${esc(labelTxt)}">
+          return `<button type="button" class="bx-nav-item ${active}${hiddenCls}" data-nav="${it.id}" data-tip="${esc(labelTxt)}" aria-label="${esc(labelTxt)}"${ariaExp}>
             <span class="nav-ic">${navSvg(it.id)}</span>
             <span class="nav-lbl">${esc(labelTxt)}</span>
-            ${badgeHtml}${chevHtml}
+            ${badgeHtml}${dashToggleHtml}${chevHtml}
           </button>${treeHtml}`;
         })
         .join("");
@@ -712,8 +728,29 @@
     const nav = $("sidebarNav");
     nav.innerHTML = html;
     nav.querySelectorAll("[data-nav]").forEach((btn) => {
-      btn.addEventListener("click", () => navigate(btn.dataset.nav));
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.nav;
+        const sh = $("appShell");
+        if (target === "dashboard" && sh) {
+          const currentlyCollapsed = sh.classList.contains("nav-collapsed");
+          if (currentlyCollapsed) {
+            sh.classList.remove("nav-collapsed");
+            try { localStorage.setItem("findix365_nav_collapsed", "0"); } catch (_e) { /* ignore */ }
+            navigate("dashboard");
+          } else if (state.view === "dashboard") {
+            sh.classList.add("nav-collapsed");
+            try { localStorage.setItem("findix365_nav_collapsed", "1"); } catch (_e) { /* ignore */ }
+            renderSidebar();
+          } else {
+            navigate("dashboard");
+          }
+          return;
+        }
+        navigate(target);
+      });
     });
+    const mapShortcutBtn = $("btnNavOpenMap");
+    if (mapShortcutBtn) mapShortcutBtn.classList.toggle("active", state.view === "map");
     const moreBtn = $("btnNavShowMore");
     if (moreBtn) {
       moreBtn.onclick = () => {
@@ -1089,7 +1126,7 @@
 
   function dbRenderRegionMapSvg(regionRows, isDark) {
     const wm = window.FINDIX_WORLD_MAP || { cols: 76, rows: 36, latMax: 82, latMin: -58, dots: [] };
-    const dotFill = isDark ? "#3d4a5c" : "#bdd0ea";
+    const dotFill = isDark ? "#2b4177" : "#bdd0ea";
     const ringFill = isDark ? "#15c0ff" : "#0166f7";
     const ringHalo = isDark ? "rgba(11,159,255,0.24)" : "rgba(1,102,247,0.18)";
     const lineStroke = isDark ? "rgba(21,192,255,0.38)" : "rgba(1,102,247,0.28)";
@@ -1142,7 +1179,7 @@
     const markers = pts.map((p) => {
       const rad = p.count > 0 ? Math.min(13, 7 + Math.sqrt(p.count) * 2.2) : 6.5;
       return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${rad.toFixed(1)}" fill="${ringHalo}"/>` +
-        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.count > 0 ? 4.2 : 3}" fill="${ringFill}" stroke="${isDark ? "#181c22" : "#eaf2fd"}" stroke-width="1.4"><title>${esc(p.label)}${p.count ? `: ${p.count}` : ""}</title></circle>`;
+        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.count > 0 ? 4.2 : 3}" fill="${ringFill}" stroke="${isDark ? "#080f24" : "#eaf2fd"}" stroke-width="1.4"><title>${esc(p.label)}${p.count ? `: ${p.count}` : ""}</title></circle>`;
     }).join("");
     return `<svg class="vz-map-svg" viewBox="0 0 ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World map distribution">
       <g>${dotCircles}</g>
@@ -1246,10 +1283,10 @@
     const mPlotW = mSvgW - mPadL - mPadR, mPlotH = mSvgH - mPadT - mPadB;
     const mStep = mPlotW / 12;
     const mBarW = Math.min(18, Math.max(8, mStep * 0.42));
-    const mTrackCol = isDark ? "#303640" : "#e5e9f0";
-    const mActiveCol = isDark ? "#5b7cfa" : "#3f56c9";
-    const mGridCol = isDark ? "#2a3038" : "#eef2f6";
-    const mAxisCol = isDark ? "#848d99" : "#64748b";
+    const mTrackCol = isDark ? "#182450" : "#e5e9f0";
+    const mActiveCol = isDark ? "#1777f1" : "#1777f1";
+    const mGridCol = isDark ? "rgba(131,184,255,0.10)" : "#eef2f6";
+    const mAxisCol = isDark ? "#8ea4c9" : "#64748b";
     const mBarsSvg = mLabels.map((lbl, i) => {
       const cx = mPadL + mStep * i + mStep / 2;
       const totH = Math.max(mLeads[i] > 0 ? 8 : 3, (mLeads[i] / maxMonth) * mPlotH);
@@ -1288,10 +1325,10 @@
       }
     });
     const hmColor = (cnt) => {
-      if (cnt <= 0) return isDark ? "#282e36" : "#eef2f7";
-      if (cnt === 1) return isDark ? "#314269" : "#c7d2fe";
-      if (cnt <= 3) return isDark ? "#4f6ef7" : "#6366f1";
-      return isDark ? "#38bdf8" : "#0284c7";
+      if (cnt <= 0) return isDark ? "#111b3b" : "#eef3fc";
+      if (cnt === 1) return isDark ? "#1e3a8a" : "#bac6ea";
+      if (cnt <= 3) return isDark ? "#1777f1" : "#1777f1";
+      return isDark ? "#15c0ff" : "#0b9fff";
     };
     const hmGridHtml = dowLabels.map((dl, rIdx) => {
       const cells = hmMatrix[rIdx].map((cnt, cIdx) => {
@@ -1514,10 +1551,10 @@
               <div class="db-card-sub">${isTr ? "Gün × Ay yoğunluğu (SQLite)" : "Day × Month density (SQLite)"}</div>
             </div>
             <div class="vz-heatmap-legend">
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#282e36" : "#eef2f7"}"></i>0</span>
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#314269" : "#c7d2fe"}"></i>1</span>
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#4f6ef7" : "#6366f1"}"></i>2-3</span>
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#38bdf8" : "#0284c7"}"></i>4+</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#111b3b" : "#eef3fc"}"></i>0</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#1e3a8a" : "#bac6ea"}"></i>1</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#1777f1" : "#1777f1"}"></i>2-3</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#15c0ff" : "#0b9fff"}"></i>4+</span>
             </div>
           </div>
           <div class="vz-heatmap-grid">
@@ -1574,7 +1611,7 @@
           <div class="db-donut-layout">
             <div class="db-donut-box">
               <svg class="db-donut-svg" viewBox="0 0 180 180" role="img" aria-label="${esc(tr("db_dist_title", "Lead Distribution"))}">
-                <circle cx="90" cy="90" r="${donutR}" fill="none" stroke="${isDark ? "#2d333b" : "#f1f5f9"}" stroke-width="22" />
+                <circle cx="90" cy="90" r="${donutR}" fill="none" stroke="${isDark ? "#13204a" : "#f1f5f9"}" stroke-width="22" />
                 ${donutSlices}
               </svg>
               <div class="db-donut-center">
@@ -1770,8 +1807,8 @@
         <div class="hub-cats">
           ${cats.map(
             (cat) => `<button type="button" class="hub-cat-pill ${cat.id === activeCat.id ? "active" : ""}" data-hubcat="${cat.id}">
-              <span class="hub-icon-tile" style="background:${cat.color}">${navSvg(cat.id === "crm" ? "crm" : cat.id === "discovery" ? "map" : cat.id === "outreach" ? "mail" : "seo")}</span>
-              <span><strong>${esc(cat.title)}</strong></span>
+              <span class="hub-icon-plain" style="color:${cat.id === activeCat.id ? "#ffffff" : cat.color}">${hubSvg(cat.id, 19)}</span>
+              <span class="hub-cat-title"><strong>${esc(cat.title)}</strong></span>
               <span class="hub-chevron">&rsaquo;</span>
             </button>`
           ).join("")}
@@ -1779,7 +1816,7 @@
         </div>
         <div class="hub-detail">
           <div class="hub-detail-head">
-            <span class="hub-icon-tile" style="background:${activeCat.color}">${navSvg(activeCat.id === "crm" ? "crm" : activeCat.id === "discovery" ? "map" : activeCat.id === "outreach" ? "mail" : "seo")}</span>
+            <span class="hub-icon-plain hub-detail-icon" style="color:${activeCat.color}">${hubSvg(activeCat.id, 24)}</span>
             <h2 class="hub-detail-title">${esc(activeCat.title)}</h2>
           </div>
           <p class="hub-detail-sub">${esc(activeCat.desc)}</p>
@@ -7483,22 +7520,19 @@
   }
 
   function wireGlobalEvents() {
-    const syncNavCollapseBtn = () => {
-      const collapsed = $("appShell").classList.contains("nav-collapsed");
-      const cb = $("btnCollapseNav");
-      if (cb) cb.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    };
     try {
       if (localStorage.getItem("findix365_nav_collapsed") === "1") {
         $("appShell").classList.add("nav-collapsed");
       }
     } catch (_e) { /* ignore */ }
-    syncNavCollapseBtn();
-    $("btnCollapseNav").onclick = () => {
-      const collapsed = $("appShell").classList.toggle("nav-collapsed");
-      try { localStorage.setItem("findix365_nav_collapsed", collapsed ? "1" : "0"); } catch (_e) { /* ignore */ }
-      syncNavCollapseBtn();
-    };
+    const cb = $("btnCollapseNav");
+    if (cb) {
+      cb.onclick = () => {
+        const collapsed = $("appShell").classList.toggle("nav-collapsed");
+        try { localStorage.setItem("findix365_nav_collapsed", collapsed ? "1" : "0"); } catch (_e) { /* ignore */ }
+        renderSidebar();
+      };
+    }
     $("btnWordmarkHome").onclick = () => navigate("dashboard");
     $("btnOpenHub").onclick = () => navigate("hub");
     $("btnOperator").onclick = () => openAuthModal("login", false);
@@ -7516,9 +7550,20 @@
     }
     const tipEl = $("fxHelpTooltip");
     if (tipEl) {
+      const hideTip = () => { tipEl.hidden = true; };
       const showTip = (target) => {
         const el = target && target.closest ? target.closest("[data-tip]") : null;
         if (!el) return;
+        if (el.tagName === "SELECT" || el.querySelector("select")) {
+          if (document.activeElement && (document.activeElement.tagName === "SELECT" || el.contains(document.activeElement))) {
+            hideTip();
+            return;
+          }
+          if (target && target.tagName === "SELECT") {
+            hideTip();
+            return;
+          }
+        }
         const txt = el.getAttribute("data-tip") || "";
         if (!txt) return;
         const isRail = $("appShell") && $("appShell").classList.contains("nav-collapsed") && el.closest(".bx-sidebar");
@@ -7537,10 +7582,16 @@
           tipEl.style.left = `${left}px`;
         }
       };
-      const hideTip = () => { tipEl.hidden = true; };
       document.addEventListener("mouseover", (ev) => showTip(ev.target));
       document.addEventListener("mouseout", (ev) => { if (ev.target && ev.target.closest && ev.target.closest("[data-tip]")) hideTip(); });
-      document.addEventListener("focusin", (ev) => showTip(ev.target));
+      document.addEventListener("pointerdown", hideTip, true);
+      document.addEventListener("mousedown", hideTip, true);
+      document.addEventListener("change", hideTip, true);
+      document.addEventListener("keydown", hideTip, true);
+      document.addEventListener("focusin", (ev) => {
+        if (ev.target && ev.target.tagName === "SELECT") { hideTip(); return; }
+        showTip(ev.target);
+      });
       document.addEventListener("focusout", hideTip);
       document.addEventListener("scroll", hideTip, true);
       document.addEventListener("touchstart", (ev) => {

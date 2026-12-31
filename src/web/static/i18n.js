@@ -395,7 +395,7 @@
       map_enqueue_btn: "Enqueue Visible",
       map_open_fs: "Open Fullscreen Map",
       lang_switched: "Language switched to English.",
-      tip_collapse_nav: "Collapse or expand the left navigation sidebar for extra workspace room.",
+      tip_collapse_nav: "Click Overview in the sidebar to smoothly expand or collapse the left navigation rail.",
       tip_wordmark_home: "Return to the Findix365 Executive Overview dashboard.",
       tip_company_switch: "Switch between your saved company, branch, or store profiles.",
       tip_global_search: "Instant search across leads, emails, phones, websites, and notes (SQLite FTS5).",
@@ -425,9 +425,9 @@
           body: "Press Ctrl+K to search leads, contacts, emails, phone numbers, domains, and notes instantaneously across your database.",
         },
         {
-          target: "#btnCollapseNav",
-          title: "Compact Sidebar & Work Modes",
-          body: "Collapse the sidebar into a slim icon strip anytime for wider Kanban boards, spreadsheets, or 3D maps.",
+          target: "[data-nav='dashboard']",
+          title: "Animated Sidebar Toggle",
+          body: "Click Overview in the sidebar anytime to smoothly expand or collapse the left rail, just like Bitrix24, giving wider room for Kanban, tables, or 3D maps.",
         },
         {
           target: "#companySwitch",
@@ -868,7 +868,7 @@
       map_enqueue_btn: "Kuyruğa Al",
       map_open_fs: "Tam Ekran Harita",
       lang_switched: "Dil Türkçe olarak değiştirildi.",
-      tip_collapse_nav: "Tablo, Kanban ve haritaya daha geniş alan açmak için sol menüyü daraltır veya genişletir.",
+      tip_collapse_nav: "Sol menüdeki Genel Bakış öğesine tıklayarak yan menüyü animasyonlu olarak açıp kapatabilirsiniz.",
       tip_wordmark_home: "Findix365 Genel Bakış (Yönetici Özeti) ekranına döner.",
       tip_company_switch: "Kayıtlı şirket, şube veya mağaza profilleriniz arasında geçiş yapar.",
       tip_global_search: "Müşteri adı, e-posta, telefon, web sitesi ve notlar içinde anlık tam metin (SQLite FTS5) araması yapar.",
@@ -898,9 +898,9 @@
           body: "Müşteri, e-posta, telefon, alan adı ve notlar arasında tüm kayıtlarınızda anlık arama yapın.",
         },
         {
-          target: "#btnCollapseNav",
-          title: "Daraltılabilir Yan Menü",
-          body: "Tablolar, Kanban panosu veya haritalara daha fazla yer açmak için sol menüyü tek tıkla daraltın.",
+          target: "[data-nav='dashboard']",
+          title: "Animasyonlu Yan Menü",
+          body: "Tablo, Kanban veya 3D haritaya daha fazla alan açmak için sol menüdeki Genel Bakış öğesine tıklayarak menüyü Bitrix24 tarzında yumuşakça açıp kapatın.",
         },
         {
           target: "#companySwitch",
