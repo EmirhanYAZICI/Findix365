@@ -53,6 +53,7 @@ from src.services.outbox_queue import (
     outbox_manager as default_outbox_manager,
 )
 from src.services.pdf_factory import generate_competitor_pdf
+from src.services.quote_pdf import generate_quote_pdf
 from src.services.scraper import (
     GoogleMapsScraper,
     fetch_html_limited,
@@ -534,6 +535,29 @@ class Findix24Server:
                         self._send_bytes(200, "application/json; charset=utf-8", server_ref._catalog_json_bytes, start_t=t0)
                     elif path == "/api/integrations/statuses":
                         self._send_json(200, server_ref._integration_statuses(), start_t=t0)
+                    elif path == "/api/quotes":
+                        self._send_json(200, {"quotes": server_ref.db.list_quotes()}, start_t=t0)
+                    elif path == "/api/quotes/pdf":
+                        qid = app_config._safe_int(query.get("id", [0])[0], 0)
+                        q = server_ref.db.get_quote(qid)
+                        if not q:
+                            self._send_json(404, {"error": "Quote not found."})
+                            return
+                        prof = app_config.COMPANY_PROFILES.get(q.get("company") or "") or app_config.active_profile()
+                        out_dir = Path(get_data_path("exports"))
+                        out_dir.mkdir(parents=True, exist_ok=True)
+                        safe_no = re.sub(r"[^A-Za-z0-9_-]+", "_", q["quote_no"])
+                        out_path = out_dir / f"teklif_{safe_no}.pdf"
+                        ok_pdf = generate_quote_pdf(q, prof, str(out_path))
+                        if not ok_pdf:
+                            self._send_json(500, {"error": "Failed to generate quote PDF."})
+                            return
+                        self._send_bytes(
+                            200,
+                            "application/pdf",
+                            out_path.read_bytes(),
+                            {"Content-Disposition": f'attachment; filename="teklif_{safe_no}.pdf"'},
+                        )
                     elif path == "/api/team/state":
                         ch = query.get("channel", ["general"])[0]
                         ensure = not server_ref.db.get_team_channels()
@@ -1107,6 +1131,7 @@ class Findix24Server:
             },
             "leads": leads,
             "tasks": tasks,
+            "quotes": self.db.list_quotes(),
             "team": team_state,
             "inventory": self._inventory_state(),
             "open_task_count": self.db.open_task_count(),
@@ -2538,14 +2563,33 @@ class Findix24Server:
                 "logo_url": (body.get("logo_url") or "").strip(),
                 "logo_local": "",
                 "instagram": (body.get("instagram") or "").strip(),
-                "color": (body.get("color") or "#0f4fb8").strip(),
-                "signature_title": (body.get("signature_title") or f"{cname} Business Team").strip(),
+                "color": (body.get("color") or "#0891b2").strip(),
+                "store_type": (body.get("store_type") or "Merkez").strip(),
+                "tax_office": (body.get("tax_office") or "").strip(),
+                "tax_id": (body.get("tax_id") or "").strip(),
+                "mersis_no": (body.get("mersis_no") or "").strip(),
+                "iban": (body.get("iban") or "").strip(),
+                "signature_title": (body.get("signature_title") or f"{cname} İş Geliştirme").strip(),
                 "default_mail_format": "clean_logo",
-                "signature_text": f"Best regards,\n{cname}",
+                "signature_text": f"Saygılarımızla,\n{cname}",
             }
             app_config.set_active_company(cname)
             app_config.save_profiles()
             provision_auto_groups(self.db)
+            return 200, {"ok": True, "bootstrap": self.get_bootstrap(token=session_token)}
+
+        if path == "/api/profiles/delete":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to delete a company/store profile."}
+            cname = (body.get("company") or "").strip()
+            if cname not in app_config.COMPANY_PROFILES:
+                return 404, {"error": f"Profile '{cname}' not found."}
+            if len(app_config.COMPANY_PROFILES) <= 1:
+                return 400, {"error": "Cannot delete the last remaining company profile."}
+            app_config.COMPANY_PROFILES.pop(cname, None)
+            if app_config.ACTIVE_COMPANY == cname:
+                app_config.set_active_company(next(iter(app_config.COMPANY_PROFILES.keys())))
+            app_config.save_profiles()
             return 200, {"ok": True, "bootstrap": self.get_bootstrap(token=session_token)}
 
         if path == "/api/profiles/save":
@@ -2557,10 +2601,13 @@ class Findix24Server:
                 "display_name", "smtp_email", "smtp_host", "imap_host",
                 "phone", "website", "address", "logo_url", "instagram",
                 "color", "signature_title", "default_mail_format", "signature_text",
+                "store_type", "tax_office", "tax_id", "mersis_no", "iban",
             ]
             for fld in editable:
                 if fld in body and body[fld] is not None:
                     target[fld] = str(body[fld]).strip()
+            if body.get("logo_reset"):
+                target["logo_local"] = ""
             if "smtp_port" in body and body["smtp_port"] is not None:
                 target["smtp_port"] = app_config._safe_int(body["smtp_port"], target.get("smtp_port", 465))
             new_pw = (body.get("smtp_password") or "").strip()
@@ -2984,6 +3031,25 @@ class Findix24Server:
                 return (200 if ok else 400), {"ok": ok, "message": msg, "details": res, "inventory": self._inventory_state()}
             ok, msg, res = check_website_channel(self.db, ch)
             return (200 if ok else 400), {"ok": ok, "message": msg, "details": res, "inventory": self._inventory_state()}
+
+        # --- Commercial Quotes & Proposals ---
+        if path == "/api/quotes":
+            payload = dict(body)
+            payload.setdefault("company", app_config.ACTIVE_COMPANY)
+            payload.setdefault("created_by", op_user or "operator")
+            ok, msg, q = self.db.create_quote(payload)
+            return (200 if ok else 400), {"ok": ok, "message": msg, "quote": q, "quotes": self.db.list_quotes()}
+
+        if path == "/api/quotes/status":
+            qid = app_config._safe_int(body.get("id"), 0)
+            ok, msg, q = self.db.update_quote_status(qid, str(body.get("status") or ""))
+            return (200 if ok else 400), {"ok": ok, "message": msg, "quote": q, "quotes": self.db.list_quotes(), "leads": self.db.get_leads()}
+
+        if path == "/api/quotes/delete":
+            qid = app_config._safe_int(body.get("id"), 0)
+            if not qid or not self.db.delete_quote(qid):
+                return 404, {"ok": False, "error": "Quote not found."}
+            return 200, {"ok": True, "quotes": self.db.list_quotes()}
 
         if path == "/api/inventory/logo-import":
             raw_text = str(body.get("raw_text") or "").strip()

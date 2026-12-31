@@ -69,6 +69,7 @@
         { id: "team", titleKey: "nav_team", title: "Team Chat", badgeKey: "" },
         { id: "inventory", titleKey: "nav_inventory", title: "Inventory & Sync", badgeKey: "" },
         { id: "crm", titleKey: "nav_crm", title: "CRM Pipeline", badgeKey: "leads" },
+        { id: "quotes", titleKey: "nav_quotes", title: "Quotes", badgeKey: "" },
         { id: "tasks", titleKey: "nav_tasks", title: "Tasks", badgeKey: "tasks" },
       ],
     },
@@ -583,6 +584,7 @@
       team: renderTeam,
       inventory: renderInventory,
       crm: renderCrm,
+      quotes: renderQuotes,
       tasks: renderTasks,
       scrape: renderScrape,
       map: renderMap,
@@ -2210,6 +2212,226 @@
     });
   }
 
+  // ── 4c. Commercial Quotes & Automated Proposal Builder ──────
+  function renderQuotes(root) {
+    const isTr = currentLang() === "tr";
+    const bs = state.bootstrap || {};
+    const leads = bs.leads || [];
+    const invItems = (bs.inventory && bs.inventory.items) || [];
+    const quotes = bs.quotes || [];
+    if (!Array.isArray(state.quoteLines) || !state.quoteLines.length) {
+      state.quoteLines = [{ sku: "", name: "", qty: 1, unit: "ADET", unit_price: 0, discount_pct: 0, vat_rate: 20 }];
+    }
+    const currSym = { TRY: "₺", USD: "$", EUR: "€" };
+    const activeCurr = state.quoteCurr || "TRY";
+
+    function calcTotals() {
+      let sub = 0, disc = 0, vat = 0;
+      state.quoteLines.forEach((ln) => {
+        const g = Math.max(0, Number(ln.qty || 0)) * Math.max(0, Number(ln.unit_price || 0));
+        const d = g * (Math.max(0, Math.min(100, Number(ln.discount_pct || 0))) / 100);
+        const v = (g - d) * (Math.max(0, Number(ln.vat_rate || 0)) / 100);
+        sub += g; disc += d; vat += v;
+      });
+      return { sub, disc, vat, grand: sub - disc + vat };
+    }
+    const t = calcTotals();
+    const fmt = (n) => `${Number(n || 0).toLocaleString(isTr ? "tr-TR" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currSym[activeCurr] || "₺"}`;
+
+    root.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">${isTr ? "Yeni Ticari Teklif Oluştur" : "Create Commercial Quote"}</h3>
+            <span class="badge badge-info">${esc(bs.active_company)}</span>
+          </div>
+          <div class="form-grid">
+            <label>${isTr ? "CRM'den Müşteri Seç" : "Pick Customer from CRM"}
+              <select id="qtLeadSel">
+                <option value="">${isTr ? "Elle gir veya seç..." : "Enter manually or select..."}</option>
+                ${leads.map((l) => `<option value="${esc(l.business_name)}">${esc(l.business_name)}</option>`).join("")}
+              </select>
+            </label>
+            <label>${isTr ? "Para Birimi" : "Currency"}
+              <select id="qtCurr">
+                <option value="TRY" ${activeCurr === "TRY" ? "selected" : ""}>TRY (₺)</option>
+                <option value="USD" ${activeCurr === "USD" ? "selected" : ""}>USD ($)</option>
+                <option value="EUR" ${activeCurr === "EUR" ? "selected" : ""}>EUR (€)</option>
+              </select>
+            </label>
+            <label>${isTr ? "Müşteri / Firma Adı *" : "Customer Name *"}<input id="qtCustName" type="text" placeholder="${isTr ? "Örn. Marmara Yapı A.Ş." : "Acme Corp"}" /></label>
+            <label>${isTr ? "Müşteri VKN / TC" : "Customer Tax ID"}<input id="qtCustTax" type="text" placeholder="1234567890" /></label>
+            <label>${isTr ? "E-posta" : "Email"}<input id="qtCustMail" type="email" /></label>
+            <label>${isTr ? "Telefon" : "Phone"}<input id="qtCustPhone" type="text" /></label>
+            <label>${isTr ? "Adres" : "Address"}<input id="qtCustAddr" type="text" /></label>
+            <label>${isTr ? "Geçerlilik Tarihi" : "Valid Until"}<input id="qtValid" type="date" /></label>
+          </div>
+
+          <div class="toolbar-row" style="margin:10px 0 6px;justify-content:space-between">
+            <strong style="font-size:12.5px">${isTr ? "Teklif Kalemleri" : "Line Items"}</strong>
+            <div class="toolbar-row">
+              ${invItems.length ? `<select id="qtInvPick" style="max-width:210px"><option value="">${isTr ? "Stoktan Ürün Ekle..." : "Add from Inventory..."}</option>${invItems.map((it) => `<option value="${esc(it.sku)}">${esc(it.sku)} - ${esc(it.name)} (${it.sale_price})</option>`).join("")}</select>` : ""}
+              <button id="qtAddLineBtn" class="btn btn-secondary btn-sm" type="button">+ ${isTr ? "Satır Ekle" : "Add Line"}</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="bx-table">
+              <thead><tr><th>${isTr ? "Kod" : "SKU"}</th><th>${isTr ? "Ürün / Hizmet" : "Item"}</th><th>${isTr ? "Miktar" : "Qty"}</th><th>${isTr ? "Birim Fiyat" : "Price"}</th><th>${isTr ? "İsk.%" : "Disc%"}</th><th>${isTr ? "KDV%" : "VAT%"}</th><th></th></tr></thead>
+              <tbody id="qtLinesBody">
+                ${state.quoteLines.map((ln, idx) => `<tr>
+                  <td><input class="qt-in" data-i="${idx}" data-k="sku" type="text" value="${esc(ln.sku || "")}" style="width:74px" /></td>
+                  <td><input class="qt-in" data-i="${idx}" data-k="name" type="text" value="${esc(ln.name || "")}" placeholder="${isTr ? "Hizmet / Ürün" : "Item name"}" style="min-width:140px" /></td>
+                  <td><input class="qt-in" data-i="${idx}" data-k="qty" type="number" step="0.5" min="0.01" value="${esc(ln.qty)}" style="width:64px" /></td>
+                  <td><input class="qt-in" data-i="${idx}" data-k="unit_price" type="number" step="0.01" min="0" value="${esc(ln.unit_price)}" style="width:88px" /></td>
+                  <td><input class="qt-in" data-i="${idx}" data-k="discount_pct" type="number" step="1" min="0" max="100" value="${esc(ln.discount_pct)}" style="width:54px" /></td>
+                  <td><input class="qt-in" data-i="${idx}" data-k="vat_rate" type="number" step="1" min="0" max="100" value="${esc(ln.vat_rate)}" style="width:54px" /></td>
+                  <td><button type="button" class="btn btn-danger btn-sm qt-rm-btn" data-i="${idx}">×</button></td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="kv-list" style="margin-top:10px" id="qtTotalsBox">
+            <div class="kv-key">${isTr ? "Ara Toplam" : "Subtotal"}</div><div class="kv-val" id="qtSub">${fmt(t.sub)}</div>
+            <div class="kv-key">${isTr ? "İskonto" : "Discount"}</div><div class="kv-val" id="qtDisc">-${fmt(t.disc)}</div>
+            <div class="kv-key">${isTr ? "KDV Toplamı" : "VAT"}</div><div class="kv-val" id="qtVat">${fmt(t.vat)}</div>
+            <div class="kv-key"><strong>${isTr ? "GENEL TOPLAM" : "GRAND TOTAL"}</strong></div><div class="kv-val"><strong id="qtGrand">${fmt(t.grand)}</strong></div>
+          </div>
+
+          <div class="form-grid" style="margin-top:10px">
+            <label>${isTr ? "Ödeme & Teslim Şartları" : "Payment Terms"}<input id="qtTerms" type="text" value="${isTr ? "%50 peşin, teslimde bakiye. Teslim süresi: 7 iş günü." : "50% advance, balance on delivery."}" /></label>
+            <label>${isTr ? "Açıklama / Not" : "Notes"}<input id="qtNotes" type="text" placeholder="${isTr ? "Nakliye, garanti veya kurulum notu..." : "Shipping or warranty note..."}" /></label>
+          </div>
+          <p class="status-note" style="margin:8px 0">${isTr ? "MIT Ticari Uygunluk: Üretilen PDF belgeleri resmi ticari teklif/proforma niteliğindedir; 213 sayılı VUK kapsamında GİB e-Fatura veya e-Arşiv yerine geçmez." : "Commercial MIT notice: Generated PDFs are commercial quotes/proformas, not statutory tax invoices."}</p>
+          <button id="qtSaveBtn" class="btn btn-primary" type="button">${isTr ? "Teklifi Kaydet" : "Save Quote"}</button>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">${isTr ? "Kayıtlı Teklifler" : "Saved Quotes"} (${quotes.length})</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="bx-table">
+              <thead><tr><th>${isTr ? "No" : "No"}</th><th>${isTr ? "Müşteri" : "Customer"}</th><th>${isTr ? "Tutar" : "Total"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "İşlem" : "Actions"}</th></tr></thead>
+              <tbody>
+                ${quotes.map((q) => `<tr>
+                  <td><strong style="white-space:nowrap">${esc(q.quote_no)}</strong><br/><span class="approval-meta" style="white-space:nowrap">${esc(String(q.created_at || "").slice(0, 10))}</span></td>
+                  <td>${esc(q.customer_name)}</td>
+                  <td style="white-space:nowrap"><strong>${Number(q.grand_total || 0).toLocaleString(isTr ? "tr-TR" : "en-US", { minimumFractionDigits: 2 })} ${esc(currSym[q.currency] || q.currency)}</strong></td>
+                  <td>
+                    <select class="qt-st-sel" data-qid="${q.id}">
+                      ${["Taslak", "Gönderildi", "Onaylandı", "Reddedildi", "Süresi Doldu"].map((st) => `<option value="${st}" ${q.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                    </select>
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:4px">
+                      <a href="/api/quotes/pdf?id=${q.id}" target="_blank" class="btn btn-teal btn-sm">PDF</a>
+                      <button type="button" class="btn btn-danger btn-sm qt-del-btn" data-qid="${q.id}">${isTr ? "Sil" : "Del"}</button>
+                    </div>
+                  </td>
+                </tr>`).join("") || `<tr><td colspan="5">${isTr ? "Henüz kaydedilmiş teklif yok." : "No quotes saved yet."}</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const refreshLiveTotals = () => {
+      const nt = calcTotals();
+      if ($("qtSub")) $("qtSub").textContent = fmt(nt.sub);
+      if ($("qtDisc")) $("qtDisc").textContent = `-${fmt(nt.disc)}`;
+      if ($("qtVat")) $("qtVat").textContent = fmt(nt.vat);
+      if ($("qtGrand")) $("qtGrand").textContent = fmt(nt.grand);
+    };
+    $("qtCurr").onchange = () => { state.quoteCurr = $("qtCurr").value; renderQuotes(root); };
+    $("qtLeadSel").onchange = () => {
+      const l = leads.find((x) => x.business_name === $("qtLeadSel").value);
+      if (!l) return;
+      $("qtCustName").value = l.business_name || "";
+      $("qtCustMail").value = l.email || "";
+      $("qtCustPhone").value = l.phone || "";
+      $("qtCustAddr").value = l.address || "";
+    };
+    if ($("qtInvPick")) {
+      $("qtInvPick").onchange = () => {
+        const it = invItems.find((x) => x.sku === $("qtInvPick").value);
+        if (!it) return;
+        state.quoteLines.push({ sku: it.sku, name: it.name, qty: 1, unit: it.unit || "ADET", unit_price: Number(it.sale_price || 0), discount_pct: 0, vat_rate: 20 });
+        renderQuotes(root);
+      };
+    }
+    $("qtAddLineBtn").onclick = () => {
+      state.quoteLines.push({ sku: "", name: "", qty: 1, unit: "ADET", unit_price: 0, discount_pct: 0, vat_rate: 20 });
+      renderQuotes(root);
+    };
+    root.querySelectorAll(".qt-in").forEach((el) => {
+      el.oninput = () => {
+        const idx = Number(el.dataset.i);
+        const k = el.dataset.k;
+        state.quoteLines[idx][k] = ["qty", "unit_price", "discount_pct", "vat_rate"].includes(k) ? Number(el.value || 0) : el.value;
+        refreshLiveTotals();
+      };
+    });
+    root.querySelectorAll(".qt-rm-btn").forEach((btn) => {
+      btn.onclick = () => {
+        state.quoteLines.splice(Number(btn.dataset.i), 1);
+        if (!state.quoteLines.length) state.quoteLines.push({ sku: "", name: "", qty: 1, unit: "ADET", unit_price: 0, discount_pct: 0, vat_rate: 20 });
+        renderQuotes(root);
+      };
+    });
+    $("qtSaveBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/quotes", {
+          customer_name: $("qtCustName").value,
+          customer_tax_id: $("qtCustTax").value,
+          customer_email: $("qtCustMail").value,
+          customer_phone: $("qtCustPhone").value,
+          customer_address: $("qtCustAddr").value,
+          currency: $("qtCurr").value,
+          valid_until: $("qtValid").value,
+          payment_terms: $("qtTerms").value,
+          notes: $("qtNotes").value,
+          items: state.quoteLines,
+        });
+        state.bootstrap.quotes = res.quotes;
+        state.quoteLines = [{ sku: "", name: "", qty: 1, unit: "ADET", unit_price: 0, discount_pct: 0, vat_rate: 20 }];
+        showToast(res.message || "Teklif kaydedildi.", "success");
+        renderQuotes(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    root.querySelectorAll(".qt-st-sel").forEach((sel) => {
+      sel.onchange = async () => {
+        try {
+          const res = await apiPost("/api/quotes/status", { id: Number(sel.dataset.qid), status: sel.value });
+          state.bootstrap.quotes = res.quotes;
+          if (res.leads) state.bootstrap.leads = res.leads;
+          showToast(res.message || "Durum güncellendi.", "success");
+          updateChrome();
+          renderQuotes(root);
+        } catch (e) {
+          showToast(e.message, true);
+        }
+      };
+    });
+    root.querySelectorAll(".qt-del-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!window.confirm(isTr ? "Bu teklifi silmek istiyor musunuz?" : "Delete this quote?")) return;
+        try {
+          const res = await apiPost("/api/quotes/delete", { id: Number(btn.dataset.qid) });
+          state.bootstrap.quotes = res.quotes;
+          showToast(isTr ? "Teklif silindi." : "Quote deleted.", "success");
+          renderQuotes(root);
+        } catch (e) {
+          showToast(e.message, true);
+        }
+      };
+    });
+  }
+
   // ── 5. Lead Discovery (Overpass Pro + OSM + Google Maps) ────
   const QUICK_SECTORS = [
     { label: "Mimarlık Ofisi", q: "Mimarlık ofisi İstanbul | 25", sub: "İç mimar & tasarım" },
@@ -3479,9 +3701,19 @@
             <label>${isTr ? "Telefon" : "Phone"}<input id="stPhone" type="text" value="${esc(prof.phone || "")}" /></label>
             <label>${isTr ? "Web Sitesi" : "Website"}<input id="stWeb" type="text" value="${esc(prof.website || "")}" /></label>
             <label>${isTr ? "Adres" : "Address"}<input id="stAddr" type="text" value="${esc(prof.address || "")}" /></label>
+            <label>${isTr ? "Şube / Dükkan Türü" : "Store / Branch Type"}
+              <select id="stStoreType">
+                ${["Merkez", "Şube", "Mağaza / Dükkan", "Depo", "E-Ticaret"].map((st) => `<option value="${st}" ${(prof.store_type || "Merkez") === st ? "selected" : ""}>${st}</option>`).join("")}
+              </select>
+            </label>
+            <label>${isTr ? "Vergi Dairesi" : "Tax Office"}<input id="stTaxOffice" type="text" value="${esc(prof.tax_office || "")}" placeholder="${isTr ? "Örn. Beşiktaş VD" : "Tax office"}" /></label>
+            <label>${isTr ? "Vergi No / VKN" : "Tax ID / VKN"}<input id="stTaxId" type="text" value="${esc(prof.tax_id || "")}" placeholder="1234567890" /></label>
+            <label>${isTr ? "MERSİS / Sicil No" : "Registration / MERSİS"}<input id="stMersis" type="text" value="${esc(prof.mersis_no || "")}" /></label>
           </div>
+          <label class="full-label">${isTr ? "Banka / IBAN (PDF Teklifte görünür)" : "Bank / IBAN"}<input id="stIban" type="text" value="${esc(prof.iban || "")}" placeholder="TR00 0000 0000 0000 0000 0000 00" /></label>
           <label class="full-label">${isTr ? "E-posta İmza Başlığı" : "Signature Title"}<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
-          <div class="toolbar-row" style="margin-top:12px">
+          <div class="toolbar-row" style="margin-top:12px;align-items:center">
+            <img id="stLogoPreview" src="/api/company-logo?company=${encodeURIComponent(comp)}&v=${state.logoVersion}" alt="Marka Logosu" style="width:46px;height:46px;border-radius:10px;object-fit:contain;border:1px solid #d9e1eb;background:#f8fafc" />
             <button id="stSaveProfBtn" class="btn btn-primary" type="button">${esc(tr("settings_save_profile", "Save Company Profile"))}</button>
             <button id="stSmtpTestBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("settings_test_smtp", "Test SMTP Login"))}</button>
             <button id="stImapTestBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_test_imap", "Test IMAP Login"))}</button>
@@ -3489,10 +3721,28 @@
               ${esc(tr("settings_upload_logo", "Upload Logo"))}
               <input id="stLogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" class="sr-only" />
             </label>
+            <button id="stLogoResetBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Logoyu Sıfırla" : "Reset Logo"}</button>
           </div>
           <div class="toolbar-row" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
-            <input id="stNewProfileName" type="text" placeholder="${isTr ? "Yeni şirket profili adı" : "New company profile name"}" style="flex:1;min-width:180px" />
+            <input id="stNewProfileName" type="text" placeholder="${isTr ? "Yeni şirket / şube / dükkan adı" : "New company / store name"}" style="flex:1;min-width:180px" />
             <button id="stCreateProfBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_new_profile", "+ New Profile"))}</button>
+          </div>
+          <div class="table-wrap" style="margin-top:10px">
+            <table class="op-table">
+              <thead><tr><th>${isTr ? "Şirket / Dükkan" : "Company / Store"}</th><th>${isTr ? "Tür" : "Type"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead>
+              <tbody>
+                ${Object.entries(bs.profiles || {}).map(([pn, pv]) => `<tr>
+                  <td><strong>${esc(pv.display_name || pn)}</strong>${pn === comp ? ` <span class="badge badge-ok">${isTr ? "Aktif" : "Active"}</span>` : ""}</td>
+                  <td>${esc(pv.store_type || "Merkez")}</td>
+                  <td>
+                    <div style="display:flex;gap:4px">
+                      ${pn !== comp ? `<button type="button" class="btn btn-secondary btn-sm prof-sel-btn" data-comp="${esc(pn)}">${isTr ? "Seç" : "Use"}</button>` : ""}
+                      ${Object.keys(bs.profiles || {}).length > 1 ? `<button type="button" class="btn btn-danger btn-sm prof-del-btn" data-comp="${esc(pn)}">${isTr ? "Sil" : "Del"}</button>` : ""}
+                    </div>
+                  </td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -3740,17 +3990,62 @@
           phone: $("stPhone").value,
           website: $("stWeb").value,
           address: $("stAddr").value,
+          store_type: $("stStoreType") ? $("stStoreType").value : "Merkez",
+          tax_office: $("stTaxOffice") ? $("stTaxOffice").value : "",
+          tax_id: $("stTaxId") ? $("stTaxId").value : "",
+          mersis_no: $("stMersis") ? $("stMersis").value : "",
+          iban: $("stIban") ? $("stIban").value : "",
           signature_title: $("stSig").value,
         });
         state.bootstrap = res.bootstrap;
         state.logoVersion += 1;
-        showToast(currentLang() === "tr" ? "Şirket profili kaydedildi." : "Company profile saved locally.", "success");
+        showToast(currentLang() === "tr" ? "Şirket / şube profili kaydedildi." : "Company profile saved locally.", "success");
         updateChrome();
         renderSettings(root);
       } catch (e) {
         showToast(e.message, true);
       }
     };
+
+    if ($("stLogoResetBtn")) {
+      $("stLogoResetBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/profiles/save", { company: comp, logo_reset: true });
+          state.bootstrap = res.bootstrap;
+          state.logoVersion += 1;
+          showToast(isTr ? "Logo varsayılan monograma sıfırlandı." : "Logo reset.", "success");
+          updateChrome();
+          renderSettings(root);
+        } catch (e) {
+          showToast(e.message, true);
+        }
+      };
+    }
+    root.querySelectorAll(".prof-sel-btn").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const res = await apiPost("/api/profiles/select", { company: b.dataset.comp });
+          state.bootstrap = res.bootstrap;
+          state.logoVersion += 1;
+          updateChrome();
+          renderSettings(root);
+        } catch (e) { showToast(e.message, true); }
+      };
+    });
+    root.querySelectorAll(".prof-del-btn").forEach((b) => {
+      b.onclick = async () => {
+        const pn = b.dataset.comp;
+        if (!window.confirm(isTr ? `'${pn}' profilini silmek istiyor musunuz?` : `Delete profile '${pn}'?`)) return;
+        try {
+          const res = await apiPost("/api/profiles/delete", { company: pn });
+          state.bootstrap = res.bootstrap;
+          state.logoVersion += 1;
+          showToast(isTr ? "Şirket / dükkan profili silindi." : "Profile deleted.", "success");
+          updateChrome();
+          renderSettings(root);
+        } catch (e) { showToast(e.message, true); }
+      };
+    });
 
     $("stCreateProfBtn").onclick = async () => {
       const newName = ($("stNewProfileName").value || "").trim();
