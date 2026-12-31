@@ -16,14 +16,16 @@
       --text-primary: #0f172a;
       --text-secondary: #475569;
       --text-muted: #64748b;
-      --accent: #112138;
+      --accent: #0052b1;
       --accent-fg: #ffffff;
-      --accent-hover: #1c3152;
-      --teal: #3f56c9;
-      --teal-soft: #eef1fc;
-      --hot: #3f56c9;
-      --ok: #2f5c8a;
-      --info: #365f87;
+      --accent-hover: #0a63c7;
+      --btn-grad: linear-gradient(135deg, #4ea9e1 0%, #2482cc 52%, #0052b1 100%);
+      --btn-grad-hover: linear-gradient(135deg, #63b7ea 0%, #318fd8 52%, #0961c4 100%);
+      --teal: #1d73c4;
+      --teal-soft: #e9f2fc;
+      --hot: #2482cc;
+      --ok: #0052b1;
+      --info: #3890cf;
       --danger: #9e4b62;
       --radius: 8px;
       --sidebar-w: 296px;
@@ -32,22 +34,24 @@
 
     html[data-theme="dark"] {
       --bg-app: #191d22;
-      --bg-surface: #22272d;
-      --bg-subtle: #1e2227;
-      --bg-hover: #2a3038;
-      --border: #2d333b;
-      --border-strong: #3a424d;
-      --text-primary: #eef1f5;
-      --text-secondary: #b4bcc6;
-      --text-muted: #848d99;
-      --accent: #5b7cfa;
+      --bg-surface: #1e2329;
+      --bg-subtle: #181c21;
+      --bg-hover: #252c35;
+      --border: rgba(255, 255, 255, 0.06);
+      --border-strong: rgba(255, 255, 255, 0.11);
+      --text-primary: #eef2f7;
+      --text-secondary: #b4bcc8;
+      --text-muted: #848e9c;
+      --accent: #2482cc;
       --accent-fg: #ffffff;
-      --accent-hover: #6c8bff;
-      --teal: #6c8bff;
-      --teal-soft: rgba(91, 124, 250, 0.14);
-      --hot: #38bdf8;
-      --ok: #8fa6ff;
-      --info: #6e90c9;
+      --accent-hover: #3890cf;
+      --btn-grad: linear-gradient(135deg, #4ea9e1 0%, #2482cc 52%, #0052b1 100%);
+      --btn-grad-hover: linear-gradient(135deg, #63b7ea 0%, #318fd8 52%, #0961c4 100%);
+      --teal: #4ea9e1;
+      --teal-soft: rgba(56, 144, 207, 0.16);
+      --hot: #7fc7ec;
+      --ok: #83b8ff;
+      --info: #4ea9e1;
       --danger: #d494a4;
       color-scheme: dark;
     }
@@ -199,30 +203,31 @@
       color: var(--text-primary);
     }
     .segmented button.active {
-      background: var(--accent);
-      color: var(--accent-fg);
+      background: var(--btn-grad);
+      color: #ffffff;
       font-weight: 600;
+      border: 0;
     }
 
     button.primary,
     .topbar button.primary {
-      background: var(--accent);
-      border: 1px solid var(--accent);
-      color: var(--accent-fg);
+      background: var(--btn-grad);
+      border: 0;
+      color: #ffffff;
       font-weight: 600;
     }
     button.primary:hover,
     .topbar button.primary:hover {
-      background: var(--accent-hover);
-      border-color: var(--accent-hover);
-      color: var(--accent-fg);
+      background: var(--btn-grad-hover);
+      border: 0;
+      color: #ffffff;
     }
 
     button.active-toggle,
     .topbar button.active-toggle {
-      background: var(--teal);
-      border-color: var(--teal);
-      color: var(--accent-fg);
+      background: var(--btn-grad);
+      border: 0;
+      color: #ffffff;
       font-weight: 600;
     }
 
@@ -240,18 +245,18 @@
       align-items: center;
       gap: 6px;
       margin-left: auto;
-      flex: 0 1 180px;
-      min-width: 112px;
+      flex: 0 0 auto;
+      min-width: 0;
     }
     .search-box input {
-      width: 100%;
-      min-width: 104px;
-      max-width: 180px;
+      width: 208px;
+      min-width: 170px;
+      max-width: 260px;
       background: var(--bg-subtle);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-strong);
       color: var(--text-primary);
       font-size: 11.5px;
-      padding: 4px 9px;
+      padding: 5px 10px;
     }
     .search-box input::placeholder {
       color: var(--text-muted);
@@ -603,15 +608,21 @@
       padding: 6px 10px;
       min-height: 44px;
       gap: 6px 8px;
-      overflow: hidden;
+      overflow: visible;
+      border-bottom: 1px solid var(--border);
     }
+    body.embed-mode .toolbar-group { gap: 4px 5px; }
     body.embed-mode .brand { font-size: 11.5px; padding-right: 7px; }
     body.embed-mode .topbar select { max-width: 138px; font-size: 11px; padding: 4px 6px; }
     body.embed-mode .segmented button { font-size: 11px; padding: 4px 7px; }
-    body.embed-mode .topbar button { font-size: 11px; padding: 4px 7px; }
-    body.embed-mode .search-box { flex: 1 1 120px; max-width: 180px; min-width: 100px; }
-    body.embed-mode .search-box input { width: 100%; max-width: 180px; padding: 4px 8px; font-size: 11px; }
-    body.embed-mode .sidebar { width: 256px; }
+    body.embed-mode .topbar button { font-size: 11px; padding: 4px 8px; }
+    body.embed-mode .search-box { flex: 0 0 auto; max-width: none; min-width: 0; }
+    body.embed-mode .search-box input { width: 204px; min-width: 168px; max-width: 240px; padding: 4px 9px; font-size: 11.5px; }
+    body.embed-mode .sidebar { width: 256px; border-right: 1px solid var(--border); }
+    html[data-theme="dark"] .topbar,
+    html[data-theme="dark"] .sidebar { border-color: rgba(255, 255, 255, 0.06); }
+    html[data-theme="light"] .sidebar { background: linear-gradient(180deg, #f4f8ff 0%, #e9f1fc 100%); border-right: 1px solid #d7e3f4; }
+    .mini-chip.active { background: var(--btn-grad) !important; border: 0 !important; color: #ffffff !important; }
     body.embed-mode .stats-strip { padding: 10px; }
     body.embed-mode .stat-val { font-size: 14px; }
   </style>
@@ -659,7 +670,7 @@
 
     <div class="search-box">
       <label class="sr-only" for="areaQuery" id="lblArea">Harita görünümünde aranacak sektör</label>
-      <input id="areaQuery" type="text" placeholder="Bölgede ara (ör. mimarlık)" />
+      <input id="areaQuery" type="text" placeholder="Bölgede ara (ör. mimar)" />
       <button id="btnSearchArea" class="primary" type="button">Bölgede Ara</button>
     </div>
   </header>
@@ -690,7 +701,7 @@
 
       <div class="side-filter-wrap">
         <div class="world-jump-row">
-          <input id="worldJumpInput" type="text" placeholder="Dünyada şehir/ülke git (Berlin, Tokyo...)" />
+          <input id="worldJumpInput" type="text" placeholder="Şehir git (Berlin, Tokyo)" />
           <button id="worldJumpBtn" type="button" class="warn">Git</button>
         </div>
         <input id="sideSearch" class="side-search" type="search" placeholder="Haritada filtrele..." />
@@ -754,7 +765,7 @@
         view_3d: "3D Binalar",
         view_route: "Keşif Rotası",
         orbit: "Yörünge",
-        area_ph: "Bölgede ara (ör. mimarlık)",
+        area_ph: "Bölgede ara (ör. mimar)",
         search_area: "Bölgede Ara",
         stat_mapped: "Konumlu",
         stat_hot: "Sıcak (70+)",
@@ -796,7 +807,7 @@
         view_3d: "3D Buildings",
         view_route: "Discovery Route",
         orbit: "Orbit",
-        area_ph: "Search area (e.g. architecture)",
+        area_ph: "Search area (e.g. HVAC)",
         search_area: "Search Area",
         stat_mapped: "Mapped",
         stat_hot: "Hot (70+)",
