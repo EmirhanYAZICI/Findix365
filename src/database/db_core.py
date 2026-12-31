@@ -114,6 +114,11 @@ class Database:
         except Exception:
           pass
       else:
+        if getattr(conn, "in_transaction", False):
+          try:
+            conn.rollback()
+          except Exception:
+            pass
         return_to_pool = False
         with self._pool_lock:
           if not self._closed and len(self._pool) < self._pool_max:
