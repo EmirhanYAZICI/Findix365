@@ -28,14 +28,16 @@ _DEFAULT_DEPARTMENTS = (
   ("dept-operations", "Operations & Dispatch", "Field scheduling, follow-up tasks, and client coordination."),
 )
 
-_MENTION_RE = re.compile(r"(?:^|\s)@([a-zA-Z0-9._-]{2,32})")
+_MENTION_RE = re.compile(r"(?:^|\s)@([a-zA-Z0-9_]{2,32}(?:[.-][a-zA-Z0-9_]+)*)")
 _DUE_RE = re.compile(r"(?:^|\s)due:(\d{4}-\d{2}-\d{2})(?:\s|$)", re.IGNORECASE)
 _PRIO_RE = re.compile(r"(?:^|\s)#(high|normal|low)\b", re.IGNORECASE)
 
 
 def slugify_channel(text: str, prefix: str = "") -> str:
-  """Normalize an arbitrary company or department label into a URL-safe channel slug."""
-  base = re.sub(r"[^a-z0-9]+", "-", (text or "").strip().lower()).strip("-")
+  """Normalize an arbitrary company or department label (including Turkish chars) into a URL-safe slug."""
+  tr_map = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosucgiosu")
+  normalized = (text or "").translate(tr_map).strip().lower()
+  base = re.sub(r"[^a-z0-9]+", "-", normalized).strip("-")
   if not base:
     base = "group"
   if prefix:
@@ -264,7 +266,7 @@ def run_channel_health_check(
   except Exception as exc:
     probe_detail = str(exc)
   checks.append({
-    "name": "Message Write & Readback Hat",
+    "name": "Message Write & Readback Check",
     "ok": probe_ok,
     "detail": probe_detail,
   })

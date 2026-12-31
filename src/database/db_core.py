@@ -728,6 +728,11 @@ class Database:
           for r in cursor.execute("SELECT target_address FROM campaign_logs WHERE status='BOUNCE'").fetchall()
           if r["target_address"]
         }
+        bounced_mails.update(
+          str(r["email"]).strip().lower()
+          for r in cursor.execute("SELECT email FROM mail_queue WHERE status='bounced'").fetchall()
+          if r["email"]
+        )
         recent_mails: set[str] = set()
         if cooldown_days > 0 and not force:
           for r in cursor.execute(
@@ -737,7 +742,7 @@ class Database:
               recent_mails.add(str(r["email"]).strip().lower())
           for r in cursor.execute(
             "SELECT target_address FROM campaign_logs WHERE action_type='MAIL' AND status='SENT' "
-            "AND date(created_at) >= date(?)",
+            "AND date(created_at, 'localtime') >= date(?)",
             (cutoff_dt,),
           ).fetchall():
             if r["target_address"]:
@@ -797,7 +802,7 @@ class Database:
       with self._get_connection() as conn:
         cursor = conn.cursor()
         if item_id is not None:
-          cursor.execute("SELECT * FROM mail_queue WHERE id=?", (int(item_id),))
+          cursor.execute("SELECT * FROM mail_queue WHERE id=? AND status='pending'", (int(item_id),))
         else:
           cursor.execute(
             "SELECT * FROM mail_queue WHERE status='pending' ORDER BY scheduled_at ASC, id ASC LIMIT 1"
@@ -968,6 +973,72 @@ class Database:
   def _hash_token(raw_token: str) -> str:
     return hashlib.sha256((raw_token or "").encode("utf-8")).hexdigest()
 
+  FREE_SEAT_LIMIT = 5
+
+  def count_active_users(self) -> int:
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT COUNT(*) FROM users WHERE is_active = 1").fetchone()
+        return int(row[0]) if row else 0
+    except Exception:
+      return 0
+
+  def get_plan_state(self) -> dict:
+    """Return workspace plan tier and active seat usage (Free capped at 5 active employees)."""
+    raw_tier = (self.get_setting("plan_tier", "free") or "free").strip().lower()
+    tier = "pro" if raw_tier == "pro" else "free"
+    try:
+      stored_limit = int(self.get_setting("seat_limit", str(self.FREE_SEAT_LIMIT)) or self.FREE_SEAT_LIMIT)
+    except (TypeError, ValueError):
+      stored_limit = self.FREE_SEAT_LIMIT
+    seat_limit = max(self.FREE_SEAT_LIMIT, stored_limit) if tier == "pro" else self.FREE_SEAT_LIMIT
+    used = self.count_active_users()
+    remaining = max(0, seat_limit - used)
+    hint = self.get_setting("license_key_hint", "")
+    return {
+      "tier": tier,
+      "plan_label": "Pro" if tier == "pro" else "Free",
+      "free_limit": self.FREE_SEAT_LIMIT,
+      "seat_limit": seat_limit,
+      "seats_used": used,
+      "seats_remaining": remaining,
+      "can_add_seat": used < seat_limit,
+      "license_key_hint": hint,
+      "activated_at": self.get_setting("plan_activated_at", ""),
+    }
+
+  def activate_pro_plan(self, license_key: str) -> tuple[bool, str, dict]:
+    """Validate and activate a Pro license key signed with FINDIX24_LICENSE_SECRET (HMAC-SHA256)."""
+    clean_key = (license_key or "").strip().upper()
+    if not clean_key:
+      return False, "License key is required.", self.get_plan_state()
+    signing_secret = (os.getenv("FINDIX24_LICENSE_SECRET") or "").strip()
+    if not signing_secret:
+      return (
+        False,
+        "No license verification secret configured on this local server. Set FINDIX24_LICENSE_SECRET to verify Pro seat licenses.",
+        self.get_plan_state(),
+      )
+    parts = clean_key.split("-")
+    # Expected format: FINDIX24-PRO-<SEATS>-<HEX_SIG_12>
+    if len(parts) != 4 or parts[0] != "FINDIX24" or parts[1] != "PRO" or not parts[2].isdigit():
+      return False, "Invalid license key format (expected FINDIX24-PRO-<SEATS>-<SIGNATURE>).", self.get_plan_state()
+    try:
+      licensed_seats = max(self.FREE_SEAT_LIMIT + 1, min(1000, int(parts[2])))
+    except ValueError:
+      return False, "Invalid seat count inside license key.", self.get_plan_state()
+    payload = f"FINDIX24-PRO-{parts[2]}".encode("utf-8")
+    expected_sig = hmac.new(signing_secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()[:12].upper()
+    if not hmac.compare_digest(parts[3], expected_sig):
+      return False, "License key signature verification failed.", self.get_plan_state()
+
+    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    self.set_setting("plan_tier", "pro")
+    self.set_setting("seat_limit", str(licensed_seats))
+    self.set_setting("license_key_hint", f"FINDIX24-PRO-{parts[2]}-••••")
+    self.set_setting("plan_activated_at", now_str)
+    return True, f"Pro plan activated ({licensed_seats} seats unlocked).", self.get_plan_state()
+
   def create_user(
     self,
     username: str,
@@ -978,7 +1049,7 @@ class Database:
     phone: str = "",
     department: str = "General",
   ) -> tuple[bool, str, dict | None]:
-    """Register a local workspace operator with PBKDF2-HMAC-SHA256 salted password hash."""
+    """Register a local workspace operator with PBKDF2-HMAC-SHA256 hash and atomic seat-limit check."""
     uname = (username or "").strip().lower()
     if not _USERNAME_RE.match(uname):
       return False, "Username must be 3-32 characters (letters, digits, '.', '_', '-').", None
@@ -992,13 +1063,23 @@ class Database:
     clean_role = role if role in ("admin", "member") else "member"
 
     try:
+      plan = self.get_plan_state()
+      seat_limit = int(plan["seat_limit"])
       with self._get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         cnt_row = conn.execute("SELECT COUNT(*) FROM users").fetchone()
-        if cnt_row and int(cnt_row[0]) == 0:
+        active_row = conn.execute("SELECT COUNT(*) FROM users WHERE is_active = 1").fetchone()
+        total_users = int(cnt_row[0]) if cnt_row else 0
+        active_users = int(active_row[0]) if active_row else 0
+        if total_users == 0:
           clean_role = "admin"
         existing = conn.execute("SELECT id FROM users WHERE username=?", (uname,)).fetchone()
         if existing:
+          conn.rollback()
           return False, f"Username '{uname}' is already registered.", None
+        if active_users >= seat_limit:
+          conn.rollback()
+          return False, f"SEAT_LIMIT_REACHED:{active_users}/{seat_limit}", None
 
         pw_hash, salt_hex = self._hash_password(password)
         cur = conn.execute(
@@ -1023,6 +1104,68 @@ class Database:
     except Exception as exc:
       logger.error("Create user error: %s", exc)
       return False, str(exc), None
+
+  def set_user_active(self, username: str, is_active: bool) -> tuple[bool, str, dict | None]:
+    """Enable or disable an operator account while enforcing seat limit and protecting the last admin."""
+    uname = (username or "").strip().lower()
+    if not uname:
+      return False, "Username is required.", None
+    try:
+      plan = self.get_plan_state()
+      seat_limit = int(plan["seat_limit"])
+      with self._get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT id, username, role, is_active FROM users WHERE username=?", (uname,)).fetchone()
+        if not row:
+          conn.rollback()
+          return False, f"Operator '{uname}' not found.", None
+        target_active = 1 if is_active else 0
+        if target_active == 0 and row["role"] == "admin":
+          other_admins = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role='admin' AND is_active=1 AND username!=?",
+            (uname,),
+          ).fetchone()
+          if not other_admins or int(other_admins[0]) == 0:
+            conn.rollback()
+            return False, "Cannot deactivate the last active admin account.", None
+        if target_active == 1 and not int(row["is_active"] or 0):
+          active_row = conn.execute("SELECT COUNT(*) FROM users WHERE is_active = 1").fetchone()
+          active_users = int(active_row[0]) if active_row else 0
+          if active_users >= seat_limit:
+            conn.rollback()
+            return False, f"SEAT_LIMIT_REACHED:{active_users}/{seat_limit}", None
+        conn.execute("UPDATE users SET is_active=? WHERE username=?", (target_active, uname))
+        if target_active == 0:
+          conn.execute("DELETE FROM user_sessions WHERE username=?", (uname,))
+        conn.commit()
+        updated = conn.execute(
+          "SELECT id, username, display_name, email, phone, department, role, is_active, last_login_at, created_at FROM users WHERE username=?",
+          (uname,),
+        ).fetchone()
+        return True, f"Operator '{uname}' {'activated' if target_active else 'deactivated'}.", dict(updated)
+    except Exception as exc:
+      logger.error("Set user active error: %s", exc)
+      return False, str(exc), None
+
+  def admin_reset_password(self, username: str, new_password: str) -> tuple[bool, str]:
+    """Allow an admin to reset an operator's password without requiring the old password."""
+    uname = (username or "").strip().lower()
+    if not new_password or len(new_password) < 6:
+      return False, "New password must be at least 6 characters."
+    try:
+      pw_hash, salt_hex = self._hash_password(new_password)
+      with self._get_connection() as conn:
+        cur = conn.execute(
+          "UPDATE users SET password_hash=?, salt=? WHERE username=?",
+          (pw_hash, salt_hex, uname),
+        )
+        if not cur.rowcount:
+          return False, f"Operator '{uname}' not found."
+        conn.execute("DELETE FROM user_sessions WHERE username=?", (uname,))
+        conn.commit()
+      return True, f"Password reset for '{uname}' and old sessions revoked."
+    except Exception as exc:
+      return False, str(exc)
 
   def authenticate_user(self, username: str, password: str) -> tuple[bool, dict | None]:
     """Verify username and password using constant-time digest comparison."""
@@ -2026,7 +2169,10 @@ class Database:
         channels = [self._decode_channel_row(r) for r in conn.execute("SELECT * FROM team_channels ORDER BY id ASC").fetchall()]
         messages = [dict(r) for r in conn.execute("SELECT * FROM team_messages ORDER BY id DESC LIMIT 1000").fetchall()]
         inventory = [dict(r) for r in conn.execute("SELECT * FROM inventory_items ORDER BY sku ASC").fetchall()]
-        sales_channels = [dict(r) for r in conn.execute("SELECT * FROM sales_channels ORDER BY id ASC").fetchall()]
+        sales_channels = [
+          {k: ("configured" if (k == "webhook_token" and v) else v) for k, v in dict(r).items()}
+          for r in conn.execute("SELECT * FROM sales_channels ORDER BY id ASC").fetchall()
+        ]
         movements = [dict(r) for r in conn.execute("SELECT * FROM stock_movements ORDER BY id DESC LIMIT 1000").fetchall()]
       return {
         "exported_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),

@@ -462,13 +462,17 @@ class WebWorkstationTests(unittest.TestCase):
                 mem_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(mem_jar))
                 post_as(mem_opener, "/api/auth/login", {"username": "junior_rep", "password": "MemberPass!24"})
 
-                # Member tries to register a new admin -> clamped to member
-                reg_attempt = post_as(
-                    mem_opener,
-                    "/api/auth/register",
-                    {"username": "sneaky_user", "password": "MemberPass!24", "role": "admin"},
+                # Member tries to register a new admin while workspace is locked -> blocked with 403
+                reg_req = urllib.request.Request(
+                    self.base + "/api/auth/register",
+                    data=json.dumps({"username": "sneaky_user", "password": "MemberPass!24", "role": "admin"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
                 )
-                self.assertEqual(reg_attempt["user"]["role"], "member")
+                with self.assertRaises(urllib.error.HTTPError) as reg_ctx:
+                    mem_opener.open(reg_req, timeout=5)
+                self.assertEqual(reg_ctx.exception.code, 403)
+                reg_ctx.exception.close()
 
                 # Re-login as junior_rep and verify role escalation in /api/team/operators/update returns 403
                 post_as(mem_opener, "/api/auth/login", {"username": "junior_rep", "password": "MemberPass!24"})
@@ -859,6 +863,114 @@ class WebWorkstationTests(unittest.TestCase):
             self.assertTrue(res["ok"])
             self.assertIn(expected_host, res["details"]["endpoint"])
             self.assertGreaterEqual(res["details"]["count"], 1)
+
+    def test_five_seat_free_limit_pro_license_and_integration_modal_api(self):
+        import hashlib
+        import hmac
+        import urllib.error
+        from unittest.mock import patch
+        from src.services.inventory_sync import map_logo_items_to_inventory
+
+        # 1. Register 5 active employees (free cap = 5); verify 1st is admin and 6th returns HTTP 402
+        ok, _, admin = self.db.create_user("boss", "AdminPass1!", display_name="Boss")
+        self.assertTrue(ok)
+        self.assertEqual(admin["role"], "admin")
+        for i in range(2, 6):
+            ok_i, _, _ = self.db.create_user(f"emp{i}", "EmpPass1!", display_name=f"Emp {i}")
+            self.assertTrue(ok_i, f"Failed creating seat {i}")
+
+        self.assertEqual(self.db.get_plan_state()["seats_used"], 5)
+        self.assertFalse(self.db.get_plan_state()["can_add_seat"])
+
+        req6 = urllib.request.Request(
+            self.base + "/api/auth/register",
+            data=json.dumps({"username": "emp6", "password": "EmpPass1!"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req6, timeout=5)
+        self.assertEqual(ctx.exception.code, 402)
+        err_body = json.loads(ctx.exception.read().decode("utf-8"))
+        self.assertEqual(err_body.get("code"), "SEAT_LIMIT_REACHED")
+
+        # 2. Admin can deactivate an employee (freeing a seat), cannot deactivate last admin, and can reset password
+        ok_last, msg_last, _ = self.db.set_user_active("boss", False)
+        self.assertFalse(ok_last)
+        self.assertIn("last active admin", msg_last.lower())
+        ok_off, _, _ = self.db.set_user_active("emp5", False)
+        self.assertTrue(ok_off)
+        self.assertTrue(self.db.get_plan_state()["can_add_seat"])
+        ok_rst, _ = self.db.admin_reset_password("emp4", "NewStrongPass9!")
+        self.assertTrue(ok_rst)
+        ok_auth, _ = self.db.authenticate_user("emp4", "NewStrongPass9!")
+        self.assertTrue(ok_auth)
+
+        # 3. Signed Pro license unlocks >5 seats when FINDIX24_LICENSE_SECRET is configured
+        secret = "unit-test-hmac-secret"
+        sig = hmac.new(secret.encode("utf-8"), b"FINDIX24-PRO-25", hashlib.sha256).hexdigest()[:12].upper()
+        with patch.dict(os.environ, {"FINDIX24_LICENSE_SECRET": secret}):
+            res_plan = self._post_json("/api/plan/activate", {"license_key": f"FINDIX24-PRO-25-{sig}"})
+            self.assertTrue(res_plan["ok"])
+            self.assertEqual(res_plan["plan"]["tier"], "pro")
+            self.assertEqual(res_plan["plan"]["seat_limit"], 25)
+            ok_on, _, _ = self.db.set_user_active("emp5", True)
+            self.assertTrue(ok_on)
+            ok_6, _, _ = self.db.create_user("emp6", "EmpPass1!")
+            self.assertTrue(ok_6)
+
+        # 4. Integration catalog includes credential_fields & /api/integrations/save masks secrets
+        cat = self._get_json("/api/integrations/catalog")
+        hb = next(x for x in cat["items"] if x["id"] == "hepsiburada")
+        self.assertTrue(len(hb["credential_fields"]) >= 3)
+        res_save = self._post_json(
+            "/api/integrations/save",
+            {"id": "slack", "fields": {"webhook_url": "https://hooks.slack.com/services/T00/B00/SECRET99"}},
+        )
+        self.assertTrue(res_save["ok"])
+        st = self._get_json("/api/integrations/statuses")
+        self.assertTrue(st["slack"]["configured"])
+        self.assertNotIn("SECRET99", json.dumps(st["slack"]))
+
+        # 5. Logo XML underscore tag round-trip & BOM-safe parsing
+        mapped = map_logo_items_to_inventory([{
+            "CODE": "LG-1",
+            "NAME": "Steel Valve",
+            "PRODUCER_CODE": "8691111222233",
+            "UNITSET_CODE": "ADET",
+            "AUXIL_CODE": "VALVE-A",
+            "GROUP_CODE": "INDUSTRIAL",
+            "SALE_PRICE": "1,250.50",
+            "CARD_TYPE": "1",
+        }])
+        self.assertEqual(len(mapped), 1)
+        self.assertEqual(mapped[0]["barcode"], "8691111222233")
+        self.assertEqual(mapped[0]["unit"], "ADET")
+        self.assertEqual(mapped[0]["category"], "INDUSTRIAL")
+        self.assertAlmostEqual(mapped[0]["sale_price"], 1250.5)
+
+        # 6. get_next_queued_mail ignores already sent rows
+        self.db.enqueue_mail_batch([{"business_name": "Sent Co", "email": "sent@example.org"}], subject="S", body_text="B")
+        q_item = self.db.get_next_queued_mail()
+        self.assertIsNotNone(q_item)
+        self.db.update_queue_status(q_item["id"], "sent")
+        self.assertIsNone(self.db.get_next_queued_mail(item_id=q_item["id"]))
+
+        # 7. Admin session stays intact when creating another operator
+        reg_admin_res = self._post_json("/api/auth/register", {"username": "solo", "password": "SoloPassword1!", "role": "member"})
+        self.assertTrue(reg_admin_res["ok"])
+        boss_tok = self.db.create_session("boss")
+        req_emp = urllib.request.Request(
+            self.base + "/api/auth/register",
+            data=json.dumps({"username": "newemp", "password": "EmpPassword1!", "role": "member"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Cookie": f"findix24_session={boss_tok}"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_emp, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIsNone(resp.headers.get("Set-Cookie"))
+            payload = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(payload["bootstrap"]["auth"]["signed_in_user"]["username"], "boss")
 
 
 if __name__ == "__main__":
