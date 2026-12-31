@@ -64,7 +64,23 @@
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(),
     calSelectedDay: "",
+    cfScope: "day",
+    cfGroupFilter: "All",
+    cfLinkMode: false,
+    cfLinkFromId: null,
+    cfLinkType: "next",
+    workStatus: "on",
   };
+
+  function applyWorkStatus(st) {
+    const mode = st === "break" ? "break" : "on";
+    state.workStatus = mode;
+    try { localStorage.setItem("findix365_work_status", mode); } catch (_e) { /* ignore */ }
+    const btn = $("fxWorkStatusBtn");
+    const lbl = $("fxWorkStatusLbl");
+    if (btn) btn.classList.toggle("is-break", mode === "break");
+    if (lbl) lbl.textContent = mode === "break" ? tr("work_status_break", "Away") : tr("work_status_on", "Working");
+  }
 
   function applyTheme(themeName) {
     const t = themeName === "dark" ? "dark" : "light";
@@ -596,12 +612,24 @@
 
     const comp = bs.active_company || "Acme Group";
     const prof = activeProfile();
-    const logoKey = `${comp}:${state.logoVersion}`;
-    if (state.logoCacheKey !== logoKey) {
-      state.logoCacheKey = logoKey;
-      const logoSrc = `/api/company-logo?company=${encodeURIComponent(comp)}&v=${state.logoVersion}`;
-      if ($("topbarLogo")) $("topbarLogo").src = logoSrc;
+    const logoEl = $("topbarLogo");
+    const pillEl = document.querySelector(".bx-company-pill");
+    const hasCustom = Boolean(prof && prof.has_custom_logo);
+    if (logoEl) {
+      if (hasCustom) {
+        const logoKey = `${comp}:${state.logoVersion}`;
+        if (state.logoCacheKey !== logoKey) {
+          state.logoCacheKey = logoKey;
+          logoEl.src = `/api/company-logo?company=${encodeURIComponent(comp)}&v=${state.logoVersion}`;
+        }
+        logoEl.hidden = false;
+      } else {
+        state.logoCacheKey = "";
+        logoEl.hidden = true;
+      }
     }
+    if (pillEl) pillEl.classList.toggle("has-logo", hasCustom);
+    applyWorkStatus(state.workStatus);
     $("sbCompany").textContent = prof.display_name || comp;
     if ($("sbBrandDot")) $("sbBrandDot").style.background = prof.color || "#1c788a";
 
@@ -972,7 +1000,7 @@
       const total = lc + tc;
       const lvl = total >= 4 ? "lvl-3" : (total >= 2 ? "lvl-2" : (total === 1 ? "lvl-1" : ""));
       const sel = state.calSelectedDay === key ? "selected" : "";
-      cells.push(`<button type="button" class="db-cal-cell ${lvl} ${sel}" data-calday="${key}">
+      cells.push(`<button type="button" class="db-cal-cell ${lvl} ${sel}" data-calday="${key}" title="${esc(tr("cf_open_day_btn", "Plan with Arrows"))}">
         <span class="db-cal-day-num">${d}</span>
         <span class="db-cal-dots">${tc ? `<span class="db-cal-dot" title="${tc} task"></span>` : ""}${lc ? `<span class="db-cal-dot lead" title="${lc} lead"></span>` : ""}</span>
       </button>`);
@@ -980,6 +1008,7 @@
 
     const selTasks = taskByDay.get(state.calSelectedDay) || [];
     const selLeads = leadByDay.get(state.calSelectedDay) || [];
+    const totalLinks = ((state.bootstrap && state.bootstrap.task_links) || []).length;
     return `
       <section class="db-card db-cal-card" id="dbCalendarCard">
         <div class="db-card-head">
@@ -988,6 +1017,7 @@
             <div class="db-card-sub">${esc(tr("db_cal_sub", "Scheduled tasks & created leads by day"))}</div>
           </div>
           <div class="db-cal-toolbar">
+            <button id="dbCalOpenFlow" type="button" class="btn btn-teal btn-sm">${esc(tr("cf_open_btn", "Visual Planner"))}${totalLinks ? ` (${totalLinks})` : ""}</button>
             <button id="dbCalPrev" type="button" class="btn btn-secondary btn-sm" title="${esc(tr("db_cal_prev", "Previous month"))}">&lsaquo;</button>
             <span class="db-cal-month-lbl">${esc((isTr ? monthsTr : monthsEn)[m])} ${y}</span>
             <button id="dbCalNext" type="button" class="btn btn-secondary btn-sm" title="${esc(tr("db_cal_next", "Next month"))}">&rsaquo;</button>
@@ -1007,8 +1037,11 @@
             </div>
           </div>
           <div class="db-cal-detail">
-            <div class="db-cal-detail-title">${esc(state.calSelectedDay)}</div>
-            ${selTasks.map((t) => `<div class="db-cal-item" data-calnav="tasks"><strong>${esc(t.title)}</strong><small>${esc(t.company || tr("dash_general", "General"))} · ${esc(prioLabel(t.priority || "Normal"))}</small></div>`).join("")}
+            <div class="db-cal-detail-head">
+              <div class="db-cal-detail-title">${esc(state.calSelectedDay)}</div>
+              <button id="dbCalPlanDay" type="button" class="btn btn-secondary btn-sm">${esc(tr("cf_open_day_btn", "Plan with Arrows"))} &rarr;</button>
+            </div>
+            ${selTasks.map((t) => `<div class="db-cal-item" data-calflow-focus="${Number(t.id)}"><strong>${esc(t.title)}</strong><small>${esc(t.owner_user ? "@" + t.owner_user : (t.company || tr("dash_general", "General")))}${t.group_name ? " · #" + esc(t.group_name) : ""} · ${esc(prioLabel(t.priority || "Normal"))}</small></div>`).join("")}
             ${selLeads.map((l) => `<div class="db-cal-item dash-open-lead" data-bname="${esc(l.business_name)}"><strong>${esc(l.business_name)}</strong><small>${esc(stageLabel(l.stage || "New"))} · ${esc(l.email || l.phone || "-")}</small></div>`).join("")}
             ${!selTasks.length && !selLeads.length ? `<div class="db-card-sub" style="padding:18px 4px">${esc(tr("db_cal_empty_day", "No records or tasks scheduled for this date."))}</div>` : ""}
           </div>
@@ -1469,6 +1502,14 @@
     };
     root.querySelectorAll("[data-calday]").forEach((btn) => {
       btn.onclick = () => { state.calSelectedDay = btn.dataset.calday; renderDashboard(root); };
+      btn.ondblclick = () => { state.calSelectedDay = btn.dataset.calday; openCalFlowPlanner("day"); };
+    });
+    const openFlowBtn = $("dbCalOpenFlow");
+    if (openFlowBtn) openFlowBtn.onclick = () => openCalFlowPlanner("all");
+    const planDayBtn = $("dbCalPlanDay");
+    if (planDayBtn) planDayBtn.onclick = () => openCalFlowPlanner("day");
+    root.querySelectorAll("[data-calflow-focus]").forEach((el) => {
+      el.onclick = () => openCalFlowPlanner("day");
     });
     root.querySelectorAll("[data-calnav]").forEach((el) => {
       el.onclick = () => navigate(el.dataset.calnav);
@@ -6725,6 +6766,10 @@
     });
     if ($("btnThemeLight")) $("btnThemeLight").onclick = () => applyTheme("light");
     if ($("btnThemeDark")) $("btnThemeDark").onclick = () => applyTheme("dark");
+    if ($("fxWorkStatusBtn")) {
+      $("fxWorkStatusBtn").onclick = () => applyWorkStatus(state.workStatus === "break" ? "on" : "break");
+    }
+    wireCalFlowEvents();
     if ($("btnNotifBell")) {
       $("btnNotifBell").onclick = (ev) => {
         ev.stopPropagation();
@@ -6737,10 +6782,531 @@
     }
   }
 
+  /* ── Bitrix24-Style Visual Calendar Workflow & Arrow Dependency Planner ── */
+  const CF_NODE_W = 240;
+  const CF_NODE_H = 108;
+
+  function cfFilteredTasks() {
+    const all = (state.bootstrap && state.bootstrap.tasks) || [];
+    const dayKey = state.calSelectedDay || new Date().toISOString().slice(0, 10);
+    const monthPrefix = `${state.calYear}-${String(state.calMonth + 1).padStart(2, "0")}-`;
+    return all.filter((t) => {
+      const dd = String(t.due_date || "").slice(0, 10);
+      if (state.cfScope === "day" && dd !== dayKey) return false;
+      if (state.cfScope === "month" && !dd.startsWith(monthPrefix)) return false;
+      if (state.cfGroupFilter !== "All" && (t.group_name || "") !== state.cfGroupFilter) return false;
+      return true;
+    });
+  }
+
+  function cfPopulateSelects() {
+    const bs = state.bootstrap || {};
+    const channels = ((bs.team && bs.team.channels) || []).filter((c) => c && c.name);
+    const operators = ((bs.team && bs.team.operators) || []);
+    const leads = bs.leads || [];
+    const gFilter = $("cfGroupFilter");
+    if (gFilter) {
+      const names = Array.from(new Set(channels.map((c) => c.name)));
+      gFilter.innerHTML = `<option value="All">${esc(tr("cf_all_groups", "All Groups"))}</option>` +
+        names.map((n) => `<option value="${esc(n)}" ${state.cfGroupFilter === n ? "selected" : ""}>#${esc(n)}</option>`).join("");
+    }
+    const gSel = $("cfTaskGroup");
+    if (gSel) {
+      const names = Array.from(new Set(channels.map((c) => c.name)));
+      gSel.innerHTML = `<option value="">${esc(tr("cf_no_group", "No Group"))}</option>` +
+        names.map((n) => `<option value="${esc(n)}">#${esc(n)}</option>`).join("");
+    }
+    const aList = $("cfAssigneeList");
+    if (aList) {
+      aList.innerHTML = operators.map((o) => `<option value="${esc(o.username)}">${esc(o.display_name || o.username)}</option>`).join("");
+    }
+    const lSel = $("cfTaskLead");
+    if (lSel) {
+      lSel.innerHTML = `<option value="">${esc(tr("cf_no_lead", "No Linked Lead"))}</option>` +
+        leads.slice(0, 120).map((l) => `<option value="${esc(l.business_name)}">${esc(l.business_name)}</option>`).join("");
+    }
+    const dInp = $("cfTaskDate");
+    if (dInp && !dInp.value) dInp.value = state.calSelectedDay || new Date().toISOString().slice(0, 10);
+  }
+
+  function cfComputeAutoPositions(tasks, links) {
+    const ids = new Set(tasks.map((t) => Number(t.id)));
+    const preds = new Map();
+    const succs = new Map();
+    tasks.forEach((t) => { preds.set(Number(t.id), []); succs.set(Number(t.id), []); });
+    links.forEach((ln) => {
+      const a = Number(ln.from_task_id), b = Number(ln.to_task_id);
+      if (ids.has(a) && ids.has(b)) {
+        succs.get(a).push(b);
+        preds.get(b).push(a);
+      }
+    });
+    const depth = new Map();
+    const visiting = new Set();
+    const getDepth = (id) => {
+      if (depth.has(id)) return depth.get(id);
+      if (visiting.has(id)) return 0;
+      visiting.add(id);
+      const ps = preds.get(id) || [];
+      const d = ps.length ? Math.max(...ps.map(getDepth)) + 1 : 0;
+      visiting.delete(id);
+      depth.set(id, d);
+      return d;
+    };
+    const sorted = [...tasks].sort((a, b) => String(a.due_date || "").localeCompare(String(b.due_date || "")) || (Number(a.id) - Number(b.id)));
+    const cols = new Map();
+    sorted.forEach((t) => {
+      const col = getDepth(Number(t.id));
+      if (!cols.has(col)) cols.set(col, []);
+      cols.get(col).push(t);
+    });
+    const pos = new Map();
+    Array.from(cols.keys()).sort((a, b) => a - b).forEach((col) => {
+      cols.get(col).forEach((t, rowIdx) => {
+        pos.set(Number(t.id), { x: 44 + col * 300, y: 44 + rowIdx * 144 });
+      });
+    });
+    return pos;
+  }
+
+  function cfLinkTypeLabel(kind) {
+    if (kind === "blocks") return tr("cf_link_blocks", "Blocks");
+    if (kind === "handoff") return tr("cf_link_handoff", "Handoff");
+    if (kind === "related") return tr("cf_link_related", "Related");
+    return tr("cf_link_next", "Next Step");
+  }
+
+  function cfDrawEdges(tasks, links, posMap, previewTo) {
+    const svg = $("cfEdgesSvg");
+    if (!svg) return;
+    const isDark = state.theme === "dark";
+    const strokeMain = isDark ? "#4ab0aa" : "#1b6f6a";
+    const strokeBlock = isDark ? "#dfa2b0" : "#8c5263";
+    const strokeRel = isDark ? "#7e8ea3" : "#64748b";
+
+    const idSet = new Set(tasks.map((t) => Number(t.id)));
+    const activeLinks = links.filter((l) => idSet.has(Number(l.from_task_id)) && idSet.has(Number(l.to_task_id)));
+
+    const defs = `
+      <defs>
+        <marker id="cfArrowMain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,1 L9,5 L0,9 z" fill="${strokeMain}"></path>
+        </marker>
+        <marker id="cfArrowBlock" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,1 L9,5 L0,9 z" fill="${strokeBlock}"></path>
+        </marker>
+        <marker id="cfArrowRel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,1 L9,5 L0,9 z" fill="${strokeRel}"></path>
+        </marker>
+      </defs>`;
+
+    const edgeMarkup = activeLinks.map((ln) => {
+      const p1 = posMap.get(Number(ln.from_task_id));
+      const p2 = posMap.get(Number(ln.to_task_id));
+      if (!p1 || !p2) return "";
+      const x1 = p1.x + CF_NODE_W;
+      const y1 = p1.y + CF_NODE_H / 2;
+      const x2 = p2.x;
+      const y2 = p2.y + CF_NODE_H / 2;
+      const dx = Math.max(58, Math.abs(x2 - x1) * 0.45);
+      const d = x2 >= x1 - 12
+        ? `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`
+        : `M ${x1} ${y1} C ${x1 + 70} ${y1 - 80}, ${x2 - 70} ${y2 - 80}, ${x2} ${y2}`;
+      const mx = (x1 + x2) / 2;
+      const my = x2 >= x1 - 12 ? (y1 + y2) / 2 - 6 : Math.min(y1, y2) - 56;
+      const color = ln.link_type === "blocks" ? strokeBlock : (ln.link_type === "related" ? strokeRel : strokeMain);
+      const marker = ln.link_type === "blocks" ? "url(#cfArrowBlock)" : (ln.link_type === "related" ? "url(#cfArrowRel)" : "url(#cfArrowMain)");
+      const lbl = ln.label || cfLinkTypeLabel(ln.link_type);
+      const dash = ln.link_type === "related" ? 'stroke-dasharray="5 4"' : "";
+      return `
+        <g class="cf-edge-group" data-link-id="${Number(ln.id)}">
+          <path d="${d}" fill="none" stroke="transparent" stroke-width="14" class="cf-edge-hit"></path>
+          <path d="${d}" fill="none" stroke="${color}" stroke-width="2" ${dash} marker-end="${marker}" class="cf-edge-line"></path>
+          <g transform="translate(${mx},${my})" class="cf-edge-lbl-g">
+            <rect x="-36" y="-10" width="72" height="18" rx="5" class="cf-edge-lbl-bg"></rect>
+            <text x="0" y="3" text-anchor="middle" class="cf-edge-lbl-txt">${esc(lbl.slice(0, 12))}</text>
+          </g>
+        </g>`;
+    }).join("");
+
+    let previewMarkup = "";
+    if (previewTo && state.cfLinkFromId != null) {
+      const p1 = posMap.get(Number(state.cfLinkFromId));
+      if (p1) {
+        const x1 = p1.x + CF_NODE_W;
+        const y1 = p1.y + CF_NODE_H / 2;
+        const dx = Math.max(40, Math.abs(previewTo.x - x1) * 0.4);
+        const pd = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${previewTo.x - dx} ${previewTo.y}, ${previewTo.x} ${previewTo.y}`;
+        previewMarkup = `<path d="${pd}" fill="none" stroke="${strokeMain}" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#cfArrowMain)" pointer-events="none"></path>`;
+      }
+    }
+
+    svg.innerHTML = defs + edgeMarkup + previewMarkup;
+    svg.querySelectorAll("[data-link-id]").forEach((g) => {
+      g.onclick = async (ev) => {
+        ev.stopPropagation();
+        const lid = Number(g.dataset.linkId);
+        try {
+          const res = await apiPost("/api/tasks/links/delete", { id: lid });
+          state.bootstrap.task_links = res.task_links || [];
+          showToast(tr("cf_toast_unlinked", "Arrow connection removed."), "info");
+          renderCalFlow();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    });
+  }
+
+  function renderCalFlow() {
+    const dlg = $("calFlowDialog");
+    if (!dlg || !dlg.open) return;
+    cfPopulateSelects();
+    const isTr = currentLang() === "tr";
+    const tasks = cfFilteredTasks();
+    const links = (state.bootstrap && state.bootstrap.task_links) || [];
+    const autoPos = cfComputeAutoPositions(tasks, links);
+    const posMap = new Map();
+    let maxX = 960, maxY = 500;
+    tasks.forEach((t) => {
+      const id = Number(t.id);
+      const hasPos = t.pos_x != null && t.pos_y != null && !Number.isNaN(Number(t.pos_x)) && !Number.isNaN(Number(t.pos_y));
+      const p = hasPos ? { x: Number(t.pos_x), y: Number(t.pos_y) } : (autoPos.get(id) || { x: 44, y: 44 });
+      posMap.set(id, p);
+      maxX = Math.max(maxX, p.x + CF_NODE_W + 120);
+      maxY = Math.max(maxY, p.y + CF_NODE_H + 120);
+    });
+
+    const stage = $("cfCanvasStage");
+    const svg = $("cfEdgesSvg");
+    const nodesLayer = $("cfNodesLayer");
+    const emptyHint = $("cfEmptyHint");
+    if (stage) { stage.style.width = `${maxX}px`; stage.style.height = `${maxY}px`; }
+    if (svg) { svg.setAttribute("width", String(maxX)); svg.setAttribute("height", String(maxY)); svg.setAttribute("viewBox", `0 0 ${maxX} ${maxY}`); }
+
+    const linkBtn = $("btnCfLinkMode");
+    if (linkBtn) {
+      linkBtn.classList.toggle("active", state.cfLinkMode);
+      linkBtn.textContent = state.cfLinkMode ? tr("cf_btn_link_active", "Linking Active...") : tr("cf_btn_link", "Connect Arrows");
+    }
+    const banner = $("cfLinkBanner");
+    if (banner) {
+      if (state.cfLinkMode || state.cfLinkFromId != null) {
+        const srcTask = tasks.find((t) => Number(t.id) === Number(state.cfLinkFromId));
+        banner.hidden = false;
+        banner.textContent = srcTask
+          ? `${tr("cf_link_pick_target", "Now click a target card to draw the arrow from:")} "${srcTask.title}"`
+          : tr("cf_link_prompt", "Select a source node's right handle (or click any node) to start an arrow.");
+      } else {
+        banner.hidden = true;
+      }
+    }
+
+    const sub = $("cfSubtitle");
+    if (sub) {
+      sub.textContent = state.cfScope === "day"
+        ? `${state.calSelectedDay || new Date().toISOString().slice(0, 10)}`
+        : (state.cfScope === "month" ? `${state.calYear}-${String(state.calMonth + 1).padStart(2, "0")}` : (isTr ? "Tüm Planlı Adımlar" : "All Planned Steps"));
+    }
+
+    if (emptyHint) {
+      emptyHint.hidden = tasks.length > 0;
+      emptyHint.textContent = tr("cf_empty", "No planned steps in this scope yet. Click '+ Add Step' to place your first card and connect arrows.");
+    }
+
+    const groupSet = new Set(tasks.map((t) => t.group_name).filter(Boolean));
+    const visibleIds = new Set(tasks.map((t) => Number(t.id)));
+    const visibleLinkCount = links.filter((l) => visibleIds.has(Number(l.from_task_id)) && visibleIds.has(Number(l.to_task_id))).length;
+    if ($("cfStatsLbl")) {
+      $("cfStatsLbl").textContent = `${tasks.length} ${isTr ? "adım" : "steps"} · ${visibleLinkCount} ${isTr ? "ok bağlantısı" : "links"} · ${groupSet.size} ${isTr ? "grup" : "groups"}`;
+    }
+
+    dlg.querySelectorAll("[data-cfscope]").forEach((b) => b.classList.toggle("active", b.dataset.cfscope === state.cfScope));
+
+    if (nodesLayer) {
+      nodesLayer.innerHTML = tasks.map((t) => {
+        const id = Number(t.id);
+        const p = posMap.get(id);
+        const isDone = t.status === "Completed";
+        const isSrc = Number(state.cfLinkFromId) === id;
+        const prioCls = t.priority === "High" ? "p-high" : (t.priority === "Low" ? "p-low" : "p-norm");
+        const person = t.owner_user ? `@${t.owner_user}` : "";
+        return `
+          <div class="cf-node ${isDone ? "is-done" : ""} ${isSrc ? "is-link-src" : ""}" data-node-id="${id}" style="left:${p.x}px;top:${p.y}px;width:${CF_NODE_W}px;min-height:${CF_NODE_H}px">
+            <button type="button" class="cf-port cf-port-in" data-port-in="${id}" title="${isTr ? "Hedef bağlantı noktası" : "Target link port"}"></button>
+            <div class="cf-node-head">
+              <button type="button" class="cf-check ${isDone ? "checked" : ""}" data-cf-toggle="${id}" title="${isTr ? "Durumu değiştir" : "Toggle status"}">${isDone ? "&#10003;" : ""}</button>
+              <span class="cf-prio-dot ${prioCls}" title="${esc(prioLabel(t.priority || "Normal"))}"></span>
+              <span class="cf-node-date">${esc((t.due_date || "").slice(0, 10) || "-")}</span>
+              <button type="button" class="cf-node-del" data-cf-del="${id}" title="${isTr ? "Adımı sil" : "Delete step"}">&times;</button>
+            </div>
+            <div class="cf-node-title">${esc(t.title)}</div>
+            <div class="cf-node-meta">
+              ${person ? `<span class="cf-chip cf-chip-person">${esc(person)}</span>` : ""}
+              ${t.group_name ? `<span class="cf-chip cf-chip-group">#${esc(t.group_name)}</span>` : ""}
+              ${t.lead_name ? `<span class="cf-chip cf-chip-lead">${esc(t.lead_name)}</span>` : ""}
+            </div>
+            <button type="button" class="cf-port cf-port-out" data-port-out="${id}" title="${isTr ? "Buradan ok çiz" : "Draw arrow from here"}">&rarr;</button>
+          </div>`;
+      }).join("");
+
+      const tryCreateLink = async (srcId, dstId) => {
+        if (!srcId || !dstId || srcId === dstId) return;
+        const lType = ($("cfLinkType") && $("cfLinkType").value) || state.cfLinkType || "next";
+        try {
+          const res = await apiPost("/api/tasks/links", { from_task_id: srcId, to_task_id: dstId, link_type: lType });
+          state.bootstrap.task_links = res.task_links || [];
+          state.cfLinkFromId = null;
+          state.cfLinkMode = false;
+          showToast(tr("cf_toast_linked", "Arrow connection saved to SQLite."), "success");
+          renderCalFlow();
+          if (state.view === "dashboard") renderDashboard($("viewRoot"));
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+
+      nodesLayer.querySelectorAll("[data-port-out]").forEach((btn) => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          const id = Number(btn.dataset.portOut);
+          state.cfLinkFromId = state.cfLinkFromId === id ? null : id;
+          state.cfLinkMode = state.cfLinkFromId != null;
+          renderCalFlow();
+        };
+      });
+      nodesLayer.querySelectorAll("[data-port-in]").forEach((btn) => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          if (state.cfLinkFromId != null) {
+            tryCreateLink(Number(state.cfLinkFromId), Number(btn.dataset.portIn));
+          }
+        };
+      });
+      nodesLayer.querySelectorAll("[data-cf-toggle]").forEach((btn) => {
+        btn.onclick = async (ev) => {
+          ev.stopPropagation();
+          const id = Number(btn.dataset.cfToggle);
+          const task = tasks.find((x) => Number(x.id) === id);
+          if (!task) return;
+          const nextSt = task.status === "Completed" ? "Pending" : "Completed";
+          try {
+            const res = await apiPost("/api/tasks/status", { id, status: nextSt });
+            state.bootstrap.tasks = res.tasks;
+            state.bootstrap.task_links = res.task_links || state.bootstrap.task_links;
+            state.bootstrap.open_task_count = res.open_count;
+            renderCalFlow();
+            updateChrome();
+          } catch (err) { showToast(err.message, true); }
+        };
+      });
+      nodesLayer.querySelectorAll("[data-cf-del]").forEach((btn) => {
+        btn.onclick = async (ev) => {
+          ev.stopPropagation();
+          const id = Number(btn.dataset.cfDel);
+          try {
+            const res = await apiPost("/api/tasks/delete", { id });
+            state.bootstrap.tasks = res.tasks;
+            state.bootstrap.task_links = res.task_links || [];
+            state.bootstrap.open_task_count = res.open_count;
+            renderCalFlow();
+            updateChrome();
+            if (state.view === "dashboard") renderDashboard($("viewRoot"));
+          } catch (err) { showToast(err.message, true); }
+        };
+      });
+
+      // Drag nodes smoothly + live redraw SVG arrows + persist to SQLite on drop
+      nodesLayer.querySelectorAll(".cf-node").forEach((el) => {
+        el.onpointerdown = (ev) => {
+          if (ev.target.closest("button")) return;
+          const id = Number(el.dataset.nodeId);
+          if (state.cfLinkMode) {
+            if (state.cfLinkFromId == null) {
+              state.cfLinkFromId = id;
+              renderCalFlow();
+            } else {
+              tryCreateLink(Number(state.cfLinkFromId), id);
+            }
+            return;
+          }
+          const startX = ev.clientX;
+          const startY = ev.clientY;
+          const orig = posMap.get(id) || { x: 44, y: 44 };
+          let moved = false;
+          el.setPointerCapture(ev.pointerId);
+          el.classList.add("dragging");
+
+          const onMove = (mev) => {
+            const nx = Math.max(12, Math.round(orig.x + (mev.clientX - startX)));
+            const ny = Math.max(12, Math.round(orig.y + (mev.clientY - startY)));
+            if (Math.abs(nx - orig.x) > 3 || Math.abs(ny - orig.y) > 3) moved = true;
+            el.style.left = `${nx}px`;
+            el.style.top = `${ny}px`;
+            posMap.set(id, { x: nx, y: ny });
+            cfDrawEdges(tasks, links, posMap, null);
+          };
+          const onUp = async () => {
+            el.classList.remove("dragging");
+            el.removeEventListener("pointermove", onMove);
+            el.removeEventListener("pointerup", onUp);
+            if (!moved) return;
+            const np = posMap.get(id);
+            const tObj = (state.bootstrap.tasks || []).find((x) => Number(x.id) === id);
+            if (tObj) { tObj.pos_x = np.x; tObj.pos_y = np.y; }
+            try {
+              await apiPost("/api/tasks/layout", { positions: [{ id, pos_x: np.x, pos_y: np.y }] });
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          };
+          el.addEventListener("pointermove", onMove);
+          el.addEventListener("pointerup", onUp);
+        };
+      });
+    }
+
+    cfDrawEdges(tasks, links, posMap, null);
+  }
+
+  function openCalFlowPlanner(scope) {
+    const dlg = $("calFlowDialog");
+    if (!dlg) return;
+    state.cfScope = scope === "day" || scope === "month" ? scope : "all";
+    state.cfLinkMode = false;
+    state.cfLinkFromId = null;
+    if (!state.calSelectedDay) state.calSelectedDay = new Date().toISOString().slice(0, 10);
+    if ($("cfTaskDate")) $("cfTaskDate").value = state.calSelectedDay;
+    if (!dlg.open) dlg.showModal();
+    renderCalFlow();
+  }
+
+  function wireCalFlowEvents() {
+    const dlg = $("calFlowDialog");
+    if (!dlg) return;
+    const closeBtn = $("btnCloseCalFlow");
+    if (closeBtn) closeBtn.onclick = () => { state.cfLinkMode = false; state.cfLinkFromId = null; dlg.close(); };
+    dlg.querySelectorAll("[data-cfscope]").forEach((b) => {
+      b.onclick = () => { state.cfScope = b.dataset.cfscope; state.cfLinkFromId = null; renderCalFlow(); };
+    });
+    const gFilter = $("cfGroupFilter");
+    if (gFilter) gFilter.onchange = () => { state.cfGroupFilter = gFilter.value; renderCalFlow(); };
+    const addTBtn = $("btnCfAddTaskToggle");
+    if (addTBtn) addTBtn.onclick = () => {
+      const f = $("cfAddTaskForm");
+      const g = $("cfAddGroupForm");
+      if (g) g.hidden = true;
+      if (f) { f.hidden = !f.hidden; if (!f.hidden && $("cfTaskTitle")) $("cfTaskTitle").focus(); }
+    };
+    const addGBtn = $("btnCfAddGroupToggle");
+    if (addGBtn) addGBtn.onclick = () => {
+      const g = $("cfAddGroupForm");
+      const f = $("cfAddTaskForm");
+      if (f) f.hidden = true;
+      if (g) { g.hidden = !g.hidden; if (!g.hidden && $("cfNewGroupName")) $("cfNewGroupName").focus(); }
+    };
+    const addPBtn = $("btnCfAddPerson");
+    if (addPBtn) addPBtn.onclick = () => openAuthModal("register", false);
+    const linkBtn = $("btnCfLinkMode");
+    if (linkBtn) linkBtn.onclick = () => {
+      state.cfLinkMode = !state.cfLinkMode;
+      state.cfLinkFromId = null;
+      renderCalFlow();
+    };
+    const stage = $("cfCanvasStage");
+    if (stage) {
+      stage.onpointermove = (ev) => {
+        if (state.cfLinkFromId == null) return;
+        const rect = stage.getBoundingClientRect();
+        const tasks = cfFilteredTasks();
+        const links = (state.bootstrap && state.bootstrap.task_links) || [];
+        const autoPos = cfComputeAutoPositions(tasks, links);
+        const posMap = new Map();
+        tasks.forEach((t) => {
+          const id = Number(t.id);
+          posMap.set(id, t.pos_x != null && t.pos_y != null ? { x: Number(t.pos_x), y: Number(t.pos_y) } : (autoPos.get(id) || { x: 44, y: 44 }));
+        });
+        cfDrawEdges(tasks, links, posMap, { x: ev.clientX - rect.left, y: ev.clientY - rect.top });
+      };
+    }
+    const layoutBtn = $("btnCfAutoLayout");
+    if (layoutBtn) layoutBtn.onclick = async () => {
+      const tasks = cfFilteredTasks();
+      const links = (state.bootstrap && state.bootstrap.task_links) || [];
+      const posMap = cfComputeAutoPositions(tasks, links);
+      const positions = [];
+      posMap.forEach((p, id) => {
+        positions.push({ id, pos_x: p.x, pos_y: p.y });
+        const tObj = (state.bootstrap.tasks || []).find((x) => Number(x.id) === id);
+        if (tObj) { tObj.pos_x = p.x; tObj.pos_y = p.y; }
+      });
+      try {
+        await apiPost("/api/tasks/layout", { positions });
+        showToast(tr("cf_toast_aligned", "Cards aligned and saved."), "success");
+        renderCalFlow();
+      } catch (err) { showToast(err.message, true); }
+    };
+    const addTForm = $("cfAddTaskForm");
+    if (addTForm) addTForm.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const title = ($("cfTaskTitle").value || "").trim();
+      if (!title) return;
+      const due = $("cfTaskDate").value || state.calSelectedDay || new Date().toISOString().slice(0, 10);
+      const existing = cfFilteredTasks();
+      const col = existing.length % 4;
+      const row = Math.floor(existing.length / 4);
+      try {
+        const res = await apiPost("/api/tasks", {
+          title,
+          due_date: due,
+          priority: $("cfTaskPriority").value || "Normal",
+          owner_user: ($("cfTaskAssignee").value || "").trim(),
+          group_name: ($("cfTaskGroup").value || "").trim(),
+          lead_name: ($("cfTaskLead").value || "").trim(),
+          company: (state.bootstrap && state.bootstrap.active_company) || "",
+          pos_x: 44 + col * 290,
+          pos_y: 44 + row * 144,
+        });
+        state.bootstrap.tasks = res.tasks;
+        state.bootstrap.task_links = res.task_links || state.bootstrap.task_links || [];
+        state.bootstrap.open_task_count = res.open_count;
+        $("cfTaskTitle").value = "";
+        state.calSelectedDay = due;
+        updateChrome();
+        renderCalFlow();
+        if (state.view === "dashboard") renderDashboard($("viewRoot"));
+      } catch (err) { showToast(err.message, true); }
+    };
+    const addGForm = $("cfAddGroupForm");
+    if (addGForm) addGForm.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const name = ($("cfNewGroupName").value || "").trim();
+      if (!name) return;
+      try {
+        const res = await apiPost("/api/team/channels", {
+          name,
+          kind: "custom",
+          wa_group_link: ($("cfNewGroupWa").value || "").trim(),
+        });
+        state.bootstrap.team = res.team;
+        $("cfNewGroupName").value = "";
+        $("cfNewGroupWa").value = "";
+        addGForm.hidden = true;
+        showToast(tr("cf_toast_group_ok", "Group created and synced to Team Chat."), "success");
+        renderCalFlow();
+      } catch (err) { showToast(err.message, true); }
+    };
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
     let savedTheme = "light";
-    try { savedTheme = localStorage.getItem("findix365_theme") || "light"; } catch (_e) { /* ignore */ }
+    let savedWork = "on";
+    try {
+      savedTheme = localStorage.getItem("findix365_theme") || "light";
+      savedWork = localStorage.getItem("findix365_work_status") || "on";
+    } catch (_e) { /* ignore */ }
     applyTheme(savedTheme);
+    applyWorkStatus(savedWork);
     tickClock();
     setInterval(tickClock, 15000);
     wireGlobalEvents();

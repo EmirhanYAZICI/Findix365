@@ -245,6 +245,30 @@ class Database:
         task_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(tasks)").fetchall()}
         if "owner_user" not in task_cols:
           cursor.execute("ALTER TABLE tasks ADD COLUMN owner_user TEXT DEFAULT ''")
+        if "group_name" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN group_name TEXT DEFAULT ''")
+        if "lead_name" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN lead_name TEXT DEFAULT ''")
+        if "pos_x" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN pos_x REAL")
+        if "pos_y" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN pos_y REAL")
+        if "node_color" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN node_color TEXT DEFAULT ''")
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS task_links (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            from_task_id INTEGER NOT NULL,
+            to_task_id INTEGER NOT NULL,
+            link_type TEXT DEFAULT 'next',
+            label TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(from_task_id, to_task_id)
+          )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_task_links_from ON task_links(from_task_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_task_links_to ON task_links(to_task_id)")
 
         cursor.execute('''
           CREATE TABLE IF NOT EXISTS users (
@@ -973,7 +997,7 @@ class Database:
       logger.error("Queue clear error: %s", exc)
       return 0
 
-  # ── Tasks & Follow-Ups CRUD ───────────────────────────────────────────────
+  # ── Tasks, Visual Flow Links & Follow-Ups CRUD ────────────────────────────
   def add_task(
     self,
     title: str,
@@ -982,25 +1006,194 @@ class Database:
     priority: str = "Normal",
     note: str = "",
     owner_user: str = "",
+    group_name: str = "",
+    lead_name: str = "",
+    pos_x: float | None = None,
+    pos_y: float | None = None,
+    node_color: str = "",
   ) -> int | None:
     clean_title = (title or "").strip()
     if not clean_title:
       return None
     prio = priority if priority in ("Low", "Normal", "High") else "Normal"
+    px = float(pos_x) if pos_x is not None else None
+    py = float(pos_y) if pos_y is not None else None
     try:
       with self._get_connection() as conn:
         cur = conn.execute(
           '''
-          INSERT INTO tasks (title, company, due_date, priority, status, note, owner_user)
-          VALUES (?, ?, ?, ?, 'Pending', ?, ?)
+          INSERT INTO tasks (
+            title, company, due_date, priority, status, note, owner_user,
+            group_name, lead_name, pos_x, pos_y, node_color
+          )
+          VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?)
           ''',
-          (clean_title, (company or "").strip(), (due_date or "").strip(), prio, (note or "").strip(), (owner_user or "").strip()),
+          (
+            clean_title,
+            (company or "").strip(),
+            (due_date or "").strip(),
+            prio,
+            (note or "").strip(),
+            (owner_user or "").strip(),
+            (group_name or "").strip(),
+            (lead_name or "").strip(),
+            px,
+            py,
+            (node_color or "").strip()[:24],
+          ),
         )
         conn.commit()
         return int(cur.lastrowid) if cur.lastrowid is not None else None
     except Exception as exc:
       logger.error("Task insert error: %s", exc)
       return None
+
+  def update_task(self, task_id: int, **fields) -> bool:
+    allowed = {
+      "title",
+      "company",
+      "due_date",
+      "priority",
+      "status",
+      "note",
+      "owner_user",
+      "group_name",
+      "lead_name",
+      "pos_x",
+      "pos_y",
+      "node_color",
+    }
+    sets: list[str] = []
+    params: list = []
+    for k, v in fields.items():
+      if k not in allowed or v is None:
+        continue
+      if k == "priority":
+        val = str(v).strip()
+        val = val if val in ("Low", "Normal", "High") else "Normal"
+      elif k == "status":
+        val = str(v).strip()
+        val = val if val in ("Pending", "In Progress", "Completed") else "Pending"
+      elif k in ("pos_x", "pos_y"):
+        try:
+          val = float(v)
+        except (TypeError, ValueError):
+          continue
+      else:
+        val = str(v).strip()
+        if k == "title" and not val:
+          continue
+        if k == "node_color":
+          val = val[:24]
+      sets.append(f"{k}=?")
+      params.append(val)
+    if not sets:
+      return False
+    params.append(int(task_id))
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE id=?", params)
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Task update error: %s", exc)
+      return False
+
+  def save_task_positions(self, positions: list[dict]) -> int:
+    if not positions:
+      return 0
+    updated = 0
+    try:
+      with self._get_connection() as conn:
+        for item in positions:
+          if not isinstance(item, dict) or item.get("id") is None:
+            continue
+          try:
+            tid = int(item["id"])
+            px = max(0.0, min(8000.0, float(item.get("pos_x", 0))))
+            py = max(0.0, min(8000.0, float(item.get("pos_y", 0))))
+          except (TypeError, ValueError):
+            continue
+          cur = conn.execute("UPDATE tasks SET pos_x=?, pos_y=? WHERE id=?", (px, py, tid))
+          updated += int(cur.rowcount or 0)
+        conn.commit()
+      return updated
+    except Exception as exc:
+      logger.error("Task positions save error: %s", exc)
+      return 0
+
+  def get_task_links(self) -> list[dict]:
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute(
+          '''
+          SELECT l.* FROM task_links l
+          INNER JOIN tasks t1 ON t1.id = l.from_task_id
+          INNER JOIN tasks t2 ON t2.id = l.to_task_id
+          ORDER BY l.id ASC
+          '''
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as exc:
+      logger.error("Task links list error: %s", exc)
+      return []
+
+  def add_task_link(
+    self,
+    from_task_id: int,
+    to_task_id: int,
+    link_type: str = "next",
+    label: str = "",
+  ) -> dict | None:
+    try:
+      src_id = int(from_task_id)
+      dst_id = int(to_task_id)
+    except (TypeError, ValueError):
+      return None
+    if src_id == dst_id:
+      return None
+    clean_type = (link_type or "next").strip().lower()
+    if clean_type not in ("next", "blocks", "related", "handoff"):
+      clean_type = "next"
+    clean_label = (label or "").strip()[:60]
+    try:
+      with self._get_connection() as conn:
+        exists_src = conn.execute("SELECT 1 FROM tasks WHERE id=?", (src_id,)).fetchone()
+        exists_dst = conn.execute("SELECT 1 FROM tasks WHERE id=?", (dst_id,)).fetchone()
+        if not exists_src or not exists_dst:
+          return None
+        dup = conn.execute(
+          "SELECT * FROM task_links WHERE from_task_id=? AND to_task_id=?",
+          (src_id, dst_id),
+        ).fetchone()
+        if dup:
+          conn.execute(
+            "UPDATE task_links SET link_type=?, label=? WHERE id=?",
+            (clean_type, clean_label, int(dup["id"])),
+          )
+          conn.commit()
+          row = conn.execute("SELECT * FROM task_links WHERE id=?", (int(dup["id"]),)).fetchone()
+          return dict(row) if row else None
+        cur = conn.execute(
+          "INSERT INTO task_links (from_task_id, to_task_id, link_type, label) VALUES (?, ?, ?, ?)",
+          (src_id, dst_id, clean_type, clean_label),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM task_links WHERE id=?", (int(cur.lastrowid),)).fetchone()
+        return dict(row) if row else None
+    except Exception as exc:
+      logger.error("Task link insert error: %s", exc)
+      return None
+
+  def delete_task_link(self, link_id: int) -> bool:
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute("DELETE FROM task_links WHERE id=?", (int(link_id),))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Task link delete error: %s", exc)
+      return False
 
   def get_tasks(self, status_filter: str = "") -> list[dict]:
     try:
@@ -1032,8 +1225,10 @@ class Database:
 
   def delete_task(self, task_id: int) -> bool:
     try:
+      tid = int(task_id)
       with self._get_connection() as conn:
-        cur = conn.execute("DELETE FROM tasks WHERE id=?", (int(task_id),))
+        conn.execute("DELETE FROM task_links WHERE from_task_id=? OR to_task_id=?", (tid, tid))
+        cur = conn.execute("DELETE FROM tasks WHERE id=?", (tid,))
         conn.commit()
         return bool(cur.rowcount)
     except Exception as exc:
