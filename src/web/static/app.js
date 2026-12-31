@@ -1873,8 +1873,9 @@
       };
     }
     $("crmAddBtn").onclick = () => $("btnQuickNewLead").click();
-    $("crmExportXlsx").onclick = () => window.open("/api/export/crm.xlsx", "_blank");
-    $("crmExportCsv").onclick = () => window.open("/api/export/crm.csv", "_blank");
+    const grpQuery = () => (state.crmGroupFilter && state.crmGroupFilter !== "All" ? `?group=${encodeURIComponent(state.crmGroupFilter)}` : "");
+    $("crmExportXlsx").onclick = () => window.open(`/api/export/crm.xlsx${grpQuery()}`, "_blank");
+    $("crmExportCsv").onclick = () => window.open(`/api/export/crm.csv${grpQuery()}`, "_blank");
     $("crmExportVcf").onclick = () => window.open("/api/export/contacts.vcf", "_blank");
     $("crmExportJson").onclick = () => window.open("/api/export/crm.json", "_blank");
     $("crmExportAds").onclick = () => window.open("/api/export/ads.csv", "_blank");
@@ -3715,9 +3716,12 @@
     root.innerHTML = `
       <div class="grid-split">
         <div class="card">
-          <div class="card-head">
+          <div class="card-head" style="flex-wrap:wrap;gap:6px">
             <h3 class="card-title">${isTr ? "E-posta Editörü" : "Mail Composer"}</h3>
-            <span class="badge badge-info">${isTr ? "Gönderen:" : "Sender:"} ${esc(prof.smtp_email || (isTr ? "Ayarlardan tanımlayın" : "Configure in Settings"))}</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              ${/^https?:\/\//i.test(prof.webmail_url || "") ? `<a href="${esc(prof.webmail_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${isTr ? "Roundcube'u Aç" : "Open Roundcube"}</a>` : ""}
+              <span class="badge badge-info">${isTr ? "Gönderen:" : "Sender:"} ${esc(prof.smtp_email || (isTr ? "Ayarlardan tanımlayın" : "Configure in Settings"))}</span>
+            </div>
           </div>
           <div class="form-grid">
             <label>${isTr ? "Sektör Şablonu" : "Sector Template"}
@@ -5740,6 +5744,9 @@
               </select>
             </label>
           </div>
+          <label class="full-label">${isTr ? "Roundcube / Webmail Adresi (isteğe bağlı, Mail Stüdyosu'nda kısayol açar)" : "Roundcube / Webmail URL (optional shortcut in Mail Studio)"}
+            <input id="stWebmailUrl" type="url" value="${esc(prof.webmail_url || "")}" placeholder="${isTr ? "https://webmail.alanadiniz.com" : "https://webmail.yourdomain.com"}" />
+          </label>
           <label class="full-label">${isTr ? "E-posta İmza Başlığı" : "Signature Title"}<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
           <label class="full-label">${isTr ? "E-posta İmza Metni" : "Signature Body"}<textarea id="stSigText" rows="3">${esc(prof.signature_text || "")}</textarea></label>
           <div class="toolbar-row" style="margin-top:12px">
@@ -5876,7 +5883,48 @@
             <button id="stProPlanBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("plan_upgrade_btn", "Upgrade / License"))}</button>
             <button id="stToggleLockBtn" class="btn btn-secondary btn-sm" type="button">${esc(auth.auth_required ? tr("settings_toggle_lock_off", "Disable Login Lock") : tr("settings_toggle_lock_on", "Enable Login Lock"))}</button>
             <button id="stRegModeBtn" class="btn btn-secondary btn-sm" type="button">${auth.registration_mode === "admin_only" ? (isTr ? "Kayıt: Sadece Admin" : "Signup: Admin Only") : (isTr ? "Kayıt: Açık" : "Signup: Open")}</button>
+            <button id="stEmailOnlyBtn" class="btn btn-secondary btn-sm" type="button">${auth.email_only_auth ? (isTr ? "Doğrulama: Sadece Yetkili E-posta" : "Auth: Allowlist Only") : (isTr ? "Doğrulama: Standart + E-posta" : "Auth: Password + Email")}</button>
             ${auth.signed_in_user ? `<button id="stSignOutBtn" class="btn btn-danger btn-sm" type="button">${esc(tr("settings_sign_out", "Sign Out"))} (${esc(auth.signed_in_user.username)})</button>` : ""}
+          </div>
+
+          <div class="card card-subtle" style="margin:12px 0">
+            <div class="card-head" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+              <strong style="display:flex;align-items:center">${isTr ? "Yetkili E-posta Giriş Listesi (Ana Admin)" : "Authorized Email Login Allowlist (Admin)"}<button type="button" class="cfg-help-btn" data-tip="${esc(isTr ? "Buraya eklediğiniz e-posta adresleri 'E-posta Doğrulama' sekmesinden 6 haneli tek kullanımlık kod alıp yerel paneli açabilir. Kodların ulaşması için Ayarlar → E-posta bölümünden SMTP / Roundcube ayarlarınızı kaydedin." : "Emails listed here can sign in via the Email Verification tab using a 6-digit single-use code sent through your configured SMTP / Roundcube server.")}" aria-label="?">?</button></strong>
+              <span class="badge badge-info">${(auth.authorized_emails || []).length}</span>
+            </div>
+            <div class="toolbar-row" style="margin-bottom:8px;flex-wrap:wrap">
+              <input id="alEmail" type="email" placeholder="${isTr ? "calisan@sirketiniz.com" : "employee@company.com"}" style="flex:1;min-width:185px" />
+              <input id="alName" type="text" placeholder="${isTr ? "Ad Soyad" : "Full name"}" style="width:140px" />
+              <input id="alDept" type="text" placeholder="${isTr ? "Departman" : "Department"}" style="width:125px" />
+              <select id="alRole" style="width:110px">
+                <option value="member">${isTr ? "Çalışan" : "Member"}</option>
+                <option value="admin">${isTr ? "Yönetici" : "Admin"}</option>
+              </select>
+              <button id="alAddBtn" type="button" class="btn btn-teal btn-sm">${isTr ? "+ E-posta Yetkilendir" : "+ Authorize Email"}</button>
+            </div>
+            ${(auth.authorized_emails || []).length ? `
+              <div class="table-wrap">
+                <table class="op-table">
+                  <thead><tr><th>${isTr ? "E-posta" : "Email"}</th><th>${isTr ? "Rol / Dept" : "Role / Dept"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "İşlem" : "Actions"}</th></tr></thead>
+                  <tbody>
+                    ${(auth.authorized_emails || []).map((em) => {
+                      const stCls = em.status === "active" ? "badge-ok" : (em.status === "revoked" ? "badge-danger" : "badge-info");
+                      const stLbl = em.status === "active" ? (isTr ? "Doğrulandı" : "Verified") : (em.status === "revoked" ? (isTr ? "İptal" : "Revoked") : (isTr ? "Bekliyor" : "Pending"));
+                      return `<tr>
+                        <td><strong>${esc(em.email)}</strong><br/><span class="approval-meta">${esc(em.display_name || "-")}</span></td>
+                        <td>${esc(em.role)} · ${esc(em.department || "General")}</td>
+                        <td><span class="badge ${stCls}">${stLbl}</span></td>
+                        <td><div style="display:flex;gap:4px;flex-wrap:wrap">
+                          <button type="button" class="btn btn-secondary btn-sm al-send-btn" data-email="${esc(em.email)}">${isTr ? "Kod Gönder" : "Send Code"}</button>
+                          <button type="button" class="btn btn-secondary btn-sm al-rev-btn" data-email="${esc(em.email)}" data-next="${em.status === "revoked" ? "pending" : "revoked"}">${em.status === "revoked" ? (isTr ? "Aç" : "Restore") : (isTr ? "İptal" : "Revoke")}</button>
+                          <button type="button" class="btn btn-danger btn-sm al-del-btn" data-email="${esc(em.email)}">${isTr ? "Sil" : "Del"}</button>
+                        </div></td>
+                      </tr>`;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </div>
+            ` : `<div class="approval-meta" style="padding:6px 2px">${isTr ? "Henüz yetkilendirilmiş e-posta yok. Eklediğiniz kişiler sadece doğrulama koduyla giriş yapabilir." : "No authorized emails yet. Add employee emails above for verified OTP sign-in."}</div>`}
           </div>
           ${(auth.users || []).length ? `
             <div class="table-wrap">
@@ -6096,9 +6144,19 @@
         btn.onclick = () => {
           const picked = mailPresets.find((p) => p.id === btn.dataset.preset);
           if (!picked) return;
-          $("stSmtpHost").value = picked.smtp_host || "";
+          let host = picked.smtp_host || "";
+          let imap = picked.imap_host || "";
+          if (picked.id === "roundcube") {
+            const rawDom = (($("stMail").value || "").split("@")[1] || (prof.website || "").replace(/^https?:\/\/(www\.)?/i, "").split("/")[0] || "").trim().toLowerCase();
+            if (rawDom) {
+              host = `mail.${rawDom}`;
+              imap = `mail.${rawDom}`;
+              if ($("stWebmailUrl") && !$("stWebmailUrl").value) $("stWebmailUrl").value = `https://webmail.${rawDom}`;
+            }
+          }
+          $("stSmtpHost").value = host;
           $("stSmtpPort").value = picked.smtp_port || 465;
-          $("stImapHost").value = picked.imap_host || "";
+          $("stImapHost").value = imap;
           showToast(`${picked.label}: ${picked.note || "Preset applied."}`, "info");
         };
       });
@@ -6111,6 +6169,7 @@
             smtp_host: $("stSmtpHost").value,
             smtp_port: Number($("stSmtpPort").value || 465),
             imap_host: $("stImapHost").value,
+            webmail_url: $("stWebmailUrl") ? $("stWebmailUrl").value.trim() : "",
             default_mail_format: $("stMailFmt").value,
             signature_title: $("stSig").value,
             signature_text: $("stSigText").value,
@@ -6298,6 +6357,62 @@
           } catch (e) { showToast(e.message, true); }
         };
       }
+      if ($("stEmailOnlyBtn")) {
+        $("stEmailOnlyBtn").onclick = async () => {
+          try {
+            const res = await apiPost("/api/auth/email-mode", { enabled: !auth.email_only_auth });
+            state.bootstrap.auth = res.auth;
+            showToast(res.email_only_auth ? (isTr ? "Sadece yetkili e-posta ile giriş aktif." : "Authorized-email-only mode enabled.") : (isTr ? "Standart giriş + e-posta doğrulama aktif." : "Standard + email OTP mode enabled."), "success");
+            renderSettings(root);
+          } catch (e) { showToast(e.message, true); }
+        };
+      }
+      if ($("alAddBtn")) {
+        $("alAddBtn").onclick = async () => {
+          const em = ($("alEmail").value || "").trim();
+          if (!em) return;
+          try {
+            const res = await apiPost("/api/auth/allowlist/add", {
+              email: em,
+              display_name: ($("alName").value || "").trim(),
+              department: ($("alDept").value || "General").trim(),
+              role: $("alRole").value || "member",
+            });
+            state.bootstrap.auth = res.auth;
+            showToast(res.message || "Email authorized.", "success");
+            renderSettings(root);
+          } catch (e) { showToast(e.message, true); }
+        };
+      }
+      root.querySelectorAll(".al-send-btn").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const res = await apiPost("/api/auth/email/request-code", { email: b.dataset.email });
+            if (res.smtp_sent) showToast(isTr ? `Doğrulama kodu gönderildi: ${b.dataset.email}` : res.message, "success");
+            else showToast(res.error || (isTr ? "Önce Ayarlar → E-posta / Roundcube SMTP bilgilerini kaydedin." : "Configure SMTP / Roundcube in Settings first."), true);
+          } catch (e) { showToast(e.message, true); }
+        };
+      });
+      root.querySelectorAll(".al-rev-btn").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const res = await apiPost("/api/auth/allowlist/status", { email: b.dataset.email, status: b.dataset.next });
+            state.bootstrap.auth = res.auth;
+            showToast(res.message || "Status updated.", "info");
+            renderSettings(root);
+          } catch (e) { showToast(e.message, true); }
+        };
+      });
+      root.querySelectorAll(".al-del-btn").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const res = await apiPost("/api/auth/allowlist/delete", { email: b.dataset.email });
+            state.bootstrap.auth = res.auth;
+            showToast(isTr ? "Yetki silindi." : "Authorized email removed.", "info");
+            renderSettings(root);
+          } catch (e) { showToast(e.message, true); }
+        };
+      });
       $("stToggleLockBtn").onclick = async () => {
         try {
           const res = await apiPost("/api/auth/lock", { enabled: !auth.auth_required });
@@ -6469,12 +6584,19 @@
 
   function openAuthModal(mode, locked) {
     const isTr = currentLang() === "tr";
-    state.authMode = mode === "register" ? "register" : "login";
-    const isReg = state.authMode === "register";
+    const allowed = mode === "register" || mode === "otp" ? mode : "login";
+    state.authMode = allowed;
+    const isOtp = allowed === "otp";
+    const isReg = allowed === "register";
     const auth = (state.bootstrap && state.bootstrap.auth) || {};
     const plan = auth.plan || { seats_used: 0, seat_limit: 5, tier: "free" };
-    $("authTabLogin").classList.toggle("active", !isReg);
+    if ($("authTabOtp")) $("authTabOtp").classList.toggle("active", isOtp);
+    $("authTabLogin").classList.toggle("active", !isReg && !isOtp);
     $("authTabRegister").classList.toggle("active", isReg);
+    if ($("authOtpWrap")) $("authOtpWrap").style.display = isOtp ? "block" : "none";
+    if ($("authFields")) $("authFields").style.display = isOtp ? "none" : "grid";
+    $("auUsername").required = !isOtp;
+    $("auPassword").required = !isOtp;
     $("auDispWrap").style.display = isReg ? "flex" : "none";
     $("auMailWrap").style.display = isReg ? "flex" : "none";
     if ($("auPhoneWrap")) $("auPhoneWrap").style.display = isReg ? "flex" : "none";
@@ -6484,13 +6606,17 @@
       $("authSeatBanner").style.display = isReg ? "flex" : "none";
       $("authSeatBanner").innerHTML = `<span>${isTr ? "Koltuk Durumu:" : "Seats:"} <strong>${plan.seats_used || 0} / ${plan.seat_limit || 5}</strong></span><span>${plan.tier === "pro" ? "Pro" : (isTr ? "Ücretsiz (Maks 5)" : "Free (Max 5)")}</span>`;
     }
-    $("authSubmitBtn").textContent = isReg ? (isTr ? "Kullanıcı Oluştur" : "Create Operator") : (isTr ? "Giriş Yap" : "Sign In");
+    $("authSubmitBtn").textContent = isOtp
+      ? (isTr ? "Doğrula & Giriş Yap" : "Verify & Sign In")
+      : (isReg ? (isTr ? "Kullanıcı Oluştur" : "Create Operator") : (isTr ? "Giriş Yap" : "Sign In"));
     $("btnCloseAuth").style.display = locked ? "none" : "inline-flex";
     $("authErrorMsg").style.display = "none";
+    if ($("auOtpStatus")) $("auOtpStatus").style.display = "none";
     if (!$("authDialog").open) {
       $("authDialog").showModal();
     }
-    $("auUsername").focus();
+    if (isOtp && $("auOtpEmail")) $("auOtpEmail").focus();
+    else $("auUsername").focus();
   }
 
   function wireGlobalEvents() {
@@ -6660,12 +6786,56 @@
         }
       };
     }
+    if ($("authTabOtp")) $("authTabOtp").onclick = () => openAuthModal("otp", $("btnCloseAuth").style.display === "none");
     $("authTabLogin").onclick = () => openAuthModal("login", $("btnCloseAuth").style.display === "none");
     $("authTabRegister").onclick = () => openAuthModal("register", $("btnCloseAuth").style.display === "none");
     $("btnCloseAuth").onclick = () => $("authDialog").close();
+    if ($("btnOtpSendCode")) {
+      $("btnOtpSendCode").onclick = async () => {
+        const em = ($("auOtpEmail").value || "").trim();
+        const stEl = $("auOtpStatus");
+        if (!em) return;
+        $("authErrorMsg").style.display = "none";
+        if (stEl) { stEl.style.display = "block"; stEl.textContent = currentLang() === "tr" ? "Doğrulama kodu gönderiliyor..." : "Sending verification code..."; }
+        try {
+          const res = await apiPost("/api/auth/email/request-code", { email: em });
+          if (res.smtp_sent) {
+            if (stEl) stEl.textContent = currentLang() === "tr" ? `6 haneli kod ${em} adresine gönderildi (10 dk geçerli).` : `6-digit code sent to ${em} (valid for 10 min).`;
+            if ($("auOtpCode")) $("auOtpCode").focus();
+          } else {
+            if (stEl) stEl.style.display = "none";
+            $("authErrorMsg").textContent = res.error || "SMTP / Roundcube not configured.";
+            $("authErrorMsg").style.display = "block";
+          }
+        } catch (err) {
+          if (stEl) stEl.style.display = "none";
+          $("authErrorMsg").textContent = err.message;
+          $("authErrorMsg").style.display = "block";
+        }
+      };
+    }
     $("authForm").onsubmit = async (ev) => {
       ev.preventDefault();
       $("authErrorMsg").style.display = "none";
+      if (state.authMode === "otp") {
+        try {
+          const res = await apiPost("/api/auth/email/verify-code", {
+            email: $("auOtpEmail").value,
+            code: $("auOtpCode").value,
+            password: $("auOtpNewPass") ? $("auOtpNewPass").value : "",
+          });
+          state.bootstrap = res.bootstrap;
+          $("authForm").reset();
+          $("authDialog").close();
+          showToast(res.message || `Verified as ${res.user.username}.`, "success");
+          updateChrome();
+          renderView();
+        } catch (err) {
+          $("authErrorMsg").textContent = err.message;
+          $("authErrorMsg").style.display = "block";
+        }
+        return;
+      }
       const isReg = state.authMode === "register";
       const endpoint = isReg ? "/api/auth/register" : "/api/auth/login";
       try {

@@ -41,7 +41,12 @@ from src.services.cache import maps_cache
 from src.services.exporter import ExporterService
 from src.services.imap_service import imap_service
 from src.services.lead_scoring import calculate_lead_score, lead_label
-from src.services.mailer import MAIL_PROVIDER_PRESETS, MailerService, resolve_mail_defaults
+from src.services.mailer import (
+    MAIL_PROVIDER_PRESETS,
+    MailerService,
+    resolve_mail_defaults,
+    send_verification_code_email,
+)
 from src.services.integrations_catalog import get_integrations_catalog, send_webhook_test
 from src.services.map_server import (
     OPENFREEMAP_STYLES,
@@ -341,6 +346,8 @@ class Findix24Server:
             "has_users": len(users) > 0,
             "users": users if (not required or user) else [],
             "registration_mode": self.db.get_registration_mode(),
+            "email_only_auth": self.db.is_email_only_auth(),
+            "authorized_emails": self.db.list_authorized_emails() if (not required or (user and user.get("role") == "admin")) else [],
             "plan": self.db.get_plan_state(),
         }
 
@@ -647,8 +654,17 @@ class Findix24Server:
                         mode = query.get("mode", [None])[0]
                         payload = server_ref._build_map_state(mode=mode)
                         self._send_json(200, payload)
+                    elif path == "/api/auth/allowlist":
+                        if auth_info["auth_required"] and (not signed_user or signed_user.get("role") != "admin"):
+                            self._send_json(403, {"error": "Admin privileges required."})
+                        else:
+                            self._send_json(200, {
+                                "email_only_auth": server_ref.db.is_email_only_auth(),
+                                "authorized_emails": server_ref.db.list_authorized_emails(),
+                            }, start_t=t0)
                     elif path == "/api/export/crm.xlsx":
-                        code, data_or_err = server_ref._export_crm_excel_bytes()
+                        grp = (query.get("group", [""])[0] or "").strip()
+                        code, data_or_err = server_ref._export_crm_excel_bytes(group_filter=grp)
                         if code != 200:
                             self._send_json(code, data_or_err)
                         else:
@@ -659,7 +675,8 @@ class Findix24Server:
                                 {"Content-Disposition": 'attachment; filename="findix365_crm_leads.xlsx"'},
                             )
                     elif path == "/api/export/crm.csv":
-                        code, data_or_err = server_ref._export_crm_csv_bytes()
+                        grp = (query.get("group", [""])[0] or "").strip()
+                        code, data_or_err = server_ref._export_crm_csv_bytes(group_filter=grp)
                         if code != 200:
                             self._send_json(code, data_or_err)
                         else:
@@ -891,9 +908,51 @@ class Findix24Server:
 
                     auth_info = server_ref._auth_state(sess_tok)
                     signed_user = auth_info.get("signed_in_user")
-                    public_post = path in ("/api/auth/login", "/api/auth/register", "/api/auth/logout")
+                    public_post = path in (
+                        "/api/auth/login",
+                        "/api/auth/register",
+                        "/api/auth/logout",
+                        "/api/auth/email/request-code",
+                        "/api/auth/email/verify-code",
+                    )
                     if not public_post and auth_info["auth_required"] and not signed_user:
                         self._send_json(401, {"error": "Operator authentication required.", "auth_required": True})
+                        return
+                    if path == "/api/auth/email/request-code":
+                        raw_em = str(body.get("email") or "").strip().lower()
+                        ok, msg, code = server_ref.db.create_email_verification_code(raw_em)
+                        if not ok or not code:
+                            status_c = 429 if msg.startswith("COOLDOWN:") else (403 if msg.startswith("UNAUTHORIZED_EMAIL:") else 400)
+                            self._send_json(status_c, {"ok": False, "error": msg})
+                            return
+                        prof = app_config.active_profile()
+                        sent_ok, sent_msg = send_verification_code_email(
+                            to_email=raw_em,
+                            code=code,
+                            company_name=prof.get("display_name") or app_config.ACTIVE_COMPANY,
+                            profile=prof,
+                        )
+                        if sent_ok:
+                            self._send_json(200, {"ok": True, "smtp_sent": True, "message": sent_msg})
+                        else:
+                            self._send_json(200, {"ok": False, "smtp_sent": False, "code": "SMTP_NOT_READY", "error": sent_msg, "message": sent_msg})
+                        return
+                    if path == "/api/auth/email/verify-code":
+                        ok, msg, usr = server_ref.db.verify_email_code(
+                            email=str(body.get("email") or ""),
+                            code=str(body.get("code") or ""),
+                            new_password=str(body.get("password") or ""),
+                        )
+                        if not ok or not usr:
+                            self._send_json(401, {"ok": False, "error": msg})
+                            return
+                        provision_auto_groups(server_ref.db)
+                        new_tok = server_ref.db.create_session(usr["username"])
+                        self._send_json(
+                            200,
+                            {"ok": True, "message": msg, "user": usr, "bootstrap": server_ref.get_bootstrap(token=new_tok)},
+                            extra_headers={"Set-Cookie": f"findix365_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
+                        )
                         return
                     if path == "/api/auth/login":
                         uname_key = str(body.get("username") or "").strip().lower()
@@ -920,6 +979,10 @@ class Findix24Server:
                         )
                         return
                     if path == "/api/auth/register":
+                        if server_ref.db.is_email_only_auth():
+                            if not signed_user or signed_user.get("role") != "admin":
+                                self._send_json(403, {"ok": False, "error": "Admin email-verification mode is active. Sign in with an authorized email and 6-digit code."})
+                                return
                         reg_mode = server_ref.db.get_registration_mode()
                         if auth_info["has_users"] and (auth_info["auth_required"] or reg_mode == "admin_only"):
                             if not signed_user or signed_user.get("role") != "admin":
@@ -1514,8 +1577,10 @@ class Findix24Server:
             payload["route"] = list(self._last_route_coords)
         return payload
 
-    def _export_crm_excel_bytes(self) -> tuple[int, bytes | dict]:
+    def _export_crm_excel_bytes(self, group_filter: str = "") -> tuple[int, bytes | dict]:
         leads = self.db.get_leads()
+        if group_filter and group_filter != "All":
+            leads = [l for l in leads if (l.get("group_name") or "").strip() == group_filter]
         if not leads:
             return 400, {"error": "No CRM leads available to export."}
         out_dir = Path(get_data_path("exports"))
@@ -1547,8 +1612,10 @@ class Findix24Server:
             pass
         return 200, data
 
-    def _export_crm_csv_bytes(self) -> tuple[int, bytes | dict]:
+    def _export_crm_csv_bytes(self, group_filter: str = "") -> tuple[int, bytes | dict]:
         leads = self.db.get_leads()
+        if group_filter and group_filter != "All":
+            leads = [l for l in leads if (l.get("group_name") or "").strip() == group_filter]
         if not leads:
             return 400, {"error": "No CRM leads available to export."}
         out_dir = Path(get_data_path("exports"))
@@ -2048,6 +2115,43 @@ class Findix24Server:
                 return 403, {"ok": False, "error": "Admin role required to change registration policy."}
             new_mode = self.db.set_registration_mode(str(body.get("mode") or "open"))
             return 200, {"ok": True, "registration_mode": new_mode, "auth": self._auth_state(session_token)}
+
+        if path == "/api/auth/email-mode":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to change email-verification policy."}
+            enabled = self.db.set_email_only_auth(bool(body.get("enabled", False)))
+            return 200, {"ok": True, "email_only_auth": enabled, "auth": self._auth_state(session_token)}
+
+        if path == "/api/auth/allowlist/add":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to authorize emails."}
+            ok, msg, item = self.db.add_authorized_email(
+                email=str(body.get("email") or ""),
+                display_name=str(body.get("display_name") or ""),
+                department=str(body.get("department") or "General"),
+                role=str(body.get("role") or "member"),
+                invited_by=op_user or "admin",
+            )
+            if not ok:
+                if msg.startswith("SEAT_LIMIT_REACHED:"):
+                    return 402, {"ok": False, "code": "SEAT_LIMIT_REACHED", "error": msg, "plan": self.db.get_plan_state()}
+                return 400, {"ok": False, "error": msg}
+            return 200, {"ok": True, "message": msg, "item": item, "auth": self._auth_state(session_token)}
+
+        if path == "/api/auth/allowlist/status":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to modify authorized email status."}
+            ok, msg, item = self.db.set_authorized_email_status(
+                str(body.get("email") or ""),
+                str(body.get("status") or ""),
+            )
+            return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg, "item": item, "auth": self._auth_state(session_token)}
+
+        if path == "/api/auth/allowlist/delete":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to remove authorized emails."}
+            ok = self.db.delete_authorized_email(str(body.get("email") or ""))
+            return (200 if ok else 404), {"ok": ok, "auth": self._auth_state(session_token)}
 
         if path == "/api/plan/activate":
             if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
@@ -2915,7 +3019,7 @@ class Findix24Server:
                 return 404, {"error": f"Profile '{cname}' not found."}
             target = app_config.COMPANY_PROFILES[cname]
             editable = [
-                "display_name", "smtp_email", "smtp_host", "imap_host",
+                "display_name", "smtp_email", "smtp_host", "imap_host", "webmail_url",
                 "phone", "website", "address", "logo_url", "instagram",
                 "color", "signature_title", "default_mail_format", "signature_text",
                 "store_type", "tax_office", "tax_id", "mersis_no", "iban",
