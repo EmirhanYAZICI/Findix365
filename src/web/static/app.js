@@ -58,6 +58,8 @@
     seoActiveSiteId: 0,
     seoLastSiteAudit: null,
     dbBackups: null,
+    dashRange: "all",
+    dashDistMode: "stage",
   };
 
   function tr(key, fallback) {
@@ -551,7 +553,7 @@
       if ($("topbarLogo")) $("topbarLogo").src = logoSrc;
     }
     $("sbCompany").textContent = prof.display_name || comp;
-    $("sbBrandDot").style.background = prof.color || "#06b6d4";
+    if ($("sbBrandDot")) $("sbBrandDot").style.background = prof.color || "#1c788a";
 
     const sel = $("companySwitch");
     sel.innerHTML = Object.keys(bs.profiles || {})
@@ -711,143 +713,571 @@
     updateModuleGuideBar();
   }
 
-  // ── 1. Dashboard ────────────────────────────────────────────
+  // ── 1. Dashboard (Matte Reference Layout + Time-Animated Real-Data Charts) ──
+  function dbInitials(name) {
+    const parts = String(name || "?").trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return "?";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
+  function dbStageTagClass(stage) {
+    const s = String(stage || "New").toLowerCase();
+    if (s.includes("won")) return "t-won";
+    if (s.includes("lost")) return "t-lost";
+    if (s.includes("proposal")) return "t-proposal";
+    if (s.includes("discussion")) return "t-discussion";
+    if (s.includes("interest")) return "t-interested";
+    if (s.includes("follow")) return "t-followup";
+    return "t-new";
+  }
+
+  function dbParseLeadDate(lead) {
+    const raw = String((lead && lead.created_at) || "").trim();
+    if (!raw) return null;
+    const norm = raw.includes("T") ? raw : raw.replace(" ", "T");
+    const dt = new Date(norm);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+
+  function dbFilterByRange(leads, rangeKey) {
+    if (!rangeKey || rangeKey === "all") return leads;
+    const daysMap = { "7d": 7, "30d": 30, "90d": 90, "365d": 365 };
+    const days = daysMap[rangeKey];
+    if (!days) return leads;
+    const cutoff = Date.now() - days * 86400 * 1000;
+    return leads.filter((l) => {
+      const dt = dbParseLeadDate(l);
+      return !dt || dt.getTime() >= cutoff;
+    });
+  }
+
+  function dbBuildChartSeries(leads, stages, isTr) {
+    const dayKeys = new Set();
+    const dated = [];
+    leads.forEach((l) => {
+      const dt = dbParseLeadDate(l);
+      if (dt) {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, "0");
+        const d = String(dt.getDate()).padStart(2, "0");
+        dayKeys.add(`${y}-${m}-${d}`);
+        dated.push({ lead: l, dt, ym: `${y}-${m}`, ymd: `${y}-${m}-${d}` });
+      }
+    });
+
+    // If records span multiple dates, render an honest time-series (monthly or daily buckets).
+    if (dayKeys.size >= 2) {
+      const monthKeys = Array.from(new Set(dated.map((x) => x.ym))).sort();
+      const useDaily = monthKeys.length < 3 || state.dashRange === "7d" || state.dashRange === "30d";
+      const map = new Map();
+      dated.forEach((x) => {
+        const k = useDaily ? x.ymd : x.ym;
+        map.set(k, (map.get(k) || 0) + 1);
+      });
+      const keys = Array.from(map.keys()).sort().slice(-12);
+      const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const monthsTr = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+      const mNames = isTr ? monthsTr : monthsEn;
+      let running = 0;
+      const points = keys.map((k) => {
+        const val = map.get(k) || 0;
+        running += val;
+        const parts = k.split("-");
+        const lbl = useDaily
+          ? `${parts[2]} ${mNames[Math.max(0, Number(parts[1]) - 1)] || ""}`
+          : `${mNames[Math.max(0, Number(parts[1]) - 1)] || parts[1]} ${parts[0].slice(2)}`;
+        return { label: lbl, value: val, trend: running };
+      });
+      return { mode: "time", points };
+    }
+
+    // Single-day batch or empty DB: show honest stage volume sequence (never invent historical bars).
+    let running = 0;
+    const points = stages.map((st) => {
+      const val = leads.filter((l) => (l.stage || "New") === st).length;
+      running += val;
+      const rawLbl = stageLabel(st);
+      const shortLbl = rawLbl.length > 10 ? rawLbl.slice(0, 9) + "." : rawLbl;
+      return { label: shortLbl, fullLabel: rawLbl, value: val, trend: running };
+    });
+    return { mode: "stage", points };
+  }
+
   function renderDashboard(root) {
     const bs = state.bootstrap;
-    const leads = filteredLeads();
-    const hotCount = leads.filter((l) => Number(l.score || 0) >= 70).length;
-    const emailReady = leads.filter((l) => (l.email || "").trim()).length;
-    const qCounts = (bs.queue_status && bs.queue_status.counts) || {};
-    const openTasks = (bs.tasks || []).filter((t) => t.status !== "Completed");
+    const isTr = currentLang() === "tr";
+    const allLeads = filteredLeads();
+    const leads = dbFilterByRange(allLeads, state.dashRange);
+    const stages = bs.stages || ["New", "Interested", "In Discussion", "Proposal Sent", "Follow-Up", "Won", "Lost"];
+    const calmStagePalette = {
+      New: "#6b7d96",
+      Interested: "#3e6b9c",
+      "In Discussion": "#2a7d8a",
+      "Proposal Sent": "#52628f",
+      "Follow-Up": "#486a87",
+      Won: "#2b7a62",
+      Lost: "#8c5263",
+    };
+    const stageColor = (st) => calmStagePalette[st] || "#5a6e85";
 
-    const stageCounts = (bs.stages || []).map((st) => ({
+    const hotCount = leads.filter((l) => Number(l.score || 0) >= 70).length;
+    const activeDeals = leads.filter((l) => (l.stage || "New") !== "Lost");
+    const wonLeads = leads.filter((l) => (l.stage || "New") === "Won");
+    const pipelineValue = activeDeals.reduce((sum, l) => sum + Number(l.estimated_value || 0), 0);
+    const wonValue = wonLeads.reduce((sum, l) => sum + Number(l.estimated_value || 0), 0);
+    const totalPct = allLeads.length ? Math.round((leads.length / allLeads.length) * 100) : 0;
+    const hotPct = leads.length ? Math.round((hotCount / leads.length) * 100) : 0;
+    const winPct = leads.length ? Math.round((wonLeads.length / leads.length) * 100) : 0;
+
+    // Operator avatar dots (real users or active company initials)
+    const users = (bs.auth && Array.isArray(bs.auth.users) && bs.auth.users.length)
+      ? bs.auth.users.slice(0, 3)
+      : [{ display_name: bs.active_company || "FX", username: "admin" }];
+
+    // Recent Leads (5 latest by id desc)
+    const recentLeads = leads.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, 5);
+    const recentDeals = leads.slice().sort((a, b) => {
+      const va = Number(a.estimated_value || 0);
+      const vb = Number(b.estimated_value || 0);
+      if (vb !== va) return vb - va;
+      return Number(b.score || 0) - Number(a.score || 0);
+    }).slice(0, 5);
+
+    // Stage counts for pipeline card
+    const stageCounts = stages.map((st) => ({
       stage: st,
       count: leads.filter((l) => (l.stage || "New") === st).length,
-      color: (bs.stage_colors || {})[st] || "#64748b",
+      color: stageColor(st),
     }));
-    const maxCount = Math.max(1, ...stageCounts.map((s) => s.count));
+    const pipeTotal = Math.max(1, stageCounts.reduce((a, b) => a + b.count, 0));
+
+    // Chart Series (time-series when >= 2 days exist, honest stage sequence otherwise)
+    const series = dbBuildChartSeries(leads, stages, isTr);
+    const maxVal = Math.max(1, ...series.points.map((p) => p.value));
+    const maxTrend = Math.max(1, ...series.points.map((p) => p.trend));
+    const svgW = 640;
+    const svgH = 224;
+    const padL = 34;
+    const padR = 16;
+    const padT = 18;
+    const padB = 34;
+    const plotW = svgW - padL - padR;
+    const plotH = svgH - padT - padB;
+    const stepX = plotW / Math.max(1, series.points.length);
+    const barW = Math.min(34, Math.max(12, stepX * 0.56));
+
+    const tickMax = maxVal <= 4 ? maxVal : (Math.ceil(maxVal / 4) * 4);
+    const yTickVals = maxVal <= 4
+      ? Array.from({ length: maxVal + 1 }, (_, i) => i)
+      : [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(tickMax * t));
+    const gridSvg = yTickVals
+      .map((val) => {
+        const frac = tickMax > 0 ? (val / tickMax) : 0;
+        const y = padT + plotH * (1 - frac);
+        return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${svgW - padR}" y2="${y.toFixed(1)}" stroke="#e9eef4" stroke-dasharray="3 3" />` +
+          `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#64748b">${val}</text>`;
+      })
+      .join("");
+
+    const barsSvg = series.points
+      .map((p, i) => {
+        const cx = padL + stepX * i + stepX / 2;
+        const h = Math.max(p.value > 0 ? 6 : 2, (p.value / Math.max(1, tickMax)) * plotH);
+        const y = padT + plotH - h;
+        const x = cx - barW / 2;
+        const delay = i * 45;
+        const fullLbl = p.fullLabel || p.label;
+        return `<rect class="db-bar" data-idx="${i}" data-lbl="${esc(fullLbl)}" data-val="${p.value}" data-trend="${p.trend}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="5" fill="url(#fxBarGrad)" style="transition-delay:${delay}ms" />` +
+          `<text x="${cx.toFixed(1)}" y="${(svgH - 12).toFixed(1)}" text-anchor="middle" font-size="10.5" fill="#64748b">${esc(p.label)}</text>`;
+      })
+      .join("");
+
+    const trendPts = series.points.map((p, i) => {
+      const cx = padL + stepX * i + stepX / 2;
+      const ty = padT + plotH - (p.trend / maxTrend) * plotH * 0.92;
+      return { cx, ty, p, i };
+    });
+    const trendD = trendPts.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.cx.toFixed(1)},${pt.ty.toFixed(1)}`).join(" ");
+    const dotsSvg = trendPts
+      .map((pt) => `<circle class="db-trend-dot" cx="${pt.cx.toFixed(1)}" cy="${pt.ty.toFixed(1)}" r="3.2" fill="#ffffff" stroke="#1c3f6e" stroke-width="2" style="transition-delay:${250 + pt.i * 55}ms" />`)
+      .join("");
+
+    // Donut Distribution (Stage vs Source)
+    const distPalette = ["#1a365d", "#3e6b9c", "#2a7d8a", "#2f7d68", "#5b6290", "#6b7f96", "#8c5263"];
+    let distItems = [];
+    if (state.dashDistMode === "source") {
+      const srcMap = new Map();
+      leads.forEach((l) => {
+        const key = (l.group_name || l.source || "").trim() || tr("db_src_manual", "Direct / Manual");
+        srcMap.set(key, (srcMap.get(key) || 0) + 1);
+      });
+      distItems = Array.from(srcMap.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([label, count], idx) => ({ label, count, color: distPalette[idx % distPalette.length] }));
+    } else {
+      distItems = stageCounts
+        .filter((s) => s.count > 0)
+        .map((s) => ({ label: stageLabel(s.stage), count: s.count, color: s.color }));
+    }
+    const distSum = Math.max(1, distItems.reduce((a, b) => a + b.count, 0));
+    const donutR = 64;
+    const donutC = 2 * Math.PI * donutR;
+    let offset = 0;
+    const donutSlices = distItems.map((it, idx) => {
+      const frac = it.count / distSum;
+      const segLen = Math.max(0, frac * donutC - (distItems.length > 1 ? 3 : 0));
+      const pct = Math.round(frac * 100);
+      const html = `<circle class="db-donut-seg" data-didx="${idx}" data-pct="${pct}" data-lbl="${esc(it.label)}" cx="90" cy="90" r="${donutR}" stroke="${it.color}" stroke-dasharray="0 ${donutC.toFixed(1)}" data-target-dash="${segLen.toFixed(1)} ${donutC.toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}" />`;
+      offset += frac * donutC;
+      return html;
+    }).join("");
+    const topDist = distItems[0] || { label: tr("db_dist_stage", "Stage"), count: 0 };
+    const topDistPct = distItems.length ? Math.round((topDist.count / distSum) * 100) : 0;
 
     root.innerHTML = `
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-label">${esc(tr("kpi_total_leads", "Total Leads"))}</div>
-          <div class="kpi-value">${leads.length}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">${esc(tr("kpi_hot_leads", "Hot Leads (70+)"))}</div>
-          <div class="kpi-value">${hotCount}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">${esc(tr("kpi_verified_email", "With Verified Email"))}</div>
-          <div class="kpi-value">${emailReady}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">${esc(tr("kpi_sent_today", "Sent Today"))}</div>
-          <div class="kpi-value">${bs.sent_today || 0}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">${esc(tr("kpi_queued_outbox", "Queued Outbox"))}</div>
-          <div class="kpi-value">${qCounts.pending || 0}</div>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">${esc(tr("dash_pipeline_dist", "Pipeline Stage Distribution"))}</h3>
-            <button id="dashGoCrm" class="btn btn-secondary btn-sm" type="button">${esc(tr("dash_open_crm", "Open CRM Board"))}</button>
+      <div class="db-head">
+        <h1 class="db-title">${esc(tr("db_title", "CRM Dashboard"))}</h1>
+        <div class="db-actions">
+          <div class="db-op-stack" aria-label="Workspace operators">
+            ${users.map((u, idx) => `<span class="db-op-dot ${idx === 1 ? "tone-1" : (idx === 2 ? "tone-2" : "")}" title="${esc(u.display_name || u.username || "")}">${esc(dbInitials(u.display_name || u.username || "FX"))}</span>`).join("")}
+            <button type="button" id="dbQuickAddBtn" class="db-op-dot plus" title="${esc(tr("btn_new_lead", "+ New Lead"))}">+</button>
           </div>
-          <div>
-            ${stageCounts
-              .map((s) => {
-                const pct = Math.round((s.count / maxCount) * 100);
-                return `<div class="meter-row">
-                  <div class="meter-head"><span>${esc(stageLabel(s.stage))}</span><strong>${s.count}</strong></div>
-                  <div class="meter-track"><div class="meter-fill" style="width:${pct}%;background:${s.color}"></div></div>
-                </div>`;
-              })
-              .join("")}
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">${esc(tr("dash_priority_tasks", "Priority Follow-Up Tasks"))}</h3>
-            <div class="toolbar-row">
-              <button id="dashGoTeam" class="btn btn-secondary btn-sm" type="button">${esc(tr("nav_team", "Team Chat"))}</button>
-              <button id="dashGoTasks" class="btn btn-secondary btn-sm" type="button">${esc(tr("dash_manage_tasks", "Manage Tasks"))} (${openTasks.length})</button>
+          <select id="dashRangeSelect" class="db-range-select" aria-label="Dashboard timeframe">
+            <option value="7d" ${state.dashRange === "7d" ? "selected" : ""}>${esc(tr("db_range_7d", "Last 7 Days"))}</option>
+            <option value="30d" ${state.dashRange === "30d" ? "selected" : ""}>${esc(tr("db_range_30d", "Last 30 Days"))}</option>
+            <option value="90d" ${state.dashRange === "90d" ? "selected" : ""}>${esc(tr("db_range_90d", "Last 90 Days"))}</option>
+            <option value="365d" ${state.dashRange === "365d" ? "selected" : ""}>${esc(tr("db_range_365d", "This Year"))}</option>
+            <option value="all" ${state.dashRange === "all" ? "selected" : ""}>${esc(tr("db_range_all", "All Time"))}</option>
+          </select>
+          <div class="db-export-wrap">
+            <button id="dashExportBtn" type="button" class="btn btn-secondary btn-sm">${esc(tr("db_export", "Export"))} &#9662;</button>
+            <div id="dashExportMenu" class="db-export-menu" hidden>
+              <button type="button" data-exp="/api/export/crm.csv">${esc(tr("db_export_csv", "Export CSV"))}</button>
+              <button type="button" data-exp="/api/export/crm.xlsx">${esc(tr("db_export_xlsx", "Export XLSX"))}</button>
+              <button type="button" data-exp="/api/export/crm.json">${esc(tr("db_export_json", "Export JSON"))}</button>
+              <button type="button" data-exp="/api/export/database.db">${esc(tr("db_export_db", "SQLite Backup (.db)"))}</button>
             </div>
           </div>
-          ${
-            openTasks.length
-              ? `<div class="rec-list">${openTasks
-                  .slice(0, 6)
-                  .map(
-                    (t) => `<div class="approval-item">
-                      <div>
-                        <div class="approval-title">${esc(t.title)}</div>
-                        <div class="approval-meta">${esc(t.company || tr("dash_general", "General"))} ${t.due_date ? `- ${esc(tr("dash_due_prefix", "Due"))} ` + esc(t.due_date) : ""}</div>
-                      </div>
-                      <span class="badge ${t.priority === "High" ? "badge-danger" : (t.priority === "Low" ? "badge-muted" : "badge-info")}">${esc(prioLabel(t.priority))}</span>
-                    </div>`
-                  )
-                  .join("")}</div>`
-              : `<div class="empty-box">${esc(tr("dash_no_tasks", "No pending tasks."))}</div>`
-          }
         </div>
       </div>
 
-      <div class="card" style="margin-top:16px">
-        <div class="card-head">
-          <h3 class="card-title">${esc(tr("dash_top_prospects", "Top Qualified Prospects"))}</h3>
-          <div class="toolbar-row">
-            <button id="dashGoMail" class="btn btn-primary btn-sm" type="button">${esc(tr("dash_open_mail", "Open Mail Studio"))}</button>
-            <button id="dashGoMap" class="btn btn-secondary btn-sm" type="button">${esc(tr("dash_open_map", "Open 3D Territory Map"))}</button>
+      <div class="db-kpi-grid">
+        <div class="db-kpi-card">
+          <div class="db-kpi-top">
+            <div>
+              <div class="db-kpi-lbl">${esc(tr("kpi_total_leads", "Total Leads"))}</div>
+              <div class="db-kpi-val">${leads.length}</div>
+            </div>
+            <span class="db-kpi-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
           </div>
+          <div class="db-kpi-track"><div class="db-kpi-fill" data-target-w="${totalPct}%" style="background:#1a365d"></div></div>
+          <div class="db-kpi-foot"><span class="db-kpi-delta neutral">${totalPct}%</span><span>${esc(tr("db_kpi_of_total", "of total"))} (${allLeads.length})</span></div>
         </div>
-        <div class="table-wrap">
-          <table class="bx-table">
-            <thead>
-              <tr>
-                <th>${esc(tr("th_business", "Business"))}</th>
-                <th>${esc(tr("th_stage", "Stage"))}</th>
-                <th>${esc(tr("th_score", "Score"))}</th>
-                <th>${esc(tr("th_email", "Email"))}</th>
-                <th>${esc(tr("th_website", "Website"))}</th>
-                <th>${esc(tr("th_action", "Action"))}</th>
-              </tr>
-            </thead>
-            <tbody>
+
+        <div class="db-kpi-card">
+          <div class="db-kpi-top">
+            <div>
+              <div class="db-kpi-lbl">${esc(tr("kpi_hot_leads", "Hot Leads (70+)"))}</div>
+              <div class="db-kpi-val">${hotCount}</div>
+            </div>
+            <span class="db-kpi-icon tone-blue" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+          </div>
+          <div class="db-kpi-track"><div class="db-kpi-fill" data-target-w="${hotPct}%" style="background:#3e6b9c"></div></div>
+          <div class="db-kpi-foot"><span class="db-kpi-delta neutral">${hotPct}%</span><span>${esc(tr("db_kpi_in_range", "in period"))}</span></div>
+        </div>
+
+        <div class="db-kpi-card">
+          <div class="db-kpi-top">
+            <div>
+              <div class="db-kpi-lbl">${esc(tr("db_kpi_opps", "Pipeline Value"))}</div>
+              <div class="db-kpi-val">${esc(formatUsd(pipelineValue))}</div>
+            </div>
+            <span class="db-kpi-icon tone-teal" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+            </span>
+          </div>
+          <div class="db-kpi-track"><div class="db-kpi-fill" data-target-w="${leads.length ? Math.round((activeDeals.length / leads.length) * 100) : 0}%" style="background:#2a7d8a"></div></div>
+          <div class="db-kpi-foot"><span class="db-kpi-delta neutral">${activeDeals.length}</span><span>${esc(tr("db_kpi_active_deals", "active deals"))}</span></div>
+        </div>
+
+        <div class="db-kpi-card">
+          <div class="db-kpi-top">
+            <div>
+              <div class="db-kpi-lbl">${esc(tr("db_kpi_won", "Closed Won"))}</div>
+              <div class="db-kpi-val">${wonValue > 0 ? esc(formatUsd(wonValue)) : wonLeads.length}</div>
+            </div>
+            <span class="db-kpi-icon tone-sage" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            </span>
+          </div>
+          <div class="db-kpi-track"><div class="db-kpi-fill" data-target-w="${winPct}%" style="background:#2f7d68"></div></div>
+          <div class="db-kpi-foot"><span class="db-kpi-delta">${winPct}%</span><span>${esc(tr("db_kpi_win_rate", "win rate"))}</span></div>
+        </div>
+      </div>
+
+      <div class="db-row-5-7">
+        <section class="db-card">
+          <div class="db-card-head">
+            <h2 class="db-card-title">${esc(tr("db_recent_leads", "Recent Leads"))}</h2>
+            <button id="dashViewAllLeads" type="button" class="db-view-btn">${esc(tr("db_view_all", "View All"))} &rsaquo;</button>
+          </div>
+          <div class="db-lead-list">
+            ${
+              recentLeads.length
+                ? recentLeads.map((l, idx) => `
+                  <div class="db-lead-row dash-open-lead" data-bname="${esc(l.business_name)}" tabindex="0" role="button">
+                    <span class="db-avatar ${idx % 4 === 1 ? "t1" : (idx % 4 === 2 ? "t2" : (idx % 4 === 3 ? "t3" : ""))}">${esc(dbInitials(l.business_name))}</span>
+                    <div style="min-width:0">
+                      <div class="db-lead-id">#LED${String(l.id || idx + 1).padStart(4, "0")}</div>
+                      <div class="db-lead-name">${esc(l.business_name)}</div>
+                    </div>
+                    <div style="min-width:0">
+                      <div class="db-lead-owner-lbl">${esc(tr("db_lead_owner", "Stage / Owner"))}</div>
+                      <div class="db-lead-owner">${esc(l.owner_user || bs.active_company || tr("db_unassigned", "Workspace"))}</div>
+                    </div>
+                    <span class="db-tag ${dbStageTagClass(l.stage)}">${esc(stageLabel(l.stage || "New"))}</span>
+                  </div>`).join("")
+                : `<div class="empty-box">${esc(tr("dash_empty_leads", "No leads found yet."))}</div>`
+            }
+          </div>
+        </section>
+
+        <section class="db-card" id="dbLeadsChartCard">
+          <div class="db-card-head">
+            <div>
+              <h2 class="db-card-title">${esc(tr("db_leads_gen", "Leads Generated"))}</h2>
+              <div class="db-card-sub">${esc(series.mode === "time" ? tr("db_leads_gen_sub_time", "Records over time (SQLite)") : tr("db_leads_gen_sub_stage", "Distribution by stage (single-day batch)"))}</div>
+            </div>
+            <span class="db-count-chip">${leads.length}</span>
+          </div>
+          <div class="db-chart-wrap">
+            <div id="dbChartTip" class="db-chart-tip"></div>
+            <svg class="db-chart-svg" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="${esc(tr("db_leads_gen", "Leads Generated"))}">
+              <defs>
+                <linearGradient id="fxBarGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#2a7d8a" stop-opacity="0.9" />
+                  <stop offset="100%" stop-color="#2a7d8a" stop-opacity="0.18" />
+                </linearGradient>
+              </defs>
+              ${gridSvg}
+              ${barsSvg}
+              ${trendPts.length > 1 ? `<path class="db-trend-line" d="${trendD}" />` : ""}
+              ${dotsSvg}
+            </svg>
+            <div class="db-chart-legend">
+              <span><span class="db-leg-swatch" style="background:#2a7d8a"></span>${esc(tr("db_leg_bars", "Volume"))}</span>
+              <span><span class="db-leg-swatch" style="background:#1c3f6e"></span>${esc(tr("db_leg_trend", "Cumulative Trend"))}</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="db-row-8-4">
+        <section class="db-card">
+          <div class="db-card-head">
+            <h2 class="db-card-title">${esc(tr("db_recent_deals", "Recent Deals"))}</h2>
+            <button id="dashViewAllDeals" type="button" class="db-view-btn">${esc(tr("db_view_all", "View All"))} &rsaquo;</button>
+          </div>
+          <div class="table-wrap">
+            <table class="db-table">
+              <thead>
+                <tr>
+                  <th>${esc(tr("db_col_id", "ID"))}</th>
+                  <th>${esc(tr("db_col_deal", "Deal Name"))}</th>
+                  <th>${esc(tr("db_col_stage", "Stage"))}</th>
+                  <th>${esc(tr("db_col_prob", "Score / Prob."))}</th>
+                  <th>${esc(tr("db_col_value", "Value"))}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  recentDeals.length
+                    ? recentDeals.map((l, idx) => `
+                      <tr class="dash-open-lead" data-bname="${esc(l.business_name)}">
+                        <td class="db-id-cell">#DEL${String(l.id || idx + 1).padStart(4, "0")}</td>
+                        <td><strong>${esc(l.business_name)}</strong></td>
+                        <td><span class="db-tag ${dbStageTagClass(l.stage)}">${esc(stageLabel(l.stage || "New"))}</span></td>
+                        <td style="font-variant-numeric:tabular-nums">${Math.min(100, Math.max(0, Number(l.score || 0)))}%</td>
+                        <td style="font-variant-numeric:tabular-nums">${Number(l.estimated_value || 0) > 0 ? esc(formatUsd(l.estimated_value)) : "-"}</td>
+                      </tr>`).join("")
+                    : `<tr><td colspan="5">${esc(tr("dash_empty_leads", "No leads found yet."))}</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="db-card">
+          <div class="db-card-head">
+            <h2 class="db-card-title">${esc(tr("db_deals_pipeline", "Deals Pipeline"))}</h2>
+            <span class="db-count-chip">${leads.length}</span>
+          </div>
+          <div class="db-pipe-stack" aria-label="Pipeline distribution bar">
+            ${stageCounts.filter((s) => s.count > 0).map((s) => `<div class="db-pipe-seg" data-target-w="${Math.max(4, (s.count / pipeTotal) * 100).toFixed(1)}%" style="background:${s.color}" title="${esc(stageLabel(s.stage))}: ${s.count}"></div>`).join("")}
+          </div>
+          <div class="db-pipe-list">
+            ${stageCounts.map((s) => `
+              <div class="db-pipe-row">
+                <span class="db-pipe-left"><span class="db-dot" style="background:${s.color}"></span><span>${esc(stageLabel(s.stage))}</span></span>
+                <span class="db-count-chip">${s.count}</span>
+              </div>`).join("")}
+          </div>
+        </section>
+      </div>
+
+      <div class="db-row-5-7">
+        <section class="db-card">
+          <div class="db-card-head">
+            <h2 class="db-card-title">${esc(tr("db_dist_title", "Lead Distribution"))}</h2>
+            <div class="db-mode-toggle" role="group">
+              <button type="button" data-dmode="stage" class="${state.dashDistMode === "stage" ? "active" : ""}">${esc(tr("db_dist_stage", "Stage"))}</button>
+              <button type="button" data-dmode="source" class="${state.dashDistMode === "source" ? "active" : ""}">${esc(tr("db_dist_source", "Source"))}</button>
+            </div>
+          </div>
+          <div class="db-donut-layout">
+            <div class="db-donut-box">
+              <svg class="db-donut-svg" viewBox="0 0 180 180" role="img" aria-label="${esc(tr("db_dist_title", "Lead Distribution"))}">
+                <circle cx="90" cy="90" r="${donutR}" fill="none" stroke="#f1f5f9" stroke-width="22" />
+                ${donutSlices}
+              </svg>
+              <div class="db-donut-center">
+                <div id="dbDonutPct" class="db-donut-pct">${topDistPct}%</div>
+                <div id="dbDonutLbl" class="db-donut-lbl">${esc(topDist.label)}</div>
+              </div>
+            </div>
+            <div class="db-donut-legend">
               ${
-                leads
-                  .slice()
-                  .sort((a, b) => (b.score || 0) - (a.score || 0))
-                  .slice(0, 8)
-                  .map(
-                    (l) => `<tr>
-                      <td><strong>${esc(l.business_name)}</strong></td>
-                      <td>${stageBadge(l.stage)}</td>
-                      <td>${scoreBadge(l.score)}</td>
-                      <td>${esc(l.email || "-")}</td>
-                      <td>${esc(l.website || "-")}</td>
-                      <td><button type="button" class="btn btn-secondary btn-sm dash-open-lead" data-bname="${esc(l.business_name)}">${esc(tr("crm_inspect", "Inspect"))}</button></td>
-                    </tr>`
-                  )
-                  .join("") || `<tr><td colspan="6">${esc(tr("dash_empty_leads", "No leads found yet."))}</td></tr>`
+                distItems.length
+                  ? distItems.map((it, idx) => {
+                      const pct = Math.round((it.count / distSum) * 100);
+                      return `<div class="db-donut-leg-row" data-didx="${idx}" data-pct="${pct}" data-lbl="${esc(it.label)}">
+                        <span class="db-pipe-left"><span class="db-dot" style="background:${it.color}"></span><span>${esc(it.label)}</span></span>
+                        <strong>${pct}%</strong>
+                      </div>`;
+                    }).join("")
+                  : `<div class="empty-box">${esc(tr("dash_empty_leads", "No leads yet."))}</div>`
               }
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="db-card">
+          <div class="db-card-head">
+            <h2 class="db-card-title">${esc(tr("db_recent_contacts", "Recent Contacts"))}</h2>
+            <button id="dashViewAllContacts" type="button" class="db-view-btn">${esc(tr("db_view_all", "View All"))} &rsaquo;</button>
+          </div>
+          <div class="table-wrap">
+            <table class="db-table">
+              <thead>
+                <tr>
+                  <th>${esc(tr("db_col_id", "ID"))}</th>
+                  <th>${esc(tr("db_col_contact", "Contact"))}</th>
+                  <th>${esc(tr("db_col_phone", "Phone / Email"))}</th>
+                  <th>${esc(tr("db_col_status", "Status"))}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  recentLeads.length
+                    ? recentLeads.map((l, idx) => {
+                        const hasEmail = !!(l.email || "").trim();
+                        const hasPhone = !!(l.phone || "").trim();
+                        const stCls = hasEmail ? "t-won" : (hasPhone ? "t-interested" : "t-lost");
+                        const stTxt = hasEmail ? tr("db_status_verified", "Verified") : (hasPhone ? tr("db_status_active", "Active") : tr("db_status_missing", "No Contact"));
+                        return `<tr class="dash-open-lead" data-bname="${esc(l.business_name)}">
+                          <td class="db-id-cell">#CON${String(l.id || idx + 1).padStart(4, "0")}</td>
+                          <td>
+                            <div class="db-contact-cell">
+                              <span class="db-avatar ${idx % 4 === 1 ? "t1" : (idx % 4 === 2 ? "t2" : (idx % 4 === 3 ? "t3" : ""))}">${esc(dbInitials(l.business_name))}</span>
+                              <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.business_name)}</strong>
+                            </div>
+                          </td>
+                          <td style="font-variant-numeric:tabular-nums">${esc(l.phone || l.email || "-")}</td>
+                          <td><span class="db-tag ${stCls}">${esc(stTxt)}</span></td>
+                        </tr>`;
+                      }).join("")
+                    : `<tr><td colspan="4">${esc(tr("dash_empty_leads", "No leads found yet."))}</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
     `;
 
-    $("dashGoCrm").onclick = () => navigate("crm");
-    $("dashGoTeam").onclick = () => navigate("team");
-    $("dashGoTasks").onclick = () => navigate("tasks");
-    $("dashGoMail").onclick = () => navigate("mail");
-    $("dashGoMap").onclick = () => navigate("map");
-    root.querySelectorAll(".dash-open-lead").forEach((b) => {
-      b.onclick = () => openDrawer(b.dataset.bname);
+    // Wire interactions
+    const rangeSel = $("dashRangeSelect");
+    if (rangeSel) rangeSel.onchange = () => { state.dashRange = rangeSel.value; renderDashboard(root); };
+    const quickAdd = $("dbQuickAddBtn");
+    if (quickAdd) quickAdd.onclick = () => $("btnQuickNewLead").click();
+
+    const expBtn = $("dashExportBtn");
+    const expMenu = $("dashExportMenu");
+    if (expBtn && expMenu) {
+      expBtn.onclick = (ev) => { ev.stopPropagation(); expMenu.hidden = !expMenu.hidden; };
+      expMenu.querySelectorAll("[data-exp]").forEach((btn) => {
+        btn.onclick = () => { expMenu.hidden = true; window.location.href = btn.dataset.exp; };
+      });
+    }
+
+    $("dashViewAllLeads").onclick = () => { state.crmMode = "list"; navigate("crm"); };
+    $("dashViewAllDeals").onclick = () => { state.crmMode = "kanban"; navigate("crm"); };
+    $("dashViewAllContacts").onclick = () => { state.crmMode = "list"; navigate("crm"); };
+
+    root.querySelectorAll("[data-dmode]").forEach((btn) => {
+      btn.onclick = () => { state.dashDistMode = btn.dataset.dmode; renderDashboard(root); };
+    });
+
+    root.querySelectorAll(".dash-open-lead").forEach((el) => {
+      el.onclick = () => openDrawer(el.dataset.bname);
+      el.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openDrawer(el.dataset.bname); } };
+    });
+
+    // Bar chart hover tooltip
+    const tip = $("dbChartTip");
+    const chartCard = $("dbLeadsChartCard");
+    if (tip && chartCard) {
+      root.querySelectorAll(".db-bar").forEach((bar) => {
+        bar.addEventListener("mouseenter", () => {
+          const rect = bar.getBoundingClientRect();
+          const wrapRect = bar.closest(".db-chart-wrap").getBoundingClientRect();
+          tip.textContent = `${bar.dataset.lbl}: ${bar.dataset.val} (${isTr ? "Kümülatif" : "Cum."} ${bar.dataset.trend})`;
+          tip.style.left = `${rect.left - wrapRect.left + rect.width / 2}px`;
+          tip.style.top = `${Math.max(12, rect.top - wrapRect.top)}px`;
+          tip.classList.add("visible");
+        });
+        bar.addEventListener("mouseleave", () => tip.classList.remove("visible"));
+      });
+    }
+
+    // Donut hover updates center figure
+    const dPct = $("dbDonutPct");
+    const dLbl = $("dbDonutLbl");
+    if (dPct && dLbl) {
+      const resetDonut = () => { dPct.textContent = `${topDistPct}%`; dLbl.textContent = topDist.label; };
+      root.querySelectorAll("[data-didx]").forEach((el) => {
+        el.addEventListener("mouseenter", () => { dPct.textContent = `${el.dataset.pct}%`; dLbl.textContent = el.dataset.lbl; });
+        el.addEventListener("mouseleave", resetDonut);
+      });
+    }
+
+    // Trigger smooth entrance animations on next paint
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (chartCard) chartCard.classList.add("db-chart-ready");
+        root.querySelectorAll(".db-kpi-fill, .db-pipe-seg").forEach((el) => {
+          if (el.dataset.targetW) el.style.width = el.dataset.targetW;
+        });
+        root.querySelectorAll(".db-donut-seg").forEach((el) => {
+          if (el.dataset.targetDash) el.setAttribute("stroke-dasharray", el.dataset.targetDash);
+        });
+      });
     });
   }
 
@@ -6003,6 +6433,25 @@
         showToast(err.message, true);
       }
     };
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+        const s = $("globalSearch");
+        if (s) {
+          ev.preventDefault();
+          s.focus();
+          s.select();
+        }
+      } else if (ev.key === "Escape") {
+        const menu = $("dashExportMenu");
+        if (menu) menu.hidden = true;
+      }
+    });
+    document.addEventListener("click", (ev) => {
+      const menu = $("dashExportMenu");
+      if (menu && !menu.hidden && !ev.target.closest(".db-export-wrap")) {
+        menu.hidden = true;
+      }
+    });
   }
 
   document.addEventListener("DOMContentLoaded", async () => {
