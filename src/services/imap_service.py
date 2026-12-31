@@ -15,6 +15,7 @@ import re
 import ssl
 import threading
 import time
+from collections import OrderedDict
 
 from src.core.config import APP_SETTINGS, active_profile
 from src.core.logger import get_logger
@@ -23,6 +24,8 @@ from src.database.db_core import db
 logger = get_logger("imap_service")
 
 _EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
+_YANDEX_DOMAINS = frozenset({"yandex.com", "yandex.ru", "yandex.com.tr", "yandex.by", "yandex.kz", "yandex.ua", "ya.ru"})
+_SEEN_KEYS_MAX = 5000
 
 
 def decode_mime_header_safe(raw_val: str | None) -> str:
@@ -55,7 +58,7 @@ def detect_imap_host(smtp_email: str, smtp_host: str = "", explicit_imap: str = 
     return "imap.gmail.com"
   if email_domain in ("outlook.com", "hotmail.com", "live.com", "office365.com") or email_domain.endswith(".onmicrosoft.com") or "office365" in srv_lower:
     return "outlook.office365.com"
-  if email_domain.startswith("yandex.") or email_domain == "ya.ru" or "yandex." in srv_lower:
+  if email_domain in _YANDEX_DOMAINS or srv_lower in ("smtp.yandex.com", "imap.yandex.com", "smtp.yandex.ru", "imap.yandex.ru", "yandex"):
     return "imap.yandex.com"
   if email_domain in ("yahoo.com", "yahoo.com.tr"):
     return "imap.mail.yahoo.com"
@@ -130,7 +133,7 @@ class ImapService:
 
   def __init__(self) -> None:
     self._lock = threading.Lock()
-    self._seen_keys: set[str] = set()
+    self._seen_keys: OrderedDict[str, None] = OrderedDict()
     self._auto_running = False
     self._stop_event = threading.Event()
     self._thread: threading.Thread | None = None
@@ -179,6 +182,7 @@ class ImapService:
       return False, "Could not determine IMAP server hostname.", {"host": ""}
 
     ctx = ssl.create_default_context()
+    conn = None
     try:
       conn = imaplib.IMAP4_SSL(imap_host, int(port or 993), ssl_context=ctx, timeout=12)
       conn.login(user, pwd)
@@ -186,7 +190,6 @@ class ImapService:
       total_msgs = int(box_data[0].decode("ascii", errors="ignore")) if (typ == "OK" and box_data and box_data[0]) else 0
       _, unseen_data = conn.uid("search", None, "UNSEEN")
       unseen_count = len(unseen_data[0].split()) if (unseen_data and unseen_data[0]) else 0
-      conn.logout()
       return True, f"IMAP connected ({imap_host}:993, Unread: {unseen_count}).", {
         "host": imap_host,
         "total_inbox": total_msgs,
@@ -196,6 +199,12 @@ class ImapService:
       return False, f"IMAP authentication error ({imap_host}): {exc}", {"host": imap_host}
     except Exception as exc:
       return False, f"IMAP connection error ({imap_host}): {exc}", {"host": imap_host}
+    finally:
+      if conn is not None:
+        try:
+          conn.logout()
+        except Exception:
+          pass
 
   def check_inbox_once(self, target_db=None, max_uids: int = 40) -> dict:
     """
@@ -235,6 +244,19 @@ class ImapService:
     bounce_cnt = 0
     auto_cnt = 0
     matched_names: list[str] = []
+    conn = None
+
+    def _is_seen(key: str) -> bool:
+      with self._lock:
+        return key in self._seen_keys
+
+    def _mark_seen(*keys: str) -> None:
+      with self._lock:
+        for k in keys:
+          self._seen_keys[k] = None
+          self._seen_keys.move_to_end(k)
+        while len(self._seen_keys) > _SEEN_KEYS_MAX:
+          self._seen_keys.popitem(last=False)
 
     try:
       conn = imaplib.IMAP4_SSL(imap_host, 993, ssl_context=ctx, timeout=14)
@@ -246,7 +268,7 @@ class ImapService:
       for uid_bytes in uid_list:
         uid_str = uid_bytes.decode("ascii", errors="ignore")
         dedup_uid = f"{user}:{uid_str}"
-        if dedup_uid in self._seen_keys:
+        if _is_seen(dedup_uid):
           continue
 
         _, data = conn.uid(
@@ -261,11 +283,10 @@ class ImapService:
         from_hdr = decode_mime_header_safe(msg.get("From", ""))
         subj_hdr = decode_mime_header_safe(msg.get("Subject", ""))
         msg_id = (msg.get("Message-ID") or dedup_uid).strip()
-        if msg_id in self._seen_keys:
+        if _is_seen(msg_id):
           continue
 
-        self._seen_keys.add(dedup_uid)
-        self._seen_keys.add(msg_id)
+        _mark_seen(dedup_uid, msg_id)
 
         kind = classify_incoming_headers(
           from_hdr=from_hdr,
@@ -322,7 +343,6 @@ class ImapService:
             active_db.update_crm_stage(lead_name, "Interested")
           active_db.log_timeline(lead_name, "MAIL_REPLY", f"Lead replied via email ({sender_clean}): {subj_hdr[:140]}")
 
-      conn.logout()
       res = {
         "ok": True,
         "status": f"IMAP scanned ({imap_host}): {human_cnt} replies, {bounce_cnt} bounces, {auto_cnt} auto-replies.",
@@ -343,6 +363,12 @@ class ImapService:
         "auto_replies": 0,
         "matched_leads": [],
       }
+    finally:
+      if conn is not None:
+        try:
+          conn.logout()
+        except Exception:
+          pass
 
     with self._lock:
       self._last_check_at = now_str

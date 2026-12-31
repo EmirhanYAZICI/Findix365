@@ -30,5 +30,6 @@ logos/
 # PyInstaller build artifacts
 dist/
 build/
+*.exe
 *.spec
 !Findix24.spec

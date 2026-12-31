@@ -22,6 +22,7 @@ from src.web.http_perf import (
     StaticAssetCache,
     TTLCache,
     accepts_gzip,
+    etag_matches,
     maybe_gzip,
 )
 
@@ -310,7 +311,7 @@ class Findix24Server:
                     return
                 etag = entry["etag"]
                 if_none = (self.headers.get("If-None-Match") or "").strip()
-                if if_none and if_none == etag:
+                if if_none and etag_matches(if_none, etag):
                     self.send_response(304)
                     self.send_header("ETag", etag)
                     self.send_header("Cache-Control", "no-cache")
@@ -642,6 +643,8 @@ class Findix24Server:
                                 hdr_tok = auth_hdr[7:].strip()
                         tok = hdr_tok or str(body.get("token") or "").strip()
                         w_code, w_res = server_ref._handle_channel_order_webhook(tok, body)
+                        if w_code == 200:
+                            server_ref._ttl_cache.invalidate("db_health")
                         self._send_json(w_code, w_res)
                         return
 
@@ -1571,22 +1574,13 @@ class Findix24Server:
         """Dispatch POST API calls cleanly and return (http_status, response_dict)."""
         op_user = (current_user or {}).get("username", "")
 
-        # --- Workspace Auth Lock & Password Change ---
+        # --- Workspace Auth Lock ---
         if path == "/api/auth/lock":
             enable = bool(body.get("enabled", False))
             if enable and not self.db.list_users():
                 return 400, {"ok": False, "error": "Create at least one operator account before enabling workspace lock."}
             self.db.set_auth_required(enable)
             return 200, {"ok": True, "auth": self._auth_state(session_token)}
-
-        if path == "/api/auth/change-password":
-            uname = (body.get("username") or op_user or "").strip()
-            if not uname:
-                return 400, {"ok": False, "error": "Username is required."}
-            if (self.db.is_auth_required() or current_user) and (current_user or {}).get("role") != "admin" and uname.lower() != op_user.lower():
-                return 403, {"ok": False, "error": "Only admin operators can change another operator's password."}
-            ok, msg = self.db.change_user_password(uname, body.get("old_password", ""), body.get("new_password", ""))
-            return (200 if ok else 400), {"ok": ok, "message": msg}
 
         # --- Leads / CRM ---
         if path == "/api/leads":
