@@ -1200,9 +1200,6 @@
       <div class="db-head">
         <div class="db-title-group">
           <h1 class="db-title">${esc(tr("db_title", "CRM Dashboard"))}</h1>
-          <span class="db-telemetry-pill" title="SQLite WAL + FTS5">
-            <span class="db-tel-dot"></span>SQLite WAL · FTS5 · ${leads.length} ${isTr ? "kayıt" : "records"}
-          </span>
         </div>
         <div class="db-actions">
           <div class="db-op-stack" aria-label="Workspace operators">
@@ -1721,7 +1718,7 @@
               const totalValue = items.reduce((acc, row) => acc + (Number(row.estimated_value) || 0), 0);
               return `<div class="kanban-col" data-drop-stage="${esc(st)}">
                 <div class="kanban-col-head-bx" style="--stage-accent:${color};background:${color}">
-                  <span class="kanban-stage-title">${esc(stageLabel(st))}</span>
+                  <span class="kanban-stage-title"><span class="kanban-stage-dot"></span>${esc(stageLabel(st))}</span>
                   <span class="kanban-count">${items.length}</span>
                 </div>
                 <div class="kanban-stage-meta">
@@ -4191,6 +4188,26 @@
           }
         </div>
       </div>
+
+      <div class="card" style="margin-top:14px">
+        <div class="card-head" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <h4 class="card-title">${isTr ? "Açık Kaynak Ekosistemi ve Katkı Rehberi" : "Open-Source Ecosystem & Attribution"}</h4>
+            <p class="status-note" style="margin-top:2px">${isTr ? "Findix365 analiz, harita ve SEO/GEO kontrollerinde yalnızca açık kaynaklı ve açık veri servislerinden yararlanır. Bu projeleri destekleyerek ekosisteme katkıda bulunabilirsiniz." : "Findix365 relies on genuine open-source and open-data services for mapping, discovery, and SEO/GEO checks — attribution and upstream contributions welcome."}</p>
+          </div>
+          <a href="https://github.com/EmirhanYAZICI/Findix365" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${isTr ? "GitHub'da Katkı Yap" : "Contribute on GitHub"}</a>
+        </div>
+        <div class="os-credits-grid">
+          <a class="os-credit-item" href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer"><strong>OpenFreeMap</strong><span>${isTr ? "Anahtarsız 3D vektör harita katmanı" : "Keyless 3D vector map tiles"}</span></a>
+          <a class="os-credit-item" href="https://www.openstreetmap.org/" target="_blank" rel="noopener noreferrer"><strong>OpenStreetMap &amp; Overpass</strong><span>${isTr ? "Küresel açık işletme keşfi ve konum verisi" : "Global business discovery & map data"}</span></a>
+          <a class="os-credit-item" href="https://nominatim.org/" target="_blank" rel="noopener noreferrer"><strong>Nominatim</strong><span>${isTr ? "Açık adres → koordinat çözümleme" : "Open geocoding & coordinate lookup"}</span></a>
+          <a class="os-credit-item" href="https://commoncrawl.org/" target="_blank" rel="noopener noreferrer"><strong>Common Crawl</strong><span>${isTr ? "Açık web dizini & referans taraması" : "Open web index & citation signals"}</span></a>
+          <a class="os-credit-item" href="https://web.archive.org/" target="_blank" rel="noopener noreferrer"><strong>Wayback Machine (CDX)</strong><span>${isTr ? "Tarihsel alan adı ve arşiv geçmişi" : "Historical domain snapshots"}</span></a>
+          <a class="os-credit-item" href="https://crt.sh/" target="_blank" rel="noopener noreferrer"><strong>crt.sh (CT Logs)</strong><span>${isTr ? "SSL sertifika şeffaflığı ve alt alan adları" : "Certificate transparency & subdomains"}</span></a>
+          <a class="os-credit-item" href="https://tranco-list.eu/" target="_blank" rel="noopener noreferrer"><strong>Tranco Research List</strong><span>${isTr ? "Açık alan adı popülerlik sıralaması" : "Open research domain rank"}</span></a>
+          <a class="os-credit-item" href="https://rdap.org/" target="_blank" rel="noopener noreferrer"><strong>RDAP Protocol</strong><span>${isTr ? "Açık WHOIS / alan adı kayıt bilgisi" : "Open domain registration lookup"}</span></a>
+        </div>
+      </div>
     `;
 
     $("trkConnectBtn").onclick = async () => {
@@ -5701,7 +5718,7 @@
       bodyHtml = `
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">${isTr ? "E-posta Sunucu & İmza Ayarları" : "Mail Server & Signature Settings"}</h3>
+            <h3 class="card-title" style="display:flex;align-items:center">${isTr ? "E-posta Sunucu & İmza Ayarları" : "Mail Server & Signature Settings"}<button type="button" class="cfg-help-btn" data-tip="${esc(isTr ? "Zoho, Gmail veya Office 365 seçin; sunucu/port otomatik dolar. Normal şifre yerine sağlayıcı panelinden 'Uygulama Şifresi' alıp yapıştırın ve 'SMTP Test' ile doğrulayın." : "Pick a preset (Zoho, Gmail, Office 365) to auto-fill host/port. Use an App Password instead of your login password, then click Test SMTP.")}" aria-label="?">?</button></h3>
             <span class="badge badge-info">${esc(comp)}</span>
           </div>
           <div class="preset-bar">
@@ -5743,7 +5760,7 @@
         <div class="card">
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
             <div>
-              <h3 class="card-title">${isTr ? "Performans & Bellek Optimizasyonu" : "Performance & Memory Optimization"}</h3>
+              <h3 class="card-title" style="display:flex;align-items:center">${isTr ? "Performans & Bellek Optimizasyonu" : "Performance & Memory Optimization"}<button type="button" class="cfg-help-btn" data-tip="${esc(isTr ? "Düşük RAM modunu eski/hafif bilgisayarlar için açabilirsiniz. 'Belleği Optimize Et' aktif önbellekleri temizler ve açılışta otomatik bakım tercihi kaydeder." : "Enable Low-Memory mode on lighter laptops. Click Optimize to trim caches and optionally run maintenance automatically on launch.")}" aria-label="?">?</button></h3>
               <p class="status-note" style="margin-top:2px">${isTr ? "Uygulama RAM kullanımı, SQLite WAL havuzu ve önbellekleri canlı izleyin; tek tıkla belleği boşaltıp hızlandırın." : "Monitor live RSS memory, SQLite WAL pool, and bounded caches; reclaim memory in one click."}</p>
             </div>
             <button id="stPerfRefreshBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Ölçümü Yenile" : "Refresh Metrics"}</button>
@@ -5816,7 +5833,7 @@
       bodyHtml = `
         <div class="card">
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
-            <h3 class="card-title">${esc(tr("settings_openrouter", "OpenRouter AI Models"))}</h3>
+            <h3 class="card-title" style="display:flex;align-items:center">${esc(tr("settings_openrouter", "OpenRouter AI Models"))}<button type="button" class="cfg-help-btn" data-tip="${esc(isTr ? "OpenRouter, OpenAI veya başka sağlayıcıdan API anahtarınızı yapıştırıp kaydedin. Anahtarınız yalnızca bu bilgisayarda yerel tutulur, GitHub'a asla gitmez." : "Paste your OpenRouter, OpenAI, or compatible key and save. Keys stay strictly local on this PC and never leave in code or commits.")}" aria-label="?">?</button></h3>
             <button id="stGoIntBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Entegrasyon Merkezini Aç" : "Open Integrations"}</button>
           </div>
           <p class="status-note" style="margin-bottom:10px">${isTr ? "Yapay zeka anahtarlarınız yalnızca bilgisayarınızda tutulur. Entegrasyonlar sekmesinden tek tek de ayarlayabilirsiniz." : "AI keys stay local on this computer. You can also configure each provider from Integrations."}</p>
@@ -5841,7 +5858,7 @@
       bodyHtml = `
         <div class="card">
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
-            <h3 class="card-title">${esc(tr("plan_title", "Team Seats & Plan"))}</h3>
+            <h3 class="card-title" style="display:flex;align-items:center">${esc(tr("plan_title", "Team Seats & Plan"))}<button type="button" class="cfg-help-btn" data-tip="${esc(isTr ? "Ücretsiz planda 5 aktif çalışan hesabı ekleyebilirsiniz. Eklediğiniz her kullanıcı Ekip Sohbeti ve Takvim Akış Planlayıcıda '@kullanici' olarak otomatik görünür." : "Free Core supports up to 5 active employee accounts. Every operator appears automatically as '@user' in Team Chat and the Calendar Flow Planner.")}" aria-label="?">?</button></h3>
             <span class="badge ${plan.tier === "pro" ? "badge-ok" : "badge-info"}">${esc(plan.tier === "pro" ? tr("plan_pro_badge", "Pro Plan") : tr("plan_free_badge", "Free (Max 5)"))}</span>
           </div>
           <div class="seat-meter-wrap">
@@ -5917,7 +5934,7 @@
       bodyHtml = `
         <div class="card">
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
-            <h3 class="card-title">${esc(tr("settings_db_health", "SQLite WAL + FTS5 Health & Verified Backups"))}</h3>
+            <h3 class="card-title" style="display:flex;align-items:center">${esc(tr("settings_db_health", "Database Health & Verified Backups"))}<button type="button" class="cfg-help-btn" data-tip="${esc(isTr ? "Tüm verileriniz bu bilgisayarda yerel olarak tutulur. Düzenli aralıklarla 'Şimdi Yedekle' butonuna basarak doğrulanmış kopya alabilir, gerektiğinde dışa aktarabilirsiniz." : "All records stay strictly on this computer. Use Snapshot Now to save verified rolling backups anytime.")}" aria-label="?">?</button></h3>
             <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${esc(health.quick_check || "ok").toUpperCase()} (${esc(health.journal_mode || "wal").toUpperCase()} + FTS5)</span>
           </div>
           <div class="kv-list" style="margin-bottom:12px">
