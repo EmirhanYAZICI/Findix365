@@ -34,28 +34,40 @@ def _safe_hex(color_str: object, fallback: str = "#1a1a2e") -> str:
 
 
 def _register_fonts() -> tuple[str, str]:
-  """Register Unicode-compatible DejaVuSans fonts once in ReportLab."""
+  """Register Unicode-compatible DejaVuSans font family once in ReportLab (thread-safe)."""
   global _REGISTERED_FONTS
   if _REGISTERED_FONTS is not None:
     return _REGISTERED_FONTS
 
+  import threading
   from reportlab.pdfbase import pdfmetrics
   from reportlab.pdfbase.ttfonts import TTFont
 
-  normal_path = get_resource_path(os.path.join("assets", "fonts", "DejaVuSans.ttf"))
-  bold_path   = get_resource_path(os.path.join("assets", "fonts", "DejaVuSans-Bold.ttf"))
+  lock = globals().setdefault("_FONT_LOCK", threading.Lock())
+  with lock:
+    if _REGISTERED_FONTS is not None:
+      return _REGISTERED_FONTS
+    normal_path = get_resource_path(os.path.join("assets", "fonts", "DejaVuSans.ttf"))
+    bold_path   = get_resource_path(os.path.join("assets", "fonts", "DejaVuSans-Bold.ttf"))
 
-  if os.path.exists(normal_path) and os.path.exists(bold_path):
-    pdfmetrics.registerFont(TTFont("DejaVuSans", normal_path))
-    pdfmetrics.registerFont(TTFont("DejaVuSans-Bold", bold_path))
-    logger.info("Registered DejaVuSans fonts for PDF export.")
-    _REGISTERED_FONTS = ("DejaVuSans", "DejaVuSans-Bold")
-  else:
-    logger.warning(
-      "DejaVuSans fonts not found (%s); using Helvetica.",
-      normal_path,
-    )
-    _REGISTERED_FONTS = ("Helvetica", "Helvetica-Bold")
+    if os.path.exists(normal_path) and os.path.exists(bold_path):
+      pdfmetrics.registerFont(TTFont("DejaVuSans", normal_path))
+      pdfmetrics.registerFont(TTFont("DejaVuSans-Bold", bold_path))
+      pdfmetrics.registerFontFamily(
+        "DejaVuSans",
+        normal="DejaVuSans",
+        bold="DejaVuSans-Bold",
+        italic="DejaVuSans",
+        boldItalic="DejaVuSans-Bold",
+      )
+      logger.info("Registered DejaVuSans font family for PDF export.")
+      _REGISTERED_FONTS = ("DejaVuSans", "DejaVuSans-Bold")
+    else:
+      logger.warning(
+        "DejaVuSans fonts not found (%s); using Helvetica.",
+        normal_path,
+      )
+      _REGISTERED_FONTS = ("Helvetica", "Helvetica-Bold")
   return _REGISTERED_FONTS
 
 

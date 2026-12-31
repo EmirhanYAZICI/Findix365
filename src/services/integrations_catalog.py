@@ -228,8 +228,8 @@ INTEGRATIONS_CATALOG: list[dict] = [
         "tier": "bridge",
         "open_model": False,
         "protocol": "Token Webhook",
-        "summary_en": "Forward paid order events via token-protected webhook into Findix 24 inventory.",
-        "summary_tr": "Ödeme onay olaylarını token korumalı webhook ile Findix 24 stoğuna aktarabilirsiniz.",
+        "summary_en": "Forward paid order events via token-protected webhook into Findix365 inventory.",
+        "summary_tr": "Ödeme onay olaylarını token korumalı webhook ile Findix365 stoğuna aktarabilirsiniz.",
         "setup_view": "inventory",
     },
 ]
@@ -341,7 +341,7 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, safe_next)
 
 
-def send_webhook_test(url: str, message: str = "Findix 24 webhook connectivity check.", timeout: int = 8) -> tuple[bool, str, int]:
+def send_webhook_test(url: str, message: str = "Findix365 webhook connectivity check.", timeout: int = 8) -> tuple[bool, str, int]:
     """Send an SSRF-guarded JSON POST payload to a Slack/Teams/generic webhook URL."""
     safe_url = normalize_and_validate_url(url)
     if not safe_url:
@@ -349,8 +349,8 @@ def send_webhook_test(url: str, message: str = "Findix 24 webhook connectivity c
 
     payload = json.dumps(
         {
-            "text": str(message or "Findix 24 webhook connectivity check.")[:500],
-            "source": "findix24-local",
+            "text": str(message or "Findix365 webhook connectivity check.")[:500],
+            "source": "findix365-local",
         },
         ensure_ascii=False,
     ).encode("utf-8")
@@ -360,7 +360,7 @@ def send_webhook_test(url: str, message: str = "Findix 24 webhook connectivity c
         method="POST",
         headers={
             "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "Findix24/3.3",
+            "User-Agent": "Findix365/4.0",
         },
     )
     opener = urllib.request.build_opener(_SafeRedirectHandler())

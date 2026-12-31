@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Findix24 - OpenFreeMap 3D</title>
+  <title>Findix365 - OpenFreeMap 3D</title>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous" />
   <style>
     :root {
@@ -1463,7 +1463,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "findix24_territory.geojson";
+      a.download = "findix365_territory.geojson";
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1534,7 +1534,7 @@
       if (compareSelection.length < 2) return;
       const [a, b] = compareSelection;
       if (window.parent && window.parent !== window) {
-        window.parent.postMessage({ type: "findix24_compare", a, b }, window.location.origin);
+        window.parent.postMessage({ type: "findix365_compare", a, b }, window.location.origin);
       } else {
         showToast(`${a.name} vs ${b.name}`);
       }

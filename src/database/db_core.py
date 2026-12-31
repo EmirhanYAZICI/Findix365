@@ -441,8 +441,67 @@ class Database:
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_stock_movements_sku ON stock_movements(sku, id DESC)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_stock_movements_channel ON stock_movements(channel_slug, id DESC)")
 
+        # Versioned local-first schema registry & FTS5 full-text search index
+        cursor.execute(
+          """
+          CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+          """
+        )
+        cursor.execute(
+          "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (365, 'findix365_wal_fts5_rolling_backups')"
+        )
+        cursor.execute("PRAGMA user_version = 365;")
+
+        self._fts5_enabled = False
+        try:
+          cursor.execute(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS leads_fts USING fts5(
+              business_name, email, phone, website, address, group_name, notes, stage,
+              content='leads', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+            )
+            """
+          )
+          cursor.executescript(
+            """
+            CREATE TRIGGER IF NOT EXISTS leads_ai AFTER INSERT ON leads BEGIN
+              INSERT INTO leads_fts(rowid, business_name, email, phone, website, address, group_name, notes, stage)
+              VALUES (new.id, COALESCE(new.business_name,''), COALESCE(new.email,''), COALESCE(new.phone,''),
+                      COALESCE(new.website,''), COALESCE(new.address,''), COALESCE(new.group_name,''),
+                      COALESCE(new.notes,''), COALESCE(new.stage,''));
+            END;
+            CREATE TRIGGER IF NOT EXISTS leads_ad AFTER DELETE ON leads BEGIN
+              INSERT INTO leads_fts(leads_fts, rowid, business_name, email, phone, website, address, group_name, notes, stage)
+              VALUES ('delete', old.id, COALESCE(old.business_name,''), COALESCE(old.email,''), COALESCE(old.phone,''),
+                      COALESCE(old.website,''), COALESCE(old.address,''), COALESCE(old.group_name,''),
+                      COALESCE(old.notes,''), COALESCE(old.stage,''));
+            END;
+            CREATE TRIGGER IF NOT EXISTS leads_au AFTER UPDATE ON leads BEGIN
+              INSERT INTO leads_fts(leads_fts, rowid, business_name, email, phone, website, address, group_name, notes, stage)
+              VALUES ('delete', old.id, COALESCE(old.business_name,''), COALESCE(old.email,''), COALESCE(old.phone,''),
+                      COALESCE(old.website,''), COALESCE(old.address,''), COALESCE(old.group_name,''),
+                      COALESCE(old.notes,''), COALESCE(old.stage,''));
+              INSERT INTO leads_fts(rowid, business_name, email, phone, website, address, group_name, notes, stage)
+              VALUES (new.id, COALESCE(new.business_name,''), COALESCE(new.email,''), COALESCE(new.phone,''),
+                      COALESCE(new.website,''), COALESCE(new.address,''), COALESCE(new.group_name,''),
+                      COALESCE(new.notes,''), COALESCE(new.stage,''));
+            END;
+            """
+          )
+          fts_cnt = conn.execute("SELECT COUNT(*) FROM leads_fts").fetchone()[0]
+          leads_cnt = conn.execute("SELECT COUNT(*) FROM leads").fetchone()[0]
+          if leads_cnt > 0 and fts_cnt != leads_cnt:
+            conn.execute("INSERT INTO leads_fts(leads_fts) VALUES ('rebuild')")
+          self._fts5_enabled = True
+        except Exception as fts_exc:
+          logger.warning("FTS5 virtual table unavailable (falling back to indexed LIKE): %s", fts_exc)
+
         conn.commit()
-        logger.info("Database tables and indexes verified.")
+        logger.info("Database tables, migrations, and FTS5 indexes verified.")
     except Exception as exc:
       logger.error("Database initialization error: %s", exc)
 
@@ -1038,26 +1097,26 @@ class Database:
     }
 
   def activate_pro_plan(self, license_key: str) -> tuple[bool, str, dict]:
-    """Validate and activate a Pro license key signed with FINDIX24_LICENSE_SECRET (HMAC-SHA256)."""
+    """Validate and activate a Pro license key signed with FINDIX365_LICENSE_SECRET (or legacy FINDIX24_LICENSE_SECRET)."""
     clean_key = (license_key or "").strip().upper()
     if not clean_key:
       return False, "License key is required.", self.get_plan_state()
-    signing_secret = (os.getenv("FINDIX24_LICENSE_SECRET") or "").strip()
+    signing_secret = (os.getenv("FINDIX365_LICENSE_SECRET") or os.getenv("FINDIX24_LICENSE_SECRET") or "").strip()
     if not signing_secret:
       return (
         False,
-        "No license verification secret configured on this local server. Set FINDIX24_LICENSE_SECRET to verify Pro seat licenses.",
+        "No license verification secret configured on this local server. Set FINDIX365_LICENSE_SECRET to verify Pro seat licenses.",
         self.get_plan_state(),
       )
     parts = clean_key.split("-")
-    # Expected format: FINDIX24-PRO-<SEATS>-<HEX_SIG_12>
-    if len(parts) != 4 or parts[0] != "FINDIX24" or parts[1] != "PRO" or not parts[2].isdigit():
-      return False, "Invalid license key format (expected FINDIX24-PRO-<SEATS>-<SIGNATURE>).", self.get_plan_state()
+    # Expected format: FINDIX365-PRO-<SEATS>-<HEX_SIG_12> (accepts legacy FINDIX24 prefix too)
+    if len(parts) != 4 or parts[0] not in ("FINDIX365", "FINDIX24") or parts[1] != "PRO" or not parts[2].isdigit():
+      return False, "Invalid license key format (expected FINDIX365-PRO-<SEATS>-<SIGNATURE>).", self.get_plan_state()
     try:
       licensed_seats = max(self.FREE_SEAT_LIMIT + 1, min(1000, int(parts[2])))
     except ValueError:
       return False, "Invalid seat count inside license key.", self.get_plan_state()
-    payload = f"FINDIX24-PRO-{parts[2]}".encode("utf-8")
+    payload = f"{parts[0]}-PRO-{parts[2]}".encode("utf-8")
     expected_sig = hmac.new(signing_secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()[:12].upper()
     if not hmac.compare_digest(parts[3], expected_sig):
       return False, "License key signature verification failed.", self.get_plan_state()
@@ -1065,7 +1124,7 @@ class Database:
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     self.set_setting("plan_tier", "pro")
     self.set_setting("seat_limit", str(licensed_seats))
-    self.set_setting("license_key_hint", f"FINDIX24-PRO-{parts[2]}-••••")
+    self.set_setting("license_key_hint", f"{parts[0]}-PRO-{parts[2]}-••••")
     self.set_setting("plan_activated_at", now_str)
     return True, f"Pro plan activated ({licensed_seats} seats unlocked).", self.get_plan_state()
 
@@ -2214,26 +2273,114 @@ class Database:
       logger.error("Get stock movements error: %s", exc)
       return []
 
-  # ── Hot Backup, Health Diagnostics & Portable Bundle ──────────────────────
-  def create_backup(self, dest_path: str) -> tuple[bool, str]:
-    """Create a transactionally consistent online SQLite backup from WAL state."""
+  def search_leads_fts(self, query: str, limit: int = 250) -> list[dict]:
+    """Fast local-first FTS5 prefix search across leads with automatic LIKE fallback."""
+    q = (query or "").strip()
+    if not q:
+      return self.get_leads()[:limit]
+    tokens = [re.sub(r'["\'*^():-]+', "", t).strip() for t in q.split()]
+    tokens = [t for t in tokens if len(t) >= 2]
     try:
-      parent = os.path.dirname(dest_path)
+      with self._get_connection() as conn:
+        if getattr(self, "_fts5_enabled", False) and tokens:
+          fts_expr = " AND ".join(f'"{t}"*' for t in tokens[:6])
+          rows = conn.execute(
+            """
+            SELECT l.* FROM leads_fts f
+            JOIN leads l ON l.id = f.rowid
+            WHERE leads_fts MATCH ?
+            ORDER BY bm25(leads_fts), l.score DESC
+            LIMIT ?
+            """,
+            (fts_expr, max(1, min(1000, int(limit)))),
+          ).fetchall()
+          return [dict(r) for r in rows]
+        pat = f"%{q}%"
+        rows = conn.execute(
+          """
+          SELECT * FROM leads
+          WHERE business_name LIKE ? OR email LIKE ? OR phone LIKE ? OR website LIKE ? OR address LIKE ? OR notes LIKE ?
+          ORDER BY score DESC, id DESC LIMIT ?
+          """,
+          (pat, pat, pat, pat, pat, pat, max(1, min(1000, int(limit)))),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as exc:
+      logger.warning("FTS search fallback error: %s", exc)
+      return []
+
+  # ── Hot Backup, Rolling Snapshots, Health Diagnostics & Portable Bundle ──
+  def create_backup(self, dest_path: str) -> tuple[bool, str]:
+    """Create an atomic, verified online SQLite backup from WAL state using temp swap."""
+    tmp_path = f"{dest_path}.tmp.{os.getpid()}"
+    try:
+      parent = os.path.dirname(os.path.abspath(dest_path))
       if parent:
         os.makedirs(parent, exist_ok=True)
       with self._get_connection() as src_conn:
-        dst_conn = sqlite3.connect(dest_path, timeout=15.0)
+        dst_conn = sqlite3.connect(tmp_path, timeout=15.0)
         try:
           src_conn.backup(dst_conn)
+          chk = dst_conn.execute("PRAGMA quick_check").fetchone()
+          if not chk or str(chk[0]).lower() != "ok":
+            raise RuntimeError("Backup quick_check failed")
         finally:
           dst_conn.close()
+      os.replace(tmp_path, dest_path)
       return True, dest_path
     except Exception as exc:
       logger.error("SQLite backup error: %s", exc)
+      try:
+        if os.path.exists(tmp_path):
+          os.remove(tmp_path)
+      except OSError:
+        pass
       return False, str(exc)
 
+  def _backups_dir(self) -> str:
+    bdir = os.path.join(os.path.dirname(os.path.abspath(self.db_path)), "backups")
+    os.makedirs(bdir, exist_ok=True)
+    return bdir
+
+  def create_rolling_backup(self, keep: int = 7) -> tuple[bool, str, dict]:
+    """Create a timestamped verified snapshot in logs/backups/ and rotate old copies."""
+    ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    fname = f"findix365_snapshot_{ts}.db"
+    dest = os.path.join(self._backups_dir(), fname)
+    ok, msg = self.create_backup(dest)
+    if not ok:
+      return False, msg, {}
+    keep_n = max(1, min(30, int(keep)))
+    snaps = sorted(
+      [f for f in os.listdir(self._backups_dir()) if f.endswith(".db")],
+      reverse=True,
+    )
+    for old_f in snaps[keep_n:]:
+      try:
+        os.remove(os.path.join(self._backups_dir(), old_f))
+      except OSError:
+        pass
+    size_kb = round(os.path.getsize(dest) / 1024.0, 1) if os.path.isfile(dest) else 0.0
+    return True, dest, {"filename": fname, "size_kb": size_kb, "retained": min(len(snaps), keep_n)}
+
+  def list_rolling_backups(self) -> list[dict]:
+    bdir = self._backups_dir()
+    out = []
+    for fn in sorted(os.listdir(bdir), reverse=True):
+      if not fn.endswith(".db"):
+        continue
+      fp = os.path.join(bdir, fn)
+      if os.path.isfile(fp):
+        st = os.stat(fp)
+        out.append({
+          "filename": fn,
+          "size_kb": round(st.st_size / 1024.0, 1),
+          "created_at": datetime.datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+        })
+    return out
+
   def get_db_health(self) -> dict:
-    """Inspect SQLite integrity, WAL mode, file size, freelist, pool, and table counts."""
+    """Inspect SQLite integrity, WAL mode, FTS5 status, schema version, file size, pool, and table counts."""
     try:
       with self._get_connection() as conn:
         check_row = conn.execute("PRAGMA quick_check").fetchone()
@@ -2241,19 +2388,33 @@ class Database:
         freelist_row = conn.execute("PRAGMA freelist_count").fetchone()
         page_count_row = conn.execute("PRAGMA page_count").fetchone()
         page_size_row = conn.execute("PRAGMA page_size").fetchone()
+        ver_row = conn.execute("PRAGMA user_version").fetchone()
+        existing_tbls = {
+          r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')").fetchall()
+        }
         tables = {}
-        for tbl in ("leads", "tasks", "quotes", "mail_queue", "campaign_logs", "timeline_logs", "users", "team_channels", "team_messages", "inventory_items", "sales_channels", "stock_movements"):
-          row = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()
-          tables[tbl] = int(row[0]) if row else 0
+        for tbl in (
+          "leads", "tasks", "quotes", "mail_queue", "campaign_logs", "timeline_logs",
+          "users", "team_channels", "team_messages", "inventory_items", "sales_channels",
+          "stock_movements", "erp_parties", "erp_purchase_orders", "erp_invoices",
+          "erp_finance_entries", "erp_employees", "erp_work_orders",
+        ):
+          if tbl in existing_tbls:
+            row = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()
+            tables[tbl] = int(row[0]) if row else 0
       size_bytes = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
       wal_path = f"{self.db_path}-wal"
       wal_bytes = os.path.getsize(wal_path) if os.path.isfile(wal_path) else 0
       with self._pool_lock:
         pool_idle = len(self._pool)
+      backups = self.list_rolling_backups()
       return {
         "ok": bool(check_row and str(check_row[0]).lower() == "ok"),
         "quick_check": str(check_row[0]) if check_row else "unknown",
         "journal_mode": str(mode_row[0]) if mode_row else "unknown",
+        "schema_version": int(ver_row[0]) if ver_row else 0,
+        "fts5_enabled": bool(getattr(self, "_fts5_enabled", False)),
+        "engine": "SQLite WAL + FTS5",
         "size_kb": round(size_bytes / 1024.0, 1),
         "wal_kb": round(wal_bytes / 1024.0, 1),
         "freelist_count": int(freelist_row[0]) if freelist_row else 0,
@@ -2261,6 +2422,8 @@ class Database:
         "page_size": int(page_size_row[0]) if page_size_row else 4096,
         "pool_idle": pool_idle,
         "pool_max": self._pool_max,
+        "backups_count": len(backups),
+        "latest_backup": backups[0]["created_at"] if backups else "",
         "db_path": os.path.basename(self.db_path),
         "tables": tables,
       }
@@ -2269,40 +2432,14 @@ class Database:
       return {"ok": False, "error": str(exc), "tables": {}}
 
   def optimize_memory(self, vacuum: bool = False) -> dict:
-    """Checkpoint WAL, run PRAGMA optimize/shrink_memory, optionally VACUUM, and trim idle pool."""
+    """Drain idle pool FIRST (releasing Windows mmap/file handles), then checkpoint WAL, VACUUM, and shrink_memory."""
     t0 = time.perf_counter()
     wal_path = f"{self.db_path}-wal"
     before_db = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
     before_wal = os.path.getsize(wal_path) if os.path.isfile(wal_path) else 0
     vacuumed = False
+    dropped_conns = 0
     try:
-      with self._get_connection() as conn:
-        try:
-          conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-        except Exception:
-          pass
-        if vacuum:
-          conn.execute("VACUUM;")
-          vacuumed = True
-        else:
-          try:
-            conn.execute("PRAGMA incremental_vacuum(64);")
-          except Exception:
-            pass
-        try:
-          conn.execute("PRAGMA optimize;")
-        except Exception:
-          pass
-        try:
-          conn.execute("PRAGMA shrink_memory;")
-        except Exception:
-          pass
-        try:
-          conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-        except Exception:
-          pass
-      # Release idle connections to immediately reclaim SQLite page cache memory
-      dropped_conns = 0
       with self._pool_lock:
         while len(self._pool) > 0:
           c = self._pool.pop()
@@ -2311,6 +2448,34 @@ class Database:
             c.close()
           except Exception:
             pass
+      maint = sqlite3.connect(self.db_path, timeout=15.0)
+      try:
+        try:
+          maint.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        except Exception:
+          pass
+        if vacuum:
+          maint.execute("VACUUM;")
+          vacuumed = True
+        else:
+          try:
+            maint.execute("PRAGMA incremental_vacuum(64);")
+          except Exception:
+            pass
+        try:
+          maint.execute("PRAGMA optimize;")
+        except Exception:
+          pass
+        try:
+          maint.execute("PRAGMA shrink_memory;")
+        except Exception:
+          pass
+        try:
+          maint.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        except Exception:
+          pass
+      finally:
+        maint.close()
       after_db = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
       after_wal = os.path.getsize(wal_path) if os.path.isfile(wal_path) else 0
       freed_bytes = (before_db + before_wal) - (after_db + after_wal)
@@ -2419,8 +2584,11 @@ class Database:
     try:
       with self._get_connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        cnt_row = conn.execute("SELECT COUNT(*) FROM quotes").fetchone()
-        seq = (int(cnt_row[0]) if cnt_row else 0) + 1
+        max_row = conn.execute(
+          "SELECT MAX(CAST(SUBSTR(quote_no, 9) AS INTEGER)) FROM quotes WHERE quote_no LIKE ?",
+          (f"FX-{year}-%",),
+        ).fetchone()
+        seq = (int(max_row[0]) if (max_row and max_row[0] is not None) else 0) + 1
         quote_no = f"FX-{year}-{seq:04d}"
         while conn.execute("SELECT 1 FROM quotes WHERE quote_no=?", (quote_no,)).fetchone():
           seq += 1

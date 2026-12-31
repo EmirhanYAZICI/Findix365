@@ -7,7 +7,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from src.core.logger import get_logger
-from src.services.scraper import normalize_and_validate_url
+from src.services.scraper import fetch_html_limited, normalize_and_validate_url
 
 logger = get_logger("traffic_engine")
 
@@ -207,16 +207,16 @@ class TrafficEngine:
     }
 
   def _fetch_domain_home(self, domain: str) -> tuple[requests.Response | None, float]:
-    """Measure live response latency trying HTTPS first with HTTP fallback."""
+    """Measure live response latency trying HTTPS first with HTTP fallback (SSRF-safe)."""
     for scheme in ("https", "http"):
       target = f"{scheme}://{domain}"
       if not normalize_and_validate_url(target):
         continue
       try:
         start_time = time.time()
-        resp = requests.get(target, headers=self.headers, timeout=10)
+        resp = fetch_html_limited(target, timeout=10)
         load_time = time.time() - start_time
-        if resp.status_code == 200 and normalize_and_validate_url(resp.url):
+        if resp and resp.status_code == 200 and normalize_and_validate_url(resp.url):
           return resp, load_time
       except Exception:
         continue
@@ -244,7 +244,7 @@ class TrafficEngine:
       return {"cert_count": 0, "subdomains": [], "subdomain_count": 0, "source": "crt.sh CT Logs"}
     try:
       url = f"https://crt.sh/?q=%25.{urllib.parse.quote(clean)}&output=json"
-      resp = requests.get(url, headers={"User-Agent": "Findix24/3.4 (OSINT Domain Check)"}, timeout=8)
+      resp = requests.get(url, headers={"User-Agent": "Findix365/4.0 (OSINT Domain Check)"}, timeout=8)
       if resp.status_code == 200:
         data = resp.json()
         if isinstance(data, list):
@@ -266,14 +266,14 @@ class TrafficEngine:
     return {"cert_count": 0, "subdomains": [], "subdomain_count": 0, "source": "crt.sh Unavailable"}
 
   def count_sitemap_urls(self, domain: str) -> int:
-    """Count declared URLs inside a site's public /sitemap.xml file."""
+    """Count declared URLs inside a site's public /sitemap.xml file (SSRF-safe)."""
     clean = self.clean_domain(domain)
     if not clean or not normalize_and_validate_url(f"https://{clean}"):
       return 0
     for path in ("/sitemap.xml", "/sitemap_index.xml"):
       try:
-        r = requests.get(f"https://{clean}{path}", headers={"User-Agent": "Findix24/3.4"}, timeout=5)
-        if r.status_code == 200 and "<loc>" in r.text.lower():
+        r = fetch_html_limited(f"https://{clean}{path}", max_bytes=450_000, timeout=5)
+        if r is not None and r.status_code == 200 and "<loc>" in r.text.lower():
           return len(re.findall(r"<loc>\s*https?://", r.text, re.IGNORECASE))
       except Exception:
         continue

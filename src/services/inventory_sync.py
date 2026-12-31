@@ -122,7 +122,7 @@ def mask_channel_secret(slug: str) -> dict:
 
 # ── Logo Yazilim (Tiger 3 / GO 3) Objects REST & LG_XXX_ITEMS Mapping ────────
 def build_logo_rest_item_payload(item: dict) -> dict:
-  """Map a Findix 24 inventory item to Logo Objects REST v1.0 `items` schema."""
+  """Map a Findix365 inventory item to Logo Objects REST v1.0 `items` schema."""
   sale_p = float(item.get("sale_price") or 0.0)
   return {
     "code": str(item.get("logo_code") or item.get("sku") or "").strip(),
@@ -205,7 +205,7 @@ def _parse_locale_num(val: object) -> float:
 
 
 def map_logo_items_to_inventory(raw_records: list[dict], warehouse: str = "Main Warehouse") -> list[dict]:
-  """Normalize Logo Tiger 3 / GO 3 item rows (XML/REST/CSV) into Findix 24 inventory dicts."""
+  """Normalize Logo Tiger 3 / GO 3 item rows (XML/REST/CSV) into Findix365 inventory dicts."""
   mapped: list[dict] = []
   for r in raw_records or []:
     if not isinstance(r, dict):
@@ -253,7 +253,7 @@ def import_from_logo_rest(db, channel: dict, bearer_token: str = "") -> tuple[bo
   endpoint = base if base.lower().endswith("/items") else f"{base}/items"
   creds = get_channel_secret(channel.get("slug", ""))
   tok = (bearer_token or creds.get("bearer_token") or creds.get("api_key") or "").strip()
-  headers = {"Accept": "application/json", "User-Agent": "Findix24-LogoBridge/1.0"}
+  headers = {"Accept": "application/json", "User-Agent": "Findix365-LogoBridge/1.0"}
   if tok:
     headers["Authorization"] = tok if tok.lower().startswith("bearer ") else f"Bearer {tok}"
 
@@ -428,7 +428,7 @@ def check_website_channel(db, channel: dict) -> tuple[bool, str, dict]:
     cur_url = safe_url
     resp = None
     for _ in range(4):
-      resp = requests.get(cur_url, headers={"User-Agent": "Findix24-ChannelCheck/1.0"}, timeout=10, allow_redirects=False)
+      resp = requests.get(cur_url, headers={"User-Agent": "Findix365-ChannelCheck/1.0"}, timeout=10, allow_redirects=False)
       if 300 <= resp.status_code < 400 and resp.headers.get("Location"):
         nxt = urllib.parse.urljoin(cur_url, resp.headers["Location"])
         safe_nxt = normalize_and_validate_url(nxt)
@@ -452,7 +452,7 @@ def check_website_channel(db, channel: dict) -> tuple[bool, str, dict]:
       woo_url = f"{base_root}/wp-json/wc/store/v1/products?per_page=10"
       if normalize_and_validate_url(woo_url):
         try:
-          wr = requests.get(woo_url, headers={"User-Agent": "Findix24/3.4"}, timeout=6)
+          wr = requests.get(woo_url, headers={"User-Agent": "Findix365/4.0"}, timeout=6, allow_redirects=False)
           if normalize_and_validate_url(wr.url) and wr.status_code == 200 and isinstance(wr.json(), list):
             woo_products = len(wr.json())
         except Exception:
@@ -525,7 +525,7 @@ def push_hepsiburada_inventory(db, channel: dict, dry_run: bool = False) -> tupl
   token = base64.b64encode(f"{creds['api_key']}:{creds['api_secret']}".encode("utf-8")).decode("ascii")
   headers = {
     "Authorization": f"Basic {token}",
-    "User-Agent": "Findix24/3.3",
+    "User-Agent": "Findix365/4.0",
     "Content-Type": "application/json",
   }
   try:
@@ -577,10 +577,10 @@ def push_n11_inventory(db, channel: dict, dry_run: bool = False) -> tuple[bool, 
     "appkey": creds["api_key"],
     "appsecret": creds["api_secret"],
     "Content-Type": "application/json",
-    "User-Agent": "Findix24/3.3",
+    "User-Agent": "Findix365/4.0",
   }
   try:
-    resp = requests.post(endpoint, headers=headers, json={"payload": {"integrator": "Findix24", "skus": items}}, timeout=15)
+    resp = requests.post(endpoint, headers=headers, json={"payload": {"integrator": "Findix365", "skus": items}}, timeout=15)
     ok = resp.status_code < 400
     msg = f"n11 HTTP {resp.status_code}: {len(items)} SKU(s) submitted." if ok else f"n11 HTTP {resp.status_code}: {resp.text[:160]}"
     db.update_sales_channel_sync_status(cslug, msg)
@@ -627,7 +627,7 @@ def push_shopier_inventory(db, channel: dict, dry_run: bool = False) -> tuple[bo
   headers = {
     "Authorization": f"Bearer {tok}",
     "Accept": "application/json",
-    "User-Agent": "Findix24/3.3",
+    "User-Agent": "Findix365/4.0",
   }
   try:
     resp = requests.get(endpoint, headers=headers, timeout=12, allow_redirects=False)

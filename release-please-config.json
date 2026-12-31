@@ -2,7 +2,7 @@
   "packages": {
     ".": {
       "release-type": "python",
-      "package-name": "findix24",
+      "package-name": "findix365",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true
     }

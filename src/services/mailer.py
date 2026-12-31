@@ -312,7 +312,7 @@ class MailerService:
 
     clean_sender = (sender or "").replace("\r", "").replace("\n", "").strip()
     clean_recipient = (email_addr or "").replace("\r", "").replace("\n", "").strip()
-    sender_domain = clean_sender.split("@", 1)[1].strip() if "@" in clean_sender else "local.findix24"
+    sender_domain = clean_sender.split("@", 1)[1].strip() if "@" in clean_sender else "local.findix365"
 
     msg["From"]         = encode_addr_safe(prof.get("display_name", ""), clean_sender)
     msg["To"]           = clean_recipient

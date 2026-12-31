@@ -230,15 +230,23 @@ def extract_emails_from_html(html_text: str) -> list[str]:
 
 
 class FetchedHtml(str):
-  """String subclass carrying `.text`, `.url`, and `.status_code` for both str and response-style callers."""
+  """String subclass carrying `.text`, `.url`, `.status_code`, and `.headers` for both str and response-style callers."""
 
   url: str
   status_code: int
+  headers: dict[str, str]
 
-  def __new__(cls, text: str, url: str = "", status_code: int = 0) -> "FetchedHtml":
+  def __new__(
+    cls,
+    text: str,
+    url: str = "",
+    status_code: int = 0,
+    headers: dict[str, str] | None = None,
+  ) -> "FetchedHtml":
     obj = super().__new__(cls, text)
     obj.url = url
     obj.status_code = status_code
+    obj.headers = dict(headers) if headers else {}
     return obj
 
   @property
@@ -308,7 +316,7 @@ def fetch_html_limited(
         raw_bytes = b"".join(chunks)[:byte_cap]
         encoding = resp.encoding or "utf-8"
         decoded = raw_bytes.decode(encoding, errors="replace")
-        return FetchedHtml(decoded, final_safe, int(resp.status_code or 200))
+        return FetchedHtml(decoded, final_safe, int(resp.status_code or 200), dict(resp.headers))
     return FetchedHtml("", "", 0)
   except Exception as exc:
     logger.debug("fetch_html_limited failed (%s): %s", safe_url, exc)

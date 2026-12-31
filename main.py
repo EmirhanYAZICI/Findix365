@@ -1,7 +1,7 @@
 """
 main.py
 -------
-Application entry point for Findix24.
+Application entry point for Findix365.
 
 Default mode (local web ERP/CRM workstation):
     python main.py
@@ -87,16 +87,16 @@ def _run_tk_mode() -> None:
 
 
 def _run_web_workstation(no_open: bool = False) -> None:
-  from src.web.server import Findix24Server
+  import src.web.server as web_server
 
   host = APP_SETTINGS["host"]
   requested_port = APP_SETTINGS["port"]
-  srv = Findix24Server()
+  srv = web_server.Findix24Server()
   port = srv.start(host=host, port=requested_port)
   url = f"http://{host}:{port}/"
-  logger.info("Findix24 local ERP/CRM workstation ready: %s", url)
+  logger.info("Findix365 local ERP/CRM workstation ready: %s", url)
   if sys.stdout is not None and hasattr(sys.stdout, "write"):
-    print(f"Findix24 ready: {url}", flush=True)
+    print(f"Findix365 ready: {url}", flush=True)
 
   proc = None
   launch_ts = 0.0
