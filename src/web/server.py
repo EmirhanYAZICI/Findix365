@@ -101,6 +101,100 @@ from src.services.templates import (
     reset_template_default,
     save_template_json,
 )
+
+
+def _ics_escape(val: str) -> str:
+    return (
+        str(val or "")
+        .replace("\\", "\\\\")
+        .replace("\r\n", "\\n")
+        .replace("\n", "\\n")
+        .replace("\r", "\\n")
+        .replace(",", "\\,")
+        .replace(";", "\\;")
+    )
+
+
+def _build_tasks_ics(tasks: list[dict]) -> str:
+    """Build an RFC 5545 iCalendar (.ics) file for Google, Outlook, and Apple Calendar import."""
+    import datetime as _dt
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Findix365//CRM Calendar//EN",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+    ]
+    now_stamp = _dt.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    rrule_map = {"daily": "DAILY", "weekly": "WEEKLY", "monthly": "MONTHLY"}
+    for t in tasks or []:
+        raw_d = str(t.get("due_date") or "").strip()[:10]
+        if not raw_d:
+            continue
+        try:
+            d_obj = _dt.date.fromisoformat(raw_d)
+        except ValueError:
+            continue
+        st = str(t.get("start_time") or "").strip()[:5]
+        et = str(t.get("end_time") or "").strip()[:5]
+        lines.append("BEGIN:VEVENT")
+        lines.append(f"UID:findix365-task-{t.get('id', 0)}@findix365.local")
+        lines.append(f"DTSTAMP:{now_stamp}")
+        if st:
+            try:
+                sdt = _dt.datetime.strptime(f"{raw_d} {st}", "%Y-%m-%d %H:%M")
+                if et:
+                    try:
+                        edt = _dt.datetime.strptime(f"{raw_d} {et}", "%Y-%m-%d %H:%M")
+                        if edt <= sdt:
+                            edt = sdt + _dt.timedelta(minutes=45)
+                    except ValueError:
+                        edt = sdt + _dt.timedelta(minutes=45)
+                else:
+                    edt = sdt + _dt.timedelta(minutes=45)
+                lines.append(f"DTSTART:{sdt.strftime('%Y%m%dT%H%M%S')}")
+                lines.append(f"DTEND:{edt.strftime('%Y%m%dT%H%M%S')}")
+            except ValueError:
+                lines.append(f"DTSTART;VALUE=DATE:{d_obj.strftime('%Y%m%d')}")
+                lines.append(f"DTEND;VALUE=DATE:{(d_obj + _dt.timedelta(days=1)).strftime('%Y%m%d')}")
+        else:
+            lines.append(f"DTSTART;VALUE=DATE:{d_obj.strftime('%Y%m%d')}")
+            lines.append(f"DTEND;VALUE=DATE:{(d_obj + _dt.timedelta(days=1)).strftime('%Y%m%d')}")
+        lines.append(f"SUMMARY:{_ics_escape(t.get('title') or 'Findix365 Task')}")
+        desc_parts = []
+        if t.get("activity_type"):
+            desc_parts.append(f"Type: {t.get('activity_type')}")
+        if t.get("owner_user"):
+            desc_parts.append(f"Owner: @{str(t.get('owner_user')).lstrip('@')}")
+        if t.get("group_name"):
+            desc_parts.append(f"Group: #{t.get('group_name')}")
+        if t.get("lead_name"):
+            desc_parts.append(f"Lead: {t.get('lead_name')}")
+        if t.get("participants"):
+            desc_parts.append(f"Participants: {t.get('participants')}")
+        if t.get("meeting_url"):
+            desc_parts.append(f"Meeting URL: {t.get('meeting_url')}")
+            lines.append(f"URL:{t.get('meeting_url')}")
+        if t.get("note"):
+            desc_parts.append("")
+            desc_parts.append(str(t.get("note")))
+        if desc_parts:
+            lines.append(f"DESCRIPTION:{_ics_escape(chr(10).join(desc_parts))}")
+        if t.get("location"):
+            lines.append(f"LOCATION:{_ics_escape(t.get('location'))}")
+        rec = str(t.get("recurrence") or "none").lower()
+        if rec in rrule_map:
+            lines.append(f"RRULE:FREQ={rrule_map[rec]}")
+        rem = int(t.get("reminder_minutes") or 0)
+        if rem > 0:
+            lines.append("BEGIN:VALARM")
+            lines.append(f"TRIGGER:-PT{rem}M")
+            lines.append("ACTION:DISPLAY")
+            lines.append(f"DESCRIPTION:{_ics_escape(t.get('title') or 'Reminder')}")
+            lines.append("END:VALARM")
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(lines) + "\r\n"
 from src.services.traffic_engine import traffic_engine
 from src.services.inventory_sync import (
     build_logo_rest_item_payload,
@@ -653,6 +747,24 @@ class Findix24Server:
                                 "task_links": server_ref.db.get_task_links(),
                                 "open_count": server_ref.db.open_task_count(),
                             },
+                            start_t=t0,
+                        )
+                    elif path == "/api/tasks/reminders":
+                        self._send_json(
+                            200,
+                            {"reminders": server_ref.db.get_due_reminders()},
+                            start_t=t0,
+                        )
+                    elif path == "/api/tasks/export.ics":
+                        only_id = query.get("id", [""])[0].strip()
+                        all_t = server_ref.db.get_tasks("All")
+                        if only_id.isdigit():
+                            all_t = [t for t in all_t if int(t.get("id") or 0) == int(only_id)]
+                        ics_bytes = _build_tasks_ics(all_t).encode("utf-8")
+                        fname = f"findix365_event_{only_id}.ics" if only_id.isdigit() else "findix365_calendar.ics"
+                        self._send_bytes(
+                            200, "text/calendar; charset=utf-8", ics_bytes,
+                            {"Content-Disposition": f'attachment; filename="{fname}"'},
                             start_t=t0,
                         )
                     elif path == "/api/scrape/status":
@@ -3384,6 +3496,9 @@ class Findix24Server:
             title = (body.get("title") or "").strip()
             if not title:
                 return 400, {"error": "Task title is required."}
+            m_url = str(body.get("meeting_url") or "").strip()
+            if m_url and not m_url.lower().startswith(("http://", "https://")):
+                m_url = ""
             tid = self.db.add_task(
                 title=title,
                 company=(body.get("company") or "").strip(),
@@ -3396,6 +3511,14 @@ class Findix24Server:
                 pos_x=body.get("pos_x"),
                 pos_y=body.get("pos_y"),
                 node_color=(body.get("node_color") or "").strip(),
+                start_time=(body.get("start_time") or "").strip(),
+                end_time=(body.get("end_time") or "").strip(),
+                activity_type=(body.get("activity_type") or "task").strip(),
+                location=(body.get("location") or "").strip(),
+                meeting_url=m_url,
+                participants=(body.get("participants") or "").strip(),
+                reminder_minutes=int(body.get("reminder_minutes") or 0),
+                recurrence=(body.get("recurrence") or "none").strip(),
             )
             return 200, {
                 "ok": True,
@@ -3409,6 +3532,10 @@ class Findix24Server:
             tid = body.get("id")
             if tid is None:
                 return 400, {"error": "Task id is required."}
+            m_url = body.get("meeting_url")
+            if m_url is not None:
+                ms = str(m_url).strip()
+                m_url = ms if (not ms or ms.lower().startswith(("http://", "https://"))) else ""
             ok = self.db.update_task(
                 int(tid),
                 title=body.get("title"),
@@ -3423,6 +3550,14 @@ class Findix24Server:
                 pos_x=body.get("pos_x"),
                 pos_y=body.get("pos_y"),
                 node_color=body.get("node_color"),
+                start_time=body.get("start_time"),
+                end_time=body.get("end_time"),
+                activity_type=body.get("activity_type"),
+                location=body.get("location"),
+                meeting_url=m_url,
+                participants=body.get("participants"),
+                reminder_minutes=body.get("reminder_minutes"),
+                recurrence=body.get("recurrence"),
             )
             if not ok:
                 return 404, {"error": "Task not found or no valid fields supplied."}
@@ -3431,6 +3566,61 @@ class Findix24Server:
                 "tasks": self.db.get_tasks("All"),
                 "task_links": self.db.get_task_links(),
                 "open_count": self.db.open_task_count(),
+            }
+
+        if path == "/api/tasks/reminders/ack":
+            tid = body.get("id")
+            if tid is None:
+                return 400, {"error": "Task id is required."}
+            self.db.mark_reminder_fired(int(tid))
+            return 200, {"ok": True}
+
+        if path == "/api/tasks/whatsapp-share":
+            tid = body.get("id")
+            task_obj = None
+            if tid is not None:
+                task_obj = next((t for t in self.db.get_tasks("All") if int(t.get("id") or 0) == int(tid)), None)
+            if not task_obj and body.get("title"):
+                task_obj = dict(body)
+            if not task_obj:
+                return 404, {"error": "Task not found."}
+            from src.services.whatsapp import WhatsAppService
+            wa_svc = WhatsAppService()
+            prof = app_config.active_profile()
+            msg_txt = wa_svc.build_task_announcement(
+                task_obj,
+                company_name=prof.get("display_name") or app_config.ACTIVE_COMPANY,
+                lang=(body.get("lang") or "tr"),
+            )
+            group_name = str(task_obj.get("group_name") or "").strip()
+            wa_group_link = ""
+            matched_slug = ""
+            if group_name:
+                for ch in self.db.get_team_channels():
+                    if str(ch.get("name") or "").strip().lower() == group_name.lower() or str(ch.get("slug") or "").strip().lower() == group_name.lower():
+                        matched_slug = str(ch.get("slug") or "")
+                        cand = str(ch.get("wa_group_link") or "").strip()
+                        if cand.lower().startswith(("https://chat.whatsapp.com/", "https://wa.me/", "https://api.whatsapp.com/")):
+                            wa_group_link = cand
+                        break
+            share_url = wa_svc.build_share_url(msg_txt)
+            if matched_slug and hasattr(self.db, "add_team_message"):
+                try:
+                    self.db.add_team_message(
+                        channel_slug=matched_slug,
+                        sender=op_user or "operator",
+                        body=msg_txt,
+                        kind="dispatch",
+                        task_id=int(task_obj["id"]) if task_obj.get("id") else None,
+                    )
+                except Exception:
+                    pass
+            return 200, {
+                "ok": True,
+                "message": msg_txt,
+                "share_url": share_url,
+                "wa_group_link": wa_group_link,
+                "group_name": group_name,
             }
 
         if path == "/api/tasks/layout":
@@ -3481,9 +3671,14 @@ class Findix24Server:
             status = (body.get("status") or "").strip()
             if tid is None or status not in ("Pending", "In Progress", "Completed"):
                 return 400, {"error": "Valid task id and status are required."}
+            prev = next((t for t in self.db.get_tasks("All") if int(t.get("id") or 0) == int(tid)), None)
             self.db.update_task_status(int(tid), status)
+            next_id = None
+            if status == "Completed" and prev and prev.get("status") != "Completed" and (prev.get("recurrence") or "none") != "none":
+                next_id = self.db.advance_recurring_task(int(tid))
             return 200, {
                 "ok": True,
+                "next_recurring_id": next_id,
                 "tasks": self.db.get_tasks("All"),
                 "task_links": self.db.get_task_links(),
                 "open_count": self.db.open_task_count(),

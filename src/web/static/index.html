@@ -415,11 +415,13 @@
             <button type="button" data-cfscope="all" data-i18n="cf_scope_all">Tümü</button>
           </div>
           <select id="cfGroupFilter" class="cf-select" aria-label="Group filter"></select>
-          <button id="btnCfAddTaskToggle" class="btn btn-teal btn-sm" type="button" data-i18n="cf_btn_add_task">+ Adım Ekle</button>
+          <button id="btnCfAddDetail" class="btn btn-primary btn-sm" type="button" data-i18n="cf_btn_detail">+ Detaylı Plan</button>
+          <button id="btnCfAddTaskToggle" class="btn btn-secondary btn-sm" type="button" data-i18n="cf_btn_add_task">+ Hızlı Adım</button>
           <button id="btnCfLinkMode" class="btn btn-secondary btn-sm" type="button" data-i18n="cf_btn_link">Bağlantı Kur</button>
           <button id="btnCfAddGroupToggle" class="btn btn-secondary btn-sm" type="button" data-i18n="cf_btn_add_group">+ Grup</button>
           <button id="btnCfAddPerson" class="btn btn-secondary btn-sm" type="button" data-i18n="cf_btn_add_person">+ Kişi</button>
           <button id="btnCfAutoLayout" class="btn btn-secondary btn-sm" type="button" data-i18n="cf_btn_layout">Hizala</button>
+          <a id="btnCfExportIcs" class="btn btn-secondary btn-sm" href="/api/tasks/export.ics" download="findix365_calendar.ics" style="text-decoration:none">.ics</a>
           <button id="btnCloseCalFlow" class="fx-modal-close" type="button" aria-label="Kapat" data-i18n-title="btn_close" title="Kapat">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           </button>
@@ -468,6 +470,114 @@
         <span class="cf-hint" data-i18n="cf_hint">Kartı sürükleyip taşı · Sağ noktaya tıklayıp başka karta ok çiz · Oka tıklayarak bağlantıyı sil</span>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="taskDetailDialog" class="bx-dialog td-dialog" aria-labelledby="tdTitle">
+    <form id="taskDetailForm" class="dialog-card" method="dialog">
+      <div class="dialog-head">
+        <div>
+          <h2 id="tdTitle">Detaylı Plan / Etkinlik</h2>
+          <p id="tdSub" class="approval-meta">Tarih, saat, alarm, iletişim türü, katılımcı, not ve WhatsApp grup paylaşımı.</p>
+        </div>
+        <button id="btnCloseTaskDetail" class="fx-modal-close" type="button" aria-label="Kapat" data-i18n-title="btn_close" title="Kapat">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <input id="tdId" type="hidden" />
+      <div id="tdTypeChips" class="td-type-chips" role="group" aria-label="Activity type">
+        <button type="button" class="td-type-chip active" data-tdtype="task">Görev</button>
+        <button type="button" class="td-type-chip" data-tdtype="call">Arama</button>
+        <button type="button" class="td-type-chip" data-tdtype="meeting">Toplantı</button>
+        <button type="button" class="td-type-chip" data-tdtype="email">E-posta</button>
+        <button type="button" class="td-type-chip" data-tdtype="visit">Saha Ziyareti</button>
+        <button type="button" class="td-type-chip" data-tdtype="whatsapp">WhatsApp</button>
+      </div>
+      <div class="form-grid">
+        <label class="td-span-2">
+          <span id="tdLblTitle">Başlık *</span>
+          <input id="tdTitleInp" type="text" required placeholder="Örn. Müşteri teklif görüşmesi &amp; demo" />
+        </label>
+        <label>
+          <span id="tdLblDate">Tarih *</span>
+          <input id="tdDateInp" type="date" required />
+        </label>
+        <label>
+          <span id="tdLblTime">Saat Aralığı (Başlangıç – Bitiş)</span>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input id="tdStartInp" type="time" style="flex:1" />
+            <span style="color:var(--fx-muted)">–</span>
+            <input id="tdEndInp" type="time" style="flex:1" />
+          </div>
+        </label>
+        <label>
+          <span id="tdLblPrio">Öncelik</span>
+          <select id="tdPrioSel">
+            <option value="High">Yüksek</option>
+            <option value="Normal" selected>Normal</option>
+            <option value="Low">Düşük</option>
+          </select>
+        </label>
+        <label>
+          <span id="tdLblAlarm">Hatırlatıcı / Alarm</span>
+          <div style="display:flex;gap:6px">
+            <select id="tdReminderSel" style="flex:1">
+              <option value="0">Kapalı</option>
+              <option value="5">5 dk önce</option>
+              <option value="15">15 dk önce</option>
+              <option value="30">30 dk önce</option>
+              <option value="60">1 saat önce</option>
+              <option value="1440">1 gün önce</option>
+            </select>
+            <button id="btnTdNotifPerm" class="btn btn-secondary btn-sm" type="button" title="Masaüstü bildirimi izni">Bildirim</button>
+          </div>
+        </label>
+        <label>
+          <span id="tdLblRec">Tekrarlama</span>
+          <select id="tdRecSel">
+            <option value="none">Tek Seferlik</option>
+            <option value="daily">Her Gün</option>
+            <option value="weekly">Her Hafta</option>
+            <option value="monthly">Her Ay</option>
+          </select>
+        </label>
+        <label>
+          <span id="tdLblOwner">Sorumlu Kişi (@kullanıcı)</span>
+          <input id="tdOwnerInp" list="cfAssigneeList" type="text" placeholder="@ahmet" />
+        </label>
+        <label>
+          <span id="tdLblGroup">Ekip / WhatsApp Grubu</span>
+          <select id="tdGroupSel"></select>
+        </label>
+        <label>
+          <span id="tdLblLead">Bağlı CRM Müşterisi</span>
+          <select id="tdLeadSel"></select>
+        </label>
+        <label>
+          <span id="tdLblPart">Katılımcılar</span>
+          <input id="tdPartInp" type="text" placeholder="Ahmet, Zeynep, info@firma.com" />
+        </label>
+        <label>
+          <span id="tdLblLoc">Konum / Adres</span>
+          <input id="tdLocInp" type="text" placeholder="Ofis Toplantı Odası / Müşteri Adresi" />
+        </label>
+      </div>
+      <label class="full-label" style="margin-top:8px">
+        <span id="tdLblUrl">Toplantı Linki (Zoom / Meet / Teams)</span>
+        <input id="tdUrlInp" type="url" placeholder="https://meet.google.com/..." />
+      </label>
+      <label class="full-label" style="margin-top:8px">
+        <span id="tdLblNote">İletişim Detayları &amp; Notlar</span>
+        <textarea id="tdNoteInp" rows="3" placeholder="Görüşme gündemi, telefon notları, teklif tutarı, sonraki adım..."></textarea>
+      </label>
+      <div class="dialog-foot td-foot">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-right:auto">
+          <button id="btnTdWhatsApp" class="btn btn-secondary btn-sm" type="button">WhatsApp Grubuna Gönder</button>
+          <a id="btnTdIcs" class="btn btn-secondary btn-sm" href="#" download="event.ics" style="text-decoration:none;display:none">.ics İndir</a>
+          <button id="btnTdDelete" class="btn btn-danger btn-sm" type="button" style="display:none">Sil</button>
+        </div>
+        <button id="btnTdSave" class="btn btn-primary" type="submit">Planı Kaydet</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="tourOverlay" class="tour-overlay" hidden aria-live="polite">

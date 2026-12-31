@@ -1060,7 +1060,9 @@
             <div class="db-card-sub">${esc(tr("db_cal_sub", "Scheduled tasks & created leads by day"))}</div>
           </div>
           <div class="db-cal-toolbar">
-            <button id="dbCalOpenFlow" type="button" class="btn btn-teal btn-sm">${esc(tr("cf_open_btn", "Visual Planner"))}${totalLinks ? ` (${totalLinks})` : ""}</button>
+            <button id="dbCalAddDetail" type="button" class="btn btn-primary btn-sm">+ ${isTr ? "Detaylı Plan" : "New Plan"}</button>
+            <button id="dbCalOpenFlow" type="button" class="btn btn-secondary btn-sm">${esc(tr("cf_open_btn", "Visual Planner"))}${totalLinks ? ` (${totalLinks})` : ""}</button>
+            <a class="btn btn-secondary btn-sm" href="/api/tasks/export.ics" download="findix365_calendar.ics" style="text-decoration:none" title="${isTr ? "Tüm planları Google/Outlook takvimi için .ics indir" : "Export all plans as .ics"}">.ics</a>
             <button id="dbCalPrev" type="button" class="btn btn-secondary btn-sm" title="${esc(tr("db_cal_prev", "Previous month"))}">&lsaquo;</button>
             <span class="db-cal-month-lbl">${esc((isTr ? monthsTr : monthsEn)[m])} ${y}</span>
             <button id="dbCalNext" type="button" class="btn btn-secondary btn-sm" title="${esc(tr("db_cal_next", "Next month"))}">&rsaquo;</button>
@@ -1082,9 +1084,32 @@
           <div class="db-cal-detail">
             <div class="db-cal-detail-head">
               <div class="db-cal-detail-title">${esc(state.calSelectedDay)}</div>
-              <button id="dbCalPlanDay" type="button" class="btn btn-secondary btn-sm">${esc(tr("cf_open_day_btn", "Plan with Arrows"))} &rarr;</button>
+              <div style="display:flex;gap:4px">
+                <button id="dbCalAddDay" type="button" class="btn btn-primary btn-sm">+ ${isTr ? "Plan" : "Add"}</button>
+                <button id="dbCalPlanDay" type="button" class="btn btn-secondary btn-sm">${esc(tr("cf_open_day_btn", "Plan with Arrows"))} &rarr;</button>
+              </div>
             </div>
-            ${selTasks.map((t) => `<div class="db-cal-item" data-calflow-focus="${Number(t.id)}"><strong>${esc(t.title)}</strong><small>${esc(t.owner_user ? "@" + t.owner_user : (t.company || tr("dash_general", "General")))}${t.group_name ? " · #" + esc(t.group_name) : ""} · ${esc(prioLabel(t.priority || "Normal"))}</small></div>`).join("")}
+            ${selTasks.map((t) => {
+              const tTypeMap = isTr ? { task: "Görev", call: "Arama", meeting: "Toplantı", email: "E-posta", visit: "Saha", whatsapp: "WhatsApp" } : { task: "Task", call: "Call", meeting: "Meeting", email: "Email", visit: "Visit", whatsapp: "WhatsApp" };
+              const tTypeLbl = tTypeMap[t.activity_type || "task"] || tTypeMap.task;
+              const tTime = t.start_time ? (t.end_time ? `${t.start_time}–${t.end_time}` : t.start_time) : "";
+              const rem = Number(t.reminder_minutes || 0);
+              const recMap = isTr ? { daily: "Günlük", weekly: "Haftalık", monthly: "Aylık" } : { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
+              const rec = (t.recurrence && t.recurrence !== "none") ? (recMap[t.recurrence] || t.recurrence) : "";
+              return `<div class="db-cal-item" draggable="true" data-drag-task-id="${Number(t.id)}" data-edit-task="${Number(t.id)}" title="${isTr ? "Tıkla: düzenle · Sürükle: başka güne taşı" : "Click to edit · Drag onto any day to reschedule"}">
+                <div class="db-cal-item-top">
+                  <strong>${esc(t.title)}</strong>
+                  <button type="button" class="cal-wa-mini" data-task-wa="${Number(t.id)}" title="${isTr ? "WhatsApp grubuna gönder" : "Share to WhatsApp group"}">WA</button>
+                </div>
+                <div class="db-cal-item-badges">
+                  <span class="cal-mini-pill">${esc(tTypeLbl)}</span>
+                  ${tTime ? `<span class="cal-mini-pill">${esc(tTime)}</span>` : ""}
+                  ${rem > 0 ? `<span class="cal-mini-pill alarm">${rem >= 1440 ? (isTr ? "1g" : "1d") : (rem >= 60 ? `${Math.round(rem / 60)}s` : `${rem}dk`)}</span>` : ""}
+                  ${rec ? `<span class="cal-mini-pill">${esc(rec)}</span>` : ""}
+                </div>
+                <small>${esc(t.owner_user ? "@" + t.owner_user : (t.company || tr("dash_general", "General")))}${t.group_name ? " · #" + esc(t.group_name) : ""} · ${esc(prioLabel(t.priority || "Normal"))}</small>
+              </div>`;
+            }).join("")}
             ${selLeads.map((l) => `<div class="db-cal-item dash-open-lead" data-bname="${esc(l.business_name)}"><strong>${esc(l.business_name)}</strong><small>${esc(stageLabel(l.stage || "New"))} · ${esc(l.email || l.phone || "-")}</small></div>`).join("")}
             ${!selTasks.length && !selLeads.length ? `<div class="db-card-sub" style="padding:18px 4px">${esc(tr("db_cal_empty_day", "No records or tasks scheduled for this date."))}</div>` : ""}
           </div>
@@ -1695,12 +1720,64 @@
     };
     root.querySelectorAll("[data-calday]").forEach((btn) => {
       btn.onclick = () => { state.calSelectedDay = btn.dataset.calday; renderDashboard(root); };
-      btn.ondblclick = () => { state.calSelectedDay = btn.dataset.calday; openCalFlowPlanner("day"); };
+      btn.ondblclick = () => { state.calSelectedDay = btn.dataset.calday; openTaskDetailModal(null, btn.dataset.calday); };
+      // Drag-and-drop task rescheduling directly onto any day cell!
+      btn.addEventListener("dragover", (ev) => {
+        if (!state._dragTaskId) return;
+        ev.preventDefault();
+        btn.classList.add("cal-drop-over");
+      });
+      btn.addEventListener("dragleave", () => btn.classList.remove("cal-drop-over"));
+      btn.addEventListener("drop", async (ev) => {
+        ev.preventDefault();
+        btn.classList.remove("cal-drop-over");
+        const tid = Number(ev.dataTransfer.getData("text/plain") || state._dragTaskId || 0);
+        state._dragTaskId = null;
+        const targetDate = btn.dataset.calday;
+        if (!tid || !targetDate) return;
+        try {
+          const res = await apiPost("/api/tasks/update", { id: tid, due_date: targetDate });
+          state.bootstrap.tasks = res.tasks;
+          state.bootstrap.task_links = res.task_links || state.bootstrap.task_links;
+          state.bootstrap.open_task_count = res.open_count;
+          state.calSelectedDay = targetDate;
+          showToast(isTr ? `Plan taşındı: ${targetDate}` : `Rescheduled to ${targetDate}`, "success");
+          renderDashboard(root);
+        } catch (err) { showToast(err.message, true); }
+      });
     });
+    root.querySelectorAll("[data-drag-task-id]").forEach((el) => {
+      el.addEventListener("dragstart", (ev) => {
+        state._dragTaskId = el.dataset.dragTaskId;
+        ev.dataTransfer.setData("text/plain", el.dataset.dragTaskId);
+        ev.dataTransfer.effectAllowed = "move";
+        el.classList.add("is-dragging");
+      });
+      el.addEventListener("dragend", () => {
+        state._dragTaskId = null;
+        el.classList.remove("is-dragging");
+        root.querySelectorAll(".cal-drop-over").forEach((c) => c.classList.remove("cal-drop-over"));
+      });
+    });
+    const addDetailBtn = $("dbCalAddDetail");
+    if (addDetailBtn) addDetailBtn.onclick = () => openTaskDetailModal(null, state.calSelectedDay);
+    const addDayBtn = $("dbCalAddDay");
+    if (addDayBtn) addDayBtn.onclick = () => openTaskDetailModal(null, state.calSelectedDay);
     const openFlowBtn = $("dbCalOpenFlow");
     if (openFlowBtn) openFlowBtn.onclick = () => openCalFlowPlanner("all");
     const planDayBtn = $("dbCalPlanDay");
     if (planDayBtn) planDayBtn.onclick = () => openCalFlowPlanner("day");
+    root.querySelectorAll("[data-edit-task]").forEach((el) => {
+      el.onclick = (ev) => {
+        if (ev.target.closest("[data-task-wa]")) return;
+        const tid = Number(el.dataset.editTask);
+        const tObj = ((state.bootstrap && state.bootstrap.tasks) || []).find((x) => Number(x.id) === tid);
+        if (tObj) openTaskDetailModal(tObj, tObj.due_date || state.calSelectedDay);
+      };
+    });
+    root.querySelectorAll("[data-task-wa]").forEach((btn) => {
+      btn.onclick = (ev) => { ev.stopPropagation(); shareTaskToWhatsApp(Number(btn.dataset.taskWa)); };
+    });
     root.querySelectorAll("[data-calflow-focus]").forEach((el) => {
       el.onclick = () => openCalFlowPlanner("day");
     });
@@ -8171,17 +8248,28 @@
         const isSrc = Number(state.cfLinkFromId) === id;
         const prioCls = t.priority === "High" ? "p-high" : (t.priority === "Low" ? "p-low" : "p-norm");
         const person = t.owner_user ? `@${t.owner_user}` : "";
+        const tTime = t.start_time ? (t.end_time ? `${t.start_time}–${t.end_time}` : t.start_time) : "";
+        const rem = Number(t.reminder_minutes || 0);
+        const recMap = isTr ? { daily: "Günlük", weekly: "Haftalık", monthly: "Aylık" } : { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
+        const rec = (t.recurrence && t.recurrence !== "none") ? (recMap[t.recurrence] || t.recurrence) : "";
+        const tTypeMap = isTr ? { task: "Görev", call: "Arama", meeting: "Toplantı", email: "E-posta", visit: "Saha", whatsapp: "WA" } : { task: "Task", call: "Call", meeting: "Meet", email: "Mail", visit: "Visit", whatsapp: "WA" };
+        const tTypeLbl = tTypeMap[t.activity_type || "task"] || tTypeMap.task;
         return `
           <div class="cf-node ${isDone ? "is-done" : ""} ${isSrc ? "is-link-src" : ""}" data-node-id="${id}" style="left:${p.x}px;top:${p.y}px;width:${CF_NODE_W}px;min-height:${CF_NODE_H}px">
             <button type="button" class="cf-port cf-port-in" data-port-in="${id}" title="${isTr ? "Hedef bağlantı noktası" : "Target link port"}"></button>
             <div class="cf-node-head">
               <button type="button" class="cf-check ${isDone ? "checked" : ""}" data-cf-toggle="${id}" title="${isTr ? "Durumu değiştir" : "Toggle status"}">${isDone ? "&#10003;" : ""}</button>
               <span class="cf-prio-dot ${prioCls}" title="${esc(prioLabel(t.priority || "Normal"))}"></span>
-              <span class="cf-node-date">${esc((t.due_date || "").slice(0, 10) || "-")}</span>
+              <span class="cf-node-date" style="white-space:nowrap">${esc((t.due_date || "").slice(0, 10) || "-")}</span>
+              <button type="button" class="cf-node-wa" data-cf-wa="${id}" title="${isTr ? "WhatsApp grubuna gönder" : "Send to WhatsApp group"}">WA</button>
               <button type="button" class="cf-node-del" data-cf-del="${id}" title="${isTr ? "Adımı sil" : "Delete step"}">&times;</button>
             </div>
             <div class="cf-node-title">${esc(t.title)}</div>
             <div class="cf-node-meta">
+              ${tTime ? `<span class="cal-mini-pill">${esc(tTime)}</span>` : ""}
+              <span class="cf-chip">${esc(tTypeLbl)}</span>
+              ${rem > 0 ? `<span class="cal-mini-pill alarm">${rem >= 1440 ? (isTr ? "1g" : "1d") : (rem >= 60 ? `${Math.round(rem / 60)}s` : `${rem}dk`)}</span>` : ""}
+              ${rec ? `<span class="cal-mini-pill">${esc(rec)}</span>` : ""}
               ${person ? `<span class="cf-chip cf-chip-person">${esc(person)}</span>` : ""}
               ${t.group_name ? `<span class="cf-chip cf-chip-group">#${esc(t.group_name)}</span>` : ""}
               ${t.lead_name ? `<span class="cf-chip cf-chip-lead">${esc(t.lead_name)}</span>` : ""}
@@ -8240,6 +8328,12 @@
           } catch (err) { showToast(err.message, true); }
         };
       });
+      nodesLayer.querySelectorAll("[data-cf-wa]").forEach((btn) => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          shareTaskToWhatsApp(Number(btn.dataset.cfWa));
+        };
+      });
       nodesLayer.querySelectorAll("[data-cf-del]").forEach((btn) => {
         btn.onclick = async (ev) => {
           ev.stopPropagation();
@@ -8290,7 +8384,11 @@
             el.classList.remove("dragging");
             el.removeEventListener("pointermove", onMove);
             el.removeEventListener("pointerup", onUp);
-            if (!moved) return;
+            if (!moved) {
+              const tObj = (state.bootstrap.tasks || []).find((x) => Number(x.id) === id);
+              if (tObj) openTaskDetailModal(tObj, tObj.due_date || state.calSelectedDay);
+              return;
+            }
             const np = posMap.get(id);
             const tObj = (state.bootstrap.tasks || []).find((x) => Number(x.id) === id);
             if (tObj) { tObj.pos_x = np.x; tObj.pos_y = np.y; }
@@ -8438,6 +8536,255 @@
     };
   }
 
+  // ── Detailed Calendar Event Modal, WhatsApp Share & Live Alarm Engine ──
+  function _playGentleChime() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      [523.25, 659.25].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.06, ctx.currentTime + i * 0.14 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.14 + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.14);
+        osc.stop(ctx.currentTime + i * 0.14 + 0.38);
+      });
+    } catch (_e) { /* audio optional */ }
+  }
+
+  async function shareTaskToWhatsApp(taskId) {
+    const isTr = currentLang() === "tr";
+    try {
+      const res = await apiPost("/api/tasks/whatsapp-share", { id: taskId, lang: currentLang() });
+      const msgTxt = res.message || "";
+      if (navigator.clipboard && msgTxt) {
+        try { await navigator.clipboard.writeText(msgTxt); } catch (_e) { /* ignore */ }
+      }
+      const targetUrl = res.wa_group_link || res.share_url;
+      if (targetUrl) {
+        window.open(targetUrl, "_blank", "noopener,noreferrer");
+      }
+      showToast(
+        res.wa_group_link
+          ? (isTr ? `WhatsApp mesajı kopyalandı & '#${res.group_name}' grubu açıldı.` : `Message copied & '#${res.group_name}' group opened.`)
+          : (isTr ? "WhatsApp mesajı kopyalandı & gönderim penceresi açıldı." : "WhatsApp message copied & composer opened."),
+        "success",
+      );
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  function openTaskDetailModal(taskObj, defaultDate) {
+    const dlg = $("taskDetailDialog");
+    if (!dlg) return;
+    const isTr = currentLang() === "tr";
+    const bs = state.bootstrap || {};
+    const t = taskObj || {};
+    const isEdit = Boolean(t.id);
+
+    $("tdTitle").textContent = isEdit
+      ? (isTr ? "Planı / Etkinliği Düzenle" : "Edit Plan / Event")
+      : (isTr ? "Detaylı Plan / Etkinlik Ekle" : "New Detailed Plan / Event");
+    $("tdSub").textContent = isTr
+      ? "Tarih, saat, alarm, iletişim türü, katılımcı, not ve WhatsApp grup paylaşımı."
+      : "Date, time, reminder alarm, activity type, participants, notes & WhatsApp group dispatch.";
+    $("tdId").value = isEdit ? String(t.id) : "";
+    $("tdTitleInp").value = t.title || "";
+    $("tdDateInp").value = (t.due_date || defaultDate || state.calSelectedDay || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    $("tdStartInp").value = (t.start_time || "").slice(0, 5);
+    $("tdEndInp").value = (t.end_time || "").slice(0, 5);
+    $("tdPrioSel").value = t.priority || "Normal";
+    $("tdReminderSel").value = String(t.reminder_minutes || 0);
+    $("tdRecSel").value = t.recurrence || "none";
+    $("tdOwnerInp").value = t.owner_user || "";
+    $("tdPartInp").value = t.participants || "";
+    $("tdLocInp").value = t.location || "";
+    $("tdUrlInp").value = t.meeting_url || "";
+    $("tdNoteInp").value = t.note || "";
+
+    const activeType = t.activity_type || "task";
+    dlg.querySelectorAll("[data-tdtype]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tdtype === activeType);
+    });
+
+    const gSel = $("tdGroupSel");
+    const chans = ((bs.team && bs.team.channels) || []);
+    gSel.innerHTML = `<option value="">${isTr ? "Grup seçilmedi" : "No group"}</option>` +
+      chans.map((c) => `<option value="${esc(c.name)}" ${(t.group_name || "") === c.name ? "selected" : ""}>#${esc(c.name)}${c.wa_group_link ? " (WA)" : ""}</option>`).join("");
+
+    const lSel = $("tdLeadSel");
+    const leads = bs.leads || [];
+    lSel.innerHTML = `<option value="">${isTr ? "Bağlı müşteri yok" : "No linked lead"}</option>` +
+      leads.slice(0, 150).map((l) => `<option value="${esc(l.business_name)}" ${(t.lead_name || "") === l.business_name ? "selected" : ""}>${esc(l.business_name)}</option>`).join("");
+
+    const dl = $("cfAssigneeList");
+    if (dl && bs.auth && Array.isArray(bs.auth.users)) {
+      dl.innerHTML = bs.auth.users.map((u) => `<option value="${esc(u.username)}">${esc(u.display_name || u.username)}</option>`).join("");
+    }
+
+    $("btnTdDelete").style.display = isEdit ? "inline-flex" : "none";
+    $("btnTdWhatsApp").style.display = "inline-flex";
+    const icsBtn = $("btnTdIcs");
+    if (icsBtn) {
+      if (isEdit) {
+        icsBtn.style.display = "inline-flex";
+        icsBtn.href = `/api/tasks/export.ics?id=${Number(t.id)}`;
+        icsBtn.download = `findix365_event_${Number(t.id)}.ics`;
+      } else {
+        icsBtn.style.display = "none";
+      }
+    }
+    $("btnTdSave").textContent = isEdit ? (isTr ? "Güncelle" : "Update Plan") : (isTr ? "Planı Kaydet" : "Save Plan");
+    if (!dlg.open) dlg.showModal();
+    $("tdTitleInp").focus();
+  }
+
+  function wireTaskDetailEvents() {
+    const dlg = $("taskDetailDialog");
+    if (!dlg) return;
+    if ($("btnCloseTaskDetail")) $("btnCloseTaskDetail").onclick = () => dlg.close();
+    const cfDetBtn = $("btnCfAddDetail");
+    if (cfDetBtn) cfDetBtn.onclick = () => openTaskDetailModal(null, state.calSelectedDay);
+    dlg.querySelectorAll("[data-tdtype]").forEach((btn) => {
+      btn.onclick = () => {
+        dlg.querySelectorAll("[data-tdtype]").forEach((b) => b.classList.toggle("active", b === btn));
+      };
+    });
+    if ($("btnTdNotifPerm")) {
+      $("btnTdNotifPerm").onclick = async () => {
+        const isTr = currentLang() === "tr";
+        if (!("Notification" in window)) {
+          showToast(isTr ? "Bu tarayıcı masaüstü bildirimlerini desteklemiyor." : "Desktop notifications unavailable.", true);
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        showToast(perm === "granted" ? (isTr ? "Masaüstü alarm bildirimleri açıldı." : "Desktop reminders enabled.") : (isTr ? "Bildirim izni verilmedi." : "Notification permission denied."), perm === "granted" ? "success" : "info");
+      };
+    }
+    if ($("btnTdWhatsApp")) {
+      $("btnTdWhatsApp").onclick = async () => {
+        const editId = $("tdId").value ? Number($("tdId").value) : null;
+        if (editId) {
+          await shareTaskToWhatsApp(editId);
+          return;
+        }
+        const title = ($("tdTitleInp").value || "").trim();
+        if (!title) { showToast(currentLang() === "tr" ? "Önce başlık girin." : "Enter a title first.", true); return; }
+        const actBtn = dlg.querySelector(".td-type-chip.active");
+        try {
+          const res = await apiPost("/api/tasks/whatsapp-share", {
+            title,
+            due_date: $("tdDateInp").value,
+            start_time: $("tdStartInp").value,
+            end_time: $("tdEndInp").value,
+            activity_type: actBtn ? actBtn.dataset.tdtype : "task",
+            priority: $("tdPrioSel").value,
+            owner_user: $("tdOwnerInp").value.trim(),
+            group_name: $("tdGroupSel").value,
+            lead_name: $("tdLeadSel").value,
+            participants: $("tdPartInp").value.trim(),
+            location: $("tdLocInp").value.trim(),
+            meeting_url: $("tdUrlInp").value.trim(),
+            reminder_minutes: Number($("tdReminderSel").value || 0),
+            recurrence: $("tdRecSel").value,
+            note: $("tdNoteInp").value.trim(),
+            lang: currentLang(),
+          });
+          if (navigator.clipboard && res.message) { try { await navigator.clipboard.writeText(res.message); } catch (_e) { /* ignore */ } }
+          window.open(res.wa_group_link || res.share_url, "_blank", "noopener,noreferrer");
+          showToast(currentLang() === "tr" ? "WhatsApp mesajı hazırlandı ve kopyalandı." : "WhatsApp message copied & opened.", "success");
+        } catch (err) { showToast(err.message, true); }
+      };
+    }
+    if ($("btnTdDelete")) {
+      $("btnTdDelete").onclick = async () => {
+        const id = Number($("tdId").value || 0);
+        if (!id) return;
+        try {
+          const res = await apiPost("/api/tasks/delete", { id });
+          state.bootstrap.tasks = res.tasks;
+          state.bootstrap.task_links = res.task_links || [];
+          state.bootstrap.open_task_count = res.open_count;
+          dlg.close();
+          updateChrome();
+          renderCalFlow();
+          if (state.view === "dashboard") renderDashboard($("viewRoot"));
+          showToast(currentLang() === "tr" ? "Plan silindi." : "Plan deleted.", "success");
+        } catch (err) { showToast(err.message, true); }
+      };
+    }
+    const form = $("taskDetailForm");
+    if (form) form.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const isTr = currentLang() === "tr";
+      const title = ($("tdTitleInp").value || "").trim();
+      if (!title) return;
+      const editId = $("tdId").value ? Number($("tdId").value) : null;
+      const actBtn = dlg.querySelector(".td-type-chip.active");
+      const payload = {
+        title,
+        due_date: $("tdDateInp").value,
+        start_time: $("tdStartInp").value,
+        end_time: $("tdEndInp").value,
+        activity_type: actBtn ? actBtn.dataset.tdtype : "task",
+        priority: $("tdPrioSel").value || "Normal",
+        reminder_minutes: Number($("tdReminderSel").value || 0),
+        recurrence: $("tdRecSel").value || "none",
+        owner_user: ($("tdOwnerInp").value || "").trim(),
+        group_name: ($("tdGroupSel").value || "").trim(),
+        lead_name: ($("tdLeadSel").value || "").trim(),
+        participants: ($("tdPartInp").value || "").trim(),
+        location: ($("tdLocInp").value || "").trim(),
+        meeting_url: ($("tdUrlInp").value || "").trim(),
+        note: ($("tdNoteInp").value || "").trim(),
+        company: (state.bootstrap && state.bootstrap.active_company) || "",
+      };
+      try {
+        const res = editId
+          ? await apiPost("/api/tasks/update", { id: editId, ...payload })
+          : await apiPost("/api/tasks", payload);
+        state.bootstrap.tasks = res.tasks;
+        state.bootstrap.task_links = res.task_links || state.bootstrap.task_links || [];
+        state.bootstrap.open_task_count = res.open_count;
+        state.calSelectedDay = payload.due_date;
+        dlg.close();
+        showToast(editId ? (isTr ? "Plan güncellendi." : "Plan updated.") : (isTr ? "Detaylı plan kaydedildi." : "Detailed plan saved."), "success");
+        updateChrome();
+        renderCalFlow();
+        if (state.view === "dashboard") renderDashboard($("viewRoot"));
+      } catch (err) { showToast(err.message, true); }
+    };
+  }
+
+  async function pollTaskReminders() {
+    try {
+      const auth = (state.bootstrap && state.bootstrap.auth) || {};
+      if (auth.auth_required && !auth.authenticated) return;
+      const res = await apiGet("/api/tasks/reminders");
+      const list = (res && res.reminders) || [];
+      if (!list.length) return;
+      const isTr = currentLang() === "tr";
+      for (const rem of list) {
+        const tStr = rem.start_time ? ` (${rem.start_time})` : "";
+        const msg = `${isTr ? "Hatırlatıcı" : "Reminder"}: ${rem.title}${tStr}`;
+        showToast(msg, "info");
+        _playGentleChime();
+        if ("Notification" in window && Notification.permission === "granted") {
+          try { new Notification("Findix365", { body: msg }); } catch (_e) { /* ignore */ }
+        }
+        try { await apiPost("/api/tasks/reminders/ack", { id: rem.id }); } catch (_e) { /* ignore */ }
+      }
+      renderNotificationsPopover();
+    } catch (_e) { /* silent poll */ }
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
     let savedTheme = "light";
     let savedWork = "on";
@@ -8450,8 +8797,11 @@
     tickClock();
     setInterval(tickClock, 15000);
     wireGlobalEvents();
+    wireTaskDetailEvents();
     try {
       await refreshBootstrap();
+      pollTaskReminders();
+      setInterval(pollTaskReminders, 30000);
       const auth = (state.bootstrap && state.bootstrap.auth) || {};
       const prefs = (state.bootstrap && state.bootstrap.ui_prefs) || {};
       let localDone = false;
