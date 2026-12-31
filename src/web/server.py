@@ -77,6 +77,9 @@ from src.services.inventory_sync import (
     map_logo_items_to_inventory,
     mask_channel_secret,
     parse_logo_xml_or_csv_records,
+    push_hepsiburada_inventory,
+    push_n11_inventory,
+    push_shopier_inventory,
     push_trendyol_inventory,
     set_channel_secret,
 )
@@ -1786,19 +1789,43 @@ class Findix24Server:
         if path == "/api/scrape/start":
             raw_queries = body.get("queries")
             if isinstance(raw_queries, str):
-                queries = [q.strip() for q in raw_queries.splitlines() if q.strip()]
+                raw_lines = [q.strip() for q in raw_queries.splitlines() if q.strip()]
             elif isinstance(raw_queries, list):
-                queries = [str(q).strip() for q in raw_queries if str(q).strip()]
+                raw_lines = [str(q).strip() for q in raw_queries if str(q).strip()]
             else:
                 q_single = (body.get("query") or "").strip()
-                queries = [q_single] if q_single else []
-            if not queries:
+                raw_lines = [q_single] if q_single else []
+            if not raw_lines:
                 return 400, {"error": "Provide at least one search query."}
-            per_query = max(1, min(int(body.get("count") or 15), 100))
-            quotas = body.get("quotas") or [per_query] * len(queries)
+            per_query = max(1, min(app_config._safe_int(body.get("count"), 15), 100))
+            explicit_quotas = body.get("quotas") if isinstance(body.get("quotas"), list) else None
+            queries: list[str] = []
+            quotas: list[int] = []
+            for idx, line in enumerate(raw_lines):
+                if "|" in line:
+                    q_part, n_part = line.rsplit("|", 1)
+                    q_clean = q_part.strip()
+                    n_val = max(1, min(app_config._safe_int(n_part.strip(), per_query), 100))
+                else:
+                    q_clean = line
+                    if explicit_quotas and idx < len(explicit_quotas):
+                        n_val = max(1, min(app_config._safe_int(explicit_quotas[idx], per_query), 100))
+                    else:
+                        n_val = per_query
+                if q_clean:
+                    queries.append(q_clean)
+                    quotas.append(n_val)
+            if not queries:
+                return 400, {"error": "Provide at least one valid search query."}
+            req_lang = (body.get("search_lang") or "").strip().lower()
+            req_country = (body.get("search_country") or "").strip().upper()
+            if req_lang in ("tr", "en", "de", "fr", "nl", "es", "it", "ar"):
+                app_config.APP_SETTINGS["search_lang"] = req_lang
+            if req_country and len(req_country) == 2 and req_country.isalpha():
+                app_config.APP_SETTINGS["search_country"] = req_country
             engine = (body.get("engine") or "maps").strip().lower()
             auto_save = bool(body.get("auto_save", True))
-            return self._start_scrape_job(queries, [int(q) for q in quotas], engine=engine, auto_save=auto_save)
+            return self._start_scrape_job(queries, quotas, engine=engine, auto_save=auto_save)
 
         if path == "/api/scrape/stop":
             if self._active_scraper is not None:
@@ -2684,6 +2711,15 @@ class Findix24Server:
             dry_run = bool(body.get("dry_run", False))
             if ctype == "trendyol":
                 ok, msg, res = push_trendyol_inventory(self.db, ch, dry_run=dry_run)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "details": res, "inventory": self._inventory_state()}
+            if ctype == "hepsiburada":
+                ok, msg, res = push_hepsiburada_inventory(self.db, ch, dry_run=dry_run)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "details": res, "inventory": self._inventory_state()}
+            if ctype == "n11":
+                ok, msg, res = push_n11_inventory(self.db, ch, dry_run=dry_run)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "details": res, "inventory": self._inventory_state()}
+            if ctype == "shopier":
+                ok, msg, res = push_shopier_inventory(self.db, ch, dry_run=dry_run)
                 return (200 if ok else 400), {"ok": ok, "message": msg, "details": res, "inventory": self._inventory_state()}
             if ctype == "logo_erp":
                 ok, msg, res = import_from_logo_rest(self.db, ch)
