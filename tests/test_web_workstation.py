@@ -1000,6 +1000,14 @@ class WebWorkstationTests(unittest.TestCase):
         self.assertIn('node["office"="architect"]["name"]', ql)
         self.assertIn("out center", ql)
 
+        # Global geocode-jump endpoint resolves worldwide hubs without Turkey lock-in
+        res_jp = self._post_json("/api/map/geocode-jump", {"query": "Tokyo"})
+        self.assertTrue(res_jp["ok"])
+        self.assertGreater(res_jp["lng"], 130)
+        res_de = self._post_json("/api/map/geocode-jump", {"query": "Münih"})
+        self.assertTrue(res_de["ok"])
+        self.assertAlmostEqual(res_de["lat"], 48.14, delta=0.2)
+
 
 if __name__ == "__main__":
     unittest.main()

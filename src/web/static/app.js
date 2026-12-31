@@ -2928,37 +2928,59 @@
     };
   }
 
-  // ── 10. Company Compare ─────────────────────────────────────
+  // ── 10. Company Compare (Global CRM Pickers + Technical Analysis) ──
   function renderCompare(root) {
     const isTr = currentLang() === "tr";
     const c = state.lastCompareData;
+    const webLeads = ((state.bootstrap && state.bootstrap.leads) || []).filter((l) => /^https?:\/\//i.test(l.website || ""));
+    const defA = state.cmpPrefillA || defaultSiteDomain();
+    const defB = state.cmpPrefillB || (webLeads[1] ? webLeads[1].website : "https://example.org");
+    const winA = c && c.a && c.b && Number(c.a.overall_score || 0) > Number(c.b.overall_score || 0);
+    const winB = c && c.a && c.b && Number(c.b.overall_score || 0) > Number(c.a.overall_score || 0);
+    const delta = c && c.a && c.b ? Math.abs(Number(c.a.overall_score || 0) - Number(c.b.overall_score || 0)) : 0;
+    const winnerText = c && c.a && c.b
+      ? (winA ? `${c.a.domain} (+${delta} ${isTr ? "puan önde" : "pts ahead"})` : winB ? `${c.b.domain} (+${delta} ${isTr ? "puan önde" : "pts ahead"})` : (isTr ? "Eşit Skor" : "Tie"))
+      : (isTr ? "Dengeli" : "Balanced");
+
     root.innerHTML = `
       <div class="card" style="margin-bottom:14px">
-        <div class="card-head"><h3 class="card-title">${isTr ? "Karşılıklı Firma Karşılaştırması" : "Side-by-Side Company Benchmark"}</h3></div>
+        <div class="card-head">
+          <h3 class="card-title">${isTr ? "Karşılıklı Küresel Firma & Teknik Analiz" : "Side-by-Side Company Benchmark"}</h3>
+          <span class="approval-meta">${isTr ? "Haritadan seçilen veya dünyadan çekilen herhangi iki firmayı kıyaslayın" : "Benchmark any two firms discovered worldwide"}</span>
+        </div>
         <div class="form-grid">
-          <label>${isTr ? "Firma A Web Sitesi" : "Company A URL"}<input id="cmpUrlA" type="url" value="${esc(defaultSiteDomain())}" /></label>
-          <label>${isTr ? "Firma B Web Sitesi" : "Company B URL"}<input id="cmpUrlB" type="url" value="https://example.org" /></label>
+          <label>${isTr ? "Firma A Web Sitesi" : "Company A URL"}<input id="cmpUrlA" type="url" value="${esc(defA)}" /></label>
+          <label>${isTr ? "Firma B Web Sitesi" : "Company B URL"}<input id="cmpUrlB" type="url" value="${esc(defB)}" /></label>
+          ${webLeads.length ? `
+          <label>${isTr ? "CRM'den Firma A Seç" : "Pick A from CRM"}
+            <select id="cmpPickA"><option value="">${isTr ? "Seçin..." : "Select..."}</option>${webLeads.map((l) => `<option value="${esc(l.website)}">${esc(l.business_name)} (${esc(l.website)})</option>`).join("")}</select>
+          </label>
+          <label>${isTr ? "CRM'den Firma B Seç" : "Pick B from CRM"}
+            <select id="cmpPickB"><option value="">${isTr ? "Seçin..." : "Select..."}</option>${webLeads.map((l) => `<option value="${esc(l.website)}">${esc(l.business_name)} (${esc(l.website)})</option>`).join("")}</select>
+          </label>` : ""}
         </div>
         <div class="toolbar-row">
           <input id="cmpKw" type="text" placeholder="${isTr ? "İsteğe bağlı hedef anahtar kelime" : "Optional target keyword"}" style="flex:1" />
-          <button id="cmpRunBtn" class="btn btn-primary" type="button">${isTr ? "Siteleri Karşılaştır" : "Compare Websites"}</button>
+          <button id="cmpRunBtn" class="btn btn-primary" type="button">${isTr ? "Teknik Analizi Başlat" : "Compare Websites"}</button>
         </div>
       </div>
       ${
         c && c.a && c.b
           ? `<div class="compare-hero">
-              <div class="card compare-side">
-                <div class="compare-domain">${esc(c.a.domain || (isTr ? "Firma A" : "Company A"))}</div>
+              <div class="card compare-side ${winA ? "winner" : ""}">
+                <div class="compare-domain">${esc(c.a.domain || (isTr ? "Firma A" : "Company A"))} ${winA ? `<span class="badge badge-ok">${isTr ? "Lider" : "Leader"}</span>` : ""}</div>
                 <div class="compare-score-big">${c.a.overall_score ?? "-"}</div>
+                <div class="seat-meter-track" style="margin-top:6px"><div class="seat-meter-fill" style="width:${Math.min(100, Number(c.a.overall_score || 0))}%"></div></div>
               </div>
               <div class="compare-vs">VS</div>
-              <div class="card compare-side">
-                <div class="compare-domain">${esc(c.b.domain || (isTr ? "Firma B" : "Company B"))}</div>
+              <div class="card compare-side ${winB ? "winner" : ""}">
+                <div class="compare-domain">${esc(c.b.domain || (isTr ? "Firma B" : "Company B"))} ${winB ? `<span class="badge badge-ok">${isTr ? "Lider" : "Leader"}</span>` : ""}</div>
                 <div class="compare-score-big">${c.b.overall_score ?? "-"}</div>
+                <div class="seat-meter-track" style="margin-top:6px"><div class="seat-meter-fill" style="width:${Math.min(100, Number(c.b.overall_score || 0))}%"></div></div>
               </div>
             </div>
             <div class="card">
-              <h4 class="card-title" style="margin-bottom:10px">${isTr ? "Karşılaştırma Özeti:" : "Head-to-Head Scorecard:"} <span class="winner">${esc(c.summary_winner || (isTr ? "Dengeli" : "Balanced"))}</span></h4>
+              <h4 class="card-title" style="margin-bottom:10px">${isTr ? "Teknik Skor Tablosu:" : "Head-to-Head Scorecard:"} <span class="winner">${esc(winnerText)}</span></h4>
               <div class="table-wrap">
                 <table class="bx-table">
                   <thead><tr><th>${isTr ? "Ölçüt" : "Metric"}</th><th>${esc(c.a.domain)}</th><th>${esc(c.b.domain)}</th><th>${isTr ? "Öne Çıkan" : "Winner"}</th></tr></thead>
@@ -2977,13 +2999,15 @@
                 </table>
               </div>
             </div>`
-          : `<div class="empty-box">${esc((c && c.error) || (isTr ? "Otorite, hız, GEO uyumu ve SEO meta verilerini yan yana kıyaslamak için iki web sitesi girin." : "Enter two domains to compare authority, speed, GEO readiness, and SEO metadata side-by-side."))}</div>`
+          : `<div class="empty-box">${esc((c && c.error) || (isTr ? "Otorite, hız, GEO uyumu ve SEO meta verilerini yan yana kıyaslamak için iki web sitesi girin veya haritadan 'Kıyasla A/B' seçin." : "Enter two domains or pick 'Compare A/B' from OpenFreeMap."))}</div>`
       }
     `;
 
+    if ($("cmpPickA")) $("cmpPickA").onchange = () => { if ($("cmpPickA").value) $("cmpUrlA").value = $("cmpPickA").value; };
+    if ($("cmpPickB")) $("cmpPickB").onchange = () => { if ($("cmpPickB").value) $("cmpUrlB").value = $("cmpPickB").value; };
     $("cmpRunBtn").onclick = async () => {
       try {
-        showToast("Comparing both domains...");
+        showToast(isTr ? "İki firma teknik olarak kıyaslanıyor..." : "Comparing both domains...");
         const res = await apiPost("/api/compare/companies", {
           url_a: $("cmpUrlA").value,
           url_b: $("cmpUrlB").value,
@@ -4066,6 +4090,23 @@
         }
       };
     }
+    window.addEventListener("message", async (ev) => {
+      if (ev.origin !== window.location.origin) return;
+      const d = ev.data;
+      if (d && d.type === "findix24_compare" && d.a && d.b) {
+        state.cmpPrefillA = d.a.website || "";
+        state.cmpPrefillB = d.b.website || "";
+        navigate("compare");
+        try {
+          showToast(currentLang() === "tr" ? `${d.a.name} vs ${d.b.name} kıyaslanıyor...` : `Comparing ${d.a.name} vs ${d.b.name}...`);
+          const res = await apiPost("/api/compare/companies", { url_a: state.cmpPrefillA, url_b: state.cmpPrefillB });
+          state.lastCompareData = res.data;
+          if (state.view === "compare") renderCompare($("viewRoot"));
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+    });
     window.addEventListener("resize", () => {
       if (state.tourActive) positionTourStep();
     });

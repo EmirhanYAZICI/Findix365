@@ -480,6 +480,52 @@
       box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
     }
 
+    .compare-tray {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 28;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: linear-gradient(90deg, #061b3a 0%, #093d5c 100%);
+      color: #ecfeff;
+      border: 1.5px solid rgba(34, 211, 238, 0.65);
+      border-radius: 10px;
+      padding: 8px 12px;
+      box-shadow: 0 10px 26px rgba(6, 27, 58, 0.35);
+      font-size: 12px;
+      max-width: calc(100% - 28px);
+      flex-wrap: wrap;
+    }
+    .compare-pill-btn {
+      margin-top: 5px;
+      padding: 2px 7px;
+      font-size: 10.5px;
+      border-radius: 5px;
+      border: 1px solid #67e8f9;
+      background: #ecfeff;
+      color: #0e7490;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .compare-pill-btn:hover { background: #cffafe; }
+    .world-jump-row {
+      display: flex;
+      gap: 5px;
+    }
+    .world-jump-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 8px;
+      font-size: 11.5px;
+    }
+    .world-jump-row button {
+      padding: 5px 9px;
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
     .toast {
       position: absolute;
       bottom: 16px;
@@ -613,6 +659,10 @@
       </div>
 
       <div class="side-filter-wrap">
+        <div class="world-jump-row">
+          <input id="worldJumpInput" type="text" placeholder="Dünyada şehir/ülke git (Berlin, Tokyo...)" />
+          <button id="worldJumpBtn" type="button" class="warn">Git</button>
+        </div>
         <input id="sideSearch" class="side-search" type="search" placeholder="Haritada filtrele..." />
         <div class="chip-row" id="sideFilterChips">
           <button type="button" class="mini-chip active" data-flt="all">Tümü</button>
@@ -635,6 +685,11 @@
           <div style="font-weight:700; font-size:15px; margin-bottom:6px;" id="offlineTitle">Harita Motoru Yüklenemedi</div>
           <div style="font-size:12.5px; color:#cffafe; line-height:1.5;" id="offlineBody">MapLibre GL JS dosyasına erişilemiyor. Lütfen internet bağlantınızı kontrol edin ve sayfayı yenileyin.</div>
         </div>
+      </div>
+      <div id="compareTray" class="compare-tray" role="region" aria-label="Teknik Kıyas Seçimi">
+        <span id="compareTrayText"></span>
+        <button id="compareRunBtn" type="button" class="primary" style="padding:4px 10px;font-size:11.5px">Teknik Kıyas Başlat</button>
+        <button id="compareClearBtn" type="button" style="padding:4px 8px;font-size:11.5px">Temizle</button>
       </div>
       <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
     </section>
@@ -795,11 +850,47 @@
       { label: "İstanbul", lng: 28.9784, lat: 41.0082, zoom: 11.2 },
       { label: "Ankara", lng: 32.8597, lat: 39.9334, zoom: 11.2 },
       { label: "İzmir", lng: 27.1428, lat: 38.4237, zoom: 11.2 },
-      { label: "Bursa", lng: 29.0610, lat: 40.1885, zoom: 11.4 },
       { label: "Berlin", lng: 13.4050, lat: 52.5200, zoom: 11.2 },
+      { label: "Münih", lng: 11.5820, lat: 48.1351, zoom: 11.4 },
       { label: "Londra", lng: -0.1276, lat: 51.5072, zoom: 11.0 },
-      { label: "Dubai", lng: 55.2708, lat: 25.2048, zoom: 11.0 }
+      { label: "Paris", lng: 2.3522, lat: 48.8566, zoom: 11.2 },
+      { label: "Amsterdam", lng: 4.9041, lat: 52.3676, zoom: 11.5 },
+      { label: "Milano", lng: 9.1900, lat: 45.4642, zoom: 11.4 },
+      { label: "Dubai", lng: 55.2708, lat: 25.2048, zoom: 11.0 },
+      { label: "New York", lng: -74.0060, lat: 40.7128, zoom: 10.8 },
+      { label: "Tokyo", lng: 139.6917, lat: 35.6895, zoom: 10.8 },
+      { label: "Singapur", lng: 103.8198, lat: 1.3521, zoom: 11.2 }
     ];
+    let compareSelection = [];
+    let scrapeWatchTimer = null;
+
+    function updateCompareTray() {
+      const tray = document.getElementById("compareTray");
+      const txt = document.getElementById("compareTrayText");
+      const runBtn = document.getElementById("compareRunBtn");
+      if (!compareSelection.length) {
+        tray.style.display = "none";
+        return;
+      }
+      tray.style.display = "flex";
+      const a = compareSelection[0];
+      const b = compareSelection[1];
+      txt.textContent = b
+        ? `A: ${a.name}  vs  B: ${b.name}`
+        : `A: ${a.name}  —  ${lang === "tr" ? "2. firmayı seçin (Kıyasla)" : "Pick 2nd firm to compare"}`;
+      runBtn.disabled = !b;
+    }
+
+    function addToCompare(props) {
+      if (!props || !props.website || !/^https?:\/\//i.test(props.website)) {
+        showToast(lang === "tr" ? "Teknik kıyas için firmanın geçerli bir web sitesi olmalı." : "Select a firm with a valid website URL.");
+        return;
+      }
+      if (compareSelection.some((x) => x.website === props.website)) return;
+      if (compareSelection.length >= 2) compareSelection.shift();
+      compareSelection.push({ name: props.name || "Firma", website: props.website });
+      updateCompareTray();
+    }
 
     const STYLES = {
       liberty: "https://tiles.openfreemap.org/styles/liberty",
@@ -866,17 +957,30 @@
       wrap.appendChild(meta);
 
       if (props.website && /^https?:\/\//i.test(props.website)) {
+        const actions = document.createElement("div");
+        actions.style.display = "flex";
+        actions.style.gap = "8px";
+        actions.style.marginTop = "7px";
+        actions.style.alignItems = "center";
+
         const a = document.createElement("a");
         a.href = props.website;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         a.textContent = T.open_site;
-        a.style.display = "inline-block";
-        a.style.marginTop = "7px";
         a.style.color = "#0891b2";
         a.style.fontWeight = "700";
         a.style.fontSize = "12px";
-        wrap.appendChild(a);
+        actions.appendChild(a);
+
+        const cmp = document.createElement("button");
+        cmp.type = "button";
+        cmp.className = "compare-pill-btn";
+        cmp.style.marginTop = "0";
+        cmp.textContent = lang === "tr" ? "Kıyasla A/B" : "Compare A/B";
+        cmp.addEventListener("click", () => addToCompare(props));
+        actions.appendChild(cmp);
+        wrap.appendChild(actions);
       }
       return wrap;
     }
@@ -1422,6 +1526,52 @@
       syncState(false);
     });
 
+    document.getElementById("compareClearBtn").addEventListener("click", () => {
+      compareSelection = [];
+      updateCompareTray();
+    });
+    document.getElementById("compareRunBtn").addEventListener("click", () => {
+      if (compareSelection.length < 2) return;
+      const [a, b] = compareSelection;
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "findix24_compare", a, b }, window.location.origin);
+      } else {
+        showToast(`${a.name} vs ${b.name}`);
+      }
+    });
+
+    async function doWorldJump() {
+      const q = document.getElementById("worldJumpInput").value.trim();
+      if (!q) return;
+      showToast(lang === "tr" ? `'${q}' aranıyor...` : `Locating '${q}'...`);
+      try {
+        const resp = await fetch("/api/map/geocode-jump", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: q })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || (lang === "tr" ? "Konum bulunamadı." : "Location not found."));
+          return;
+        }
+        radiusCenter = { lng: data.lng, lat: data.lat };
+        if (data.bbox && data.bbox.length === 4) {
+          map.fitBounds([[data.bbox[0], data.bbox[1]], [data.bbox[2], data.bbox[3]]], { padding: 40, maxZoom: 12.5, duration: reducedMotion ? 0 : 900 });
+        } else {
+          map.flyTo({ center: [data.lng, data.lat], zoom: 11.2, duration: reducedMotion ? 0 : 900 });
+        }
+        updateRadiusOverlay();
+        showToast(lang === "tr" ? `${data.display_name} konumuna gidildi. Şimdi 'Bölgede Ara' ile firma çekebilirsiniz.` : `Centered on ${data.display_name}.`);
+      } catch (e) {
+        showToast(lang === "tr" ? "Konum araması başarısız oldu." : "Location search failed.");
+      }
+    }
+    document.getElementById("worldJumpBtn").addEventListener("click", doWorldJump);
+    document.getElementById("worldJumpInput").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); doWorldJump(); }
+    });
+
     document.getElementById("btnSearchArea").addEventListener("click", async () => {
       const q = document.getElementById("areaQuery").value.trim();
       if (!q) {
@@ -1433,10 +1583,23 @@
       const resp = await fetch("/api/search-area", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: q, bbox })
+        body: JSON.stringify({ query: q, bbox, engine: "overpass", count: 25 })
       });
       if (resp.ok) {
-        showToast(T.search_queued(q));
+        showToast(T.search_queued(q), 5000);
+        clearInterval(scrapeWatchTimer);
+        scrapeWatchTimer = setInterval(async () => {
+          try {
+            const sr = await fetch("/api/scrape/status");
+            const st = await sr.json();
+            if (!st.running) {
+              clearInterval(scrapeWatchTimer);
+              showToast(st.status || (lang === "tr" ? "Tarama tamamlandı." : "Discovery completed."), 4500);
+              initialFitted = false;
+              syncState(true);
+            }
+          } catch (_) { clearInterval(scrapeWatchTimer); }
+        }, 2500);
       }
     });
   </script>
