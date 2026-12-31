@@ -2186,79 +2186,119 @@
     });
   }
 
-  // ── 5. Lead Discovery (Scraper) ─────────────────────────────
+  // ── 5. Lead Discovery (Overpass Pro + OSM + Google Maps) ────
+  const QUICK_SECTORS = [
+    { label: "Mimarlık Ofisi", q: "Mimarlık ofisi İstanbul | 25", sub: "İç mimar & tasarım" },
+    { label: "Makina / CNC", q: "Makina CNC fabrika İstanbul | 25", sub: "Sanayi & üretim" },
+    { label: "Lojistik & Nakliye", q: "Lojistik depo İstanbul | 25", sub: "Kargo & taşımacılık" },
+    { label: "İnşaat & Taahhüt", q: "İnşaat müteahhit Ankara | 25", sub: "Yapı & proje" },
+    { label: "Otel & Turizm", q: "Otel konaklama Antalya | 25", sub: "Turizm tesisleri" },
+    { label: "Sağlık / Klinik", q: "Klinik diş İstanbul | 25", sub: "Özel sağlık merkezleri" },
+    { label: "Otomotiv & Servis", q: "Otomotiv servis yedek parça Bursa | 25", sub: "Bayi & servis" },
+    { label: "Mobilya & Dekor", q: "Mobilya dekorasyon İzmir | 25", sub: "Showroom & üretim" },
+  ];
+
+  function _scrapeTableRowsHtml(items) {
+    const isTr = currentLang() === "tr";
+    if (!items.length) {
+      return `<tr><td colspan="5">${isTr ? "Aday firmaları görmek için bir sektör araması başlatın." : "Run a discovery query to populate candidates here."}</td></tr>`;
+    }
+    return items
+      .map(
+        (it) => `<tr>
+          <td><strong>${esc(it.business_name)}</strong>${it.group_name ? `<br/><span class="approval-meta">${esc(it.group_name)}</span>` : ""}</td>
+          <td>${scoreBadge(it.score)}</td>
+          <td>${esc(it.email && it.email !== "Not found" ? it.email : "-")}</td>
+          <td>${esc(it.phone && it.phone !== "Unavailable" ? it.phone : "-")}</td>
+          <td>${esc(it.website || "-")}</td>
+        </tr>`
+      )
+      .join("");
+  }
+
   function renderScrape(root) {
+    const isTr = currentLang() === "tr";
     const st = state.bootstrap.scrape_status || {};
-    const defaultCity = (state.bootstrap.app_settings && state.bootstrap.app_settings.default_city) || "Austin";
+    const appSt = state.bootstrap.app_settings || {};
+    const defaultRegion = `${(appSt.search_country || "TR").toUpperCase()}:${(appSt.search_lang || "tr").toLowerCase()}`;
     const items = st.items || [];
+    const prefill = state.pendingScrapeQuery || "Mimarlık ofisi İstanbul | 25";
+    state.pendingScrapeQuery = "";
 
     root.innerHTML = `
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><h3 class="card-title">${esc(tr("sc_title", "B2B Lead Discovery"))}</h3></div>
+          <div class="card-head">
+            <h3 class="card-title">${esc(tr("sc_title", "B2B Müşteri Keşfi"))}</h3>
+            <span class="badge badge-ok">Overpass Pro + 6 İşçi</span>
+          </div>
           <label class="full-label">
-            ${esc(tr("sc_queries_lbl", "Ordered Queries & Quotas (Query | Count per line)"))}
-            <textarea id="scQueries" rows="5" placeholder="Mimarlık ofisi İstanbul | 25&#10;Interior design Berlin | 20&#10;Architecture studio Dubai | 15">Architecture studio ${esc(defaultCity)} | 15</textarea>
+            ${esc(tr("sc_queries_lbl", "Sıralı Sorgular & Firma Sayısı (Sorgu | Adet, satır satır)"))}
+            <textarea id="scQueries" rows="4" placeholder="Mimarlık ofisi İstanbul | 25&#10;Makina CNC Bursa | 20&#10;Architecture studio Berlin | 15">${esc(prefill)}</textarea>
           </label>
           <div class="form-grid" style="margin-top:10px">
-            <label>${esc(tr("sc_region_lbl", "Target Country / Language"))}
+            <label>${esc(tr("sc_region_lbl", "Hedef Ülke / Dil"))}
               <select id="scRegion">
-                <option value="TR:tr">Türkiye (TR / tr)</option>
-                <option value="DE:de">Almanya / Germany (DE / de)</option>
-                <option value="GB:en">İngiltere / UK (GB / en)</option>
-                <option value="US:en">ABD / USA (US / en)</option>
-                <option value="AE:en">BAE / Dubai (AE / en)</option>
-                <option value="FR:fr">Fransa / France (FR / fr)</option>
-                <option value="NL:nl">Hollanda / Netherlands (NL / nl)</option>
-                <option value="IT:it">İtalya / Italy (IT / it)</option>
-                <option value="ES:es">İspanya / Spain (ES / es)</option>
+                ${[
+                  ["TR:tr", "Türkiye (TR / tr)"],
+                  ["DE:de", "Almanya / Germany (DE / de)"],
+                  ["GB:en", "İngiltere / UK (GB / en)"],
+                  ["US:en", "ABD / USA (US / en)"],
+                  ["AE:en", "BAE / Dubai (AE / en)"],
+                  ["FR:fr", "Fransa / France (FR / fr)"],
+                  ["NL:nl", "Hollanda / Netherlands (NL / nl)"],
+                  ["IT:it", "İtalya / Italy (IT / it)"],
+                  ["ES:es", "İspanya / Spain (ES / es)"],
+                ].map(([v, l]) => `<option value="${v}" ${defaultRegion === v ? "selected" : ""}>${l}</option>`).join("")}
               </select>
             </label>
-            <label>${esc(tr("sc_engine_lbl", "Discovery Engine"))}
+            <label>${esc(tr("sc_engine_lbl", "Keşif Motoru"))}
               <select id="scEngine">
-                <option value="osm">OpenStreetMap (Ücretsiz / Anahtarsız)</option>
+                <option value="overpass" selected>OSM Overpass Pro (${isTr ? "Hızlı / Ücretsiz" : "Fast / Free"})</option>
+                <option value="osm">OpenStreetMap Nominatim</option>
                 <option value="maps">Google Maps (Selenium)</option>
               </select>
             </label>
-            <label>${esc(tr("sc_quota_lbl", "Default Quota"))}
-              <input id="scQuota" type="number" min="1" max="100" value="15" />
+            <label>${esc(tr("sc_quota_lbl", "Varsayılan Adet"))}
+              <input id="scQuota" type="number" min="1" max="100" value="25" />
             </label>
           </div>
-          <label class="check-line"><input id="scAutoSave" type="checkbox" checked /> ${esc(tr("sc_autosave_lbl", "Automatically upsert discovered leads into SQLite CRM"))}</label>
+          <label class="check-line"><input id="scAutoSave" type="checkbox" checked /> ${esc(tr("sc_autosave_lbl", "Bulunan firmaları otomatik olarak SQLite CRM'e kaydet"))}</label>
           <div class="toolbar-row" style="margin-top:12px">
-            <button id="scStartBtn" class="btn btn-primary" type="button" ${st.running ? "disabled" : ""}>${esc(tr("sc_start_btn", "Start Discovery"))}</button>
-            <button id="scStopBtn" class="btn btn-danger" type="button" ${st.running ? "" : "disabled"}>${esc(tr("sc_stop_btn", "Stop"))}</button>
+            <button id="scStartBtn" class="btn btn-primary" type="button" ${st.running ? "disabled" : ""}>${esc(tr("sc_start_btn", "Keşfi Başlat"))}</button>
+            <button id="scStopBtn" class="btn btn-danger" type="button" ${st.running ? "" : "disabled"}>${esc(tr("sc_stop_btn", "Durdur"))}</button>
           </div>
-          <p class="status-note" id="scStatusLine" style="margin-top:10px">${esc(st.status || "Idle")}</p>
+          <p class="status-note" id="scStatusLine" style="margin-top:10px">${esc((!st.status || st.status === "Idle") ? (isTr ? "Hazır" : "Idle") : st.status)}</p>
+          <div style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
+            <div style="font-size:11.5px;font-weight:700;color:var(--bx-muted);margin-bottom:6px">${isTr ? "Tek Tık Sektör Şablonları" : "Quick Sector Presets"}</div>
+            <div class="sector-chip-grid">
+              ${QUICK_SECTORS.map((s) => `<button type="button" class="sector-chip sc-quick-sector" data-q="${esc(s.q)}"><strong>${esc(s.label)}</strong><span>${esc(s.sub)}</span></button>`).join("")}
+            </div>
+          </div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">${esc(tr("sc_results_title", "Discovered Candidates"))} (${items.length})</h3>
-            <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "View on 3D Map"))}</button>
+            <h3 class="card-title">${esc(tr("sc_results_title", "Bulunan Aday Firmalar"))} (<span id="scResultsCount">${items.length}</span>)</h3>
+            <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "3D Haritada Gör"))}</button>
           </div>
           <div class="table-wrap">
             <table class="bx-table">
-              <thead><tr><th>Business</th><th>Score</th><th>Email</th><th>Phone</th><th>Website</th></tr></thead>
-              <tbody>
-                ${items
-                  .map(
-                    (it) => `<tr>
-                      <td><strong>${esc(it.business_name)}</strong></td>
-                      <td>${scoreBadge(it.score)}</td>
-                      <td>${esc(it.email || "-")}</td>
-                      <td>${esc(it.phone || "-")}</td>
-                      <td>${esc(it.website || "-")}</td>
-                    </tr>`
-                  )
-                  .join("") || `<tr><td colspan="5">Run a discovery query to populate candidates here.</td></tr>`}
-              </tbody>
+              <thead><tr><th>${esc(tr("th_business", "İşletme"))}</th><th>${esc(tr("th_score", "Skor"))}</th><th>${esc(tr("th_email", "E-posta"))}</th><th>${esc(tr("th_phone", "Telefon"))}</th><th>${esc(tr("th_website", "Web Sitesi"))}</th></tr></thead>
+              <tbody id="scResultsBody">${_scrapeTableRowsHtml(items)}</tbody>
             </table>
           </div>
         </div>
       </div>
     `;
 
+    root.querySelectorAll(".sc-quick-sector").forEach((btn) => {
+      btn.onclick = () => {
+        const ta = $("scQueries");
+        if (ta) ta.value = btn.dataset.q;
+        if ($("scEngine")) $("scEngine").value = "overpass";
+      };
+    });
     $("scStartBtn").onclick = async () => {
       try {
         const regVal = ($("scRegion") && $("scRegion").value) || "TR:tr";
@@ -2266,21 +2306,23 @@
         const res = await apiPost("/api/scrape/start", {
           queries: $("scQueries").value,
           engine: $("scEngine").value,
-          count: Number($("scQuota").value || 15),
+          count: Number($("scQuota").value || 25),
           search_country: searchCountry || "TR",
           search_lang: searchLang || "tr",
           auto_save: $("scAutoSave").checked,
         });
         state.bootstrap.scrape_status = res.status;
+        if ($("scStartBtn")) $("scStartBtn").disabled = true;
+        if ($("scStopBtn")) $("scStopBtn").disabled = false;
+        if ($("scStatusLine")) $("scStatusLine").textContent = res.status.status || "";
         startScrapePolling();
-        renderScrape(root);
       } catch (e) {
         showToast(e.message, true);
       }
     };
     $("scStopBtn").onclick = async () => {
       await apiPost("/api/scrape/stop", {});
-      showToast("Stop signal sent to discovery worker.");
+      showToast(isTr ? "Durdurma sinyali gönderildi." : "Stop signal sent to discovery worker.");
     };
     $("scPushMapBtn").onclick = () => navigate("map");
     if (st.running) startScrapePolling();
@@ -2289,29 +2331,64 @@
   function startScrapePolling() {
     clearInterval(state.scrapePollTimer);
     state.scrapePollTimer = setInterval(async () => {
+      if (state.view !== "scrape") {
+        clearInterval(state.scrapePollTimer);
+        return;
+      }
       try {
         const st = await apiGet("/api/scrape/status");
         state.bootstrap.scrape_status = st;
+        // Update ONLY status & results DOM so user textarea edits are never wiped!
+        if ($("scStatusLine")) $("scStatusLine").textContent = st.status || "";
+        if ($("scResultsCount")) $("scResultsCount").textContent = String((st.items || []).length);
+        if ($("scResultsBody")) $("scResultsBody").innerHTML = _scrapeTableRowsHtml(st.items || []);
+        if ($("scStartBtn")) $("scStartBtn").disabled = Boolean(st.running);
+        if ($("scStopBtn")) $("scStopBtn").disabled = !st.running;
         if (!st.running) {
           clearInterval(state.scrapePollTimer);
-          await refreshBootstrap();
+          const bs = await apiGet("/api/bootstrap");
+          state.bootstrap = bs;
+          updateChrome();
         }
-        if (state.view === "scrape") renderScrape($("viewRoot"));
       } catch (_) {}
     }, 1800);
   }
 
-  // ── 6. OpenFreeMap 3D Territory View ────────────────────────
+  // ── 6. OpenFreeMap 3D Territory View + ERP Command Center ───
+  function _parseRegionLabel(address) {
+    const raw = String(address || "").trim();
+    if (!raw || raw === "Unavailable") return "Belirtilmemiş";
+    const parts = raw.split(",").map((p) => p.trim()).filter(Boolean);
+    return parts.length >= 2 ? parts[parts.length - 1] : parts[0];
+  }
+
   function renderMap(root) {
+    const isTr = currentLang() === "tr";
     const bs = state.bootstrap || {};
     const allLeads = bs.leads || [];
     const leads = allLeads.filter((l) => state.mapStageFilter === "All" || (l.stage || "New") === state.mapStageFilter);
     const geoLeads = leads.filter((l) => l.lat != null && l.lng != null);
+    const unlocatedCount = allLeads.length - allLeads.filter((l) => l.lat != null && l.lng != null).length;
+    const coveragePct = allLeads.length ? Math.round(((allLeads.length - unlocatedCount) / allLeads.length) * 100) : 0;
+    const totalVal = geoLeads.reduce((s, l) => s + Number(l.estimated_value || 0), 0);
+    const avgScore = geoLeads.length ? Math.round(geoLeads.reduce((s, l) => s + Number(l.score || 0), 0) / geoLeads.length) : 0;
+    const hotCount = geoLeads.filter((l) => Number(l.score || 0) >= 70).length;
+
+    const byRegion = {};
+    geoLeads.forEach((l) => {
+      const reg = _parseRegionLabel(l.address);
+      byRegion[reg] = byRegion[reg] || { region: reg, count: 0, hot: 0, value: 0, first: l };
+      byRegion[reg].count += 1;
+      if (Number(l.score || 0) >= 70) byRegion[reg].hot += 1;
+      byRegion[reg].value += Number(l.estimated_value || 0);
+    });
+    const regionRows = Object.values(byRegion).sort((a, b) => b.count - a.count || b.value - a.value).slice(0, 8);
+
     root.innerHTML = `
       <div class="map-pipeline-card">
         <div class="map-pipeline-bar">
           <div class="toolbar-row">
-            <select id="mapStageSel" aria-label="Filter map pins by stage">
+            <select id="mapStageSel" aria-label="${isTr ? "Aşamaya göre filtrele" : "Filter map pins by stage"}">
               <option value="All">${esc(tr("map_all_stages", "All Stages"))}</option>
               ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.mapStageFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
             </select>
@@ -2328,7 +2405,66 @@
         </div>
       </div>
       <iframe id="mapFrame" class="map-frame" src="/map-viewer?lang=${currentLang()}&amp;t=${Date.now()}" title="OpenFreeMap 3D Territory Viewer"></iframe>
+
+      <div class="territory-command">
+        <div class="territory-kpi-strip">
+          <div class="territory-kpi"><div class="territory-kpi-lbl">${isTr ? "Konumlu Firma" : "Mapped Firms"}</div><div class="territory-kpi-val">${geoLeads.length}</div></div>
+          <div class="territory-kpi sky"><div class="territory-kpi-lbl">${isTr ? "Konum Kapsama" : "Coverage"}</div><div class="territory-kpi-val">%${coveragePct}</div></div>
+          <div class="territory-kpi teal"><div class="territory-kpi-lbl">${isTr ? "Sıcak Fırsat (70+)" : "Hot Leads"}</div><div class="territory-kpi-val">${hotCount}</div></div>
+          <div class="territory-kpi"><div class="territory-kpi-lbl">${isTr ? "Bölgesel Ciro" : "Territory Value"}</div><div class="territory-kpi-val">${Math.round(totalVal).toLocaleString(isTr ? "tr-TR" : "en-US")} ₺</div></div>
+          <div class="territory-kpi sky"><div class="territory-kpi-lbl">${isTr ? "Ort. Skor" : "Avg Score"}</div><div class="territory-kpi-val">${avgScore}</div></div>
+        </div>
+
+        <div class="territory-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">${isTr ? "Şehir / Bölge Fırsat Dağılımı" : "Regional Pipeline Breakdown"}</h3>
+              <span class="approval-meta">${isTr ? "Eksik konum:" : "Unlocated:"} ${unlocatedCount}</span>
+            </div>
+            <div class="table-wrap">
+              <table class="bx-table">
+                <thead><tr><th>${isTr ? "Bölge / Şehir" : "Region"}</th><th>${isTr ? "Firma" : "Firms"}</th><th>${isTr ? "Sıcak" : "Hot"}</th><th>${isTr ? "Tahmini Değer" : "Est. Value"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead>
+                <tbody>
+                  ${regionRows.map((r) => `<tr>
+                    <td><strong>${esc(r.region)}</strong></td>
+                    <td>${r.count}</td>
+                    <td><span class="badge badge-info">${r.hot}</span></td>
+                    <td>${Math.round(r.value).toLocaleString(isTr ? "tr-TR" : "en-US")} ₺</td>
+                    <td><button type="button" class="btn btn-secondary btn-sm map-reg-focus" data-name="${esc(r.first.business_name)}">${isTr ? "Odaklan" : "Focus"}</button></td>
+                  </tr>`).join("") || `<tr><td colspan="5">${isTr ? "Henüz konumlu kayıt yok. Sağdaki sektör kartlarıyla hızlıca Overpass Pro keşfi başlatabilirsiniz." : "No mapped records yet. Use sector cards on the right to start Overpass discovery."}</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">${isTr ? "Sektör Hızlı Keşif (Overpass Pro)" : "Quick Sector Discovery"}</h3>
+            </div>
+            <p class="status-note" style="margin-bottom:8px">${isTr ? "Bir sektör seçin; Müşteri Keşfi ekranı otomatik Overpass Pro (anahtarsız, 6 işçili paralel tarama) ile açılsın." : "Pick a sector to open Discovery pre-loaded with Overpass Pro."}</p>
+            <div class="sector-chip-grid">
+              ${QUICK_SECTORS.map((s) => `<button type="button" class="sector-chip map-sector-jump" data-q="${esc(s.q)}"><strong>${esc(s.label)}</strong><span>${esc(s.sub)}</span></button>`).join("")}
+            </div>
+          </div>
+        </div>
+      </div>
     `;
+
+    root.querySelectorAll(".map-reg-focus").forEach((btn) => {
+      btn.onclick = async () => {
+        const lead = geoLeads.find((l) => l.business_name === btn.dataset.name);
+        if (!lead) return;
+        await apiPost("/api/map/focus", { name: lead.business_name, lat: lead.lat, lng: lead.lng });
+        $("mapFrame").contentWindow.location.reload();
+        $("mapFrame").scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+    });
+    root.querySelectorAll(".map-sector-jump").forEach((btn) => {
+      btn.onclick = () => {
+        state.pendingScrapeQuery = btn.dataset.q;
+        navigate("scrape");
+      };
+    });
 
     $("mapStageSel").onchange = (e) => {
       state.mapStageFilter = e.target.value;
