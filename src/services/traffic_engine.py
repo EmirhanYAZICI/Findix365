@@ -216,7 +216,7 @@ class TrafficEngine:
         start_time = time.time()
         resp = requests.get(target, headers=self.headers, timeout=10)
         load_time = time.time() - start_time
-        if resp.status_code == 200:
+        if resp.status_code == 200 and normalize_and_validate_url(resp.url):
           return resp, load_time
       except Exception:
         continue

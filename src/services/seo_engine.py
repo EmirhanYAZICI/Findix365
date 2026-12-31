@@ -211,6 +211,8 @@ class SEOEngine:
     if prefetched_resp is not None:
       resp = prefetched_resp
       elapsed_ms = int(elapsed_ms or 0)
+      if getattr(resp, "url", "") and not normalize_and_validate_url(resp.url):
+        return {"error": "Redirected to a disallowed local or unsafe URL."}
     else:
       raw = (url or "").strip()
       if not raw.startswith(("http://", "https://")):
@@ -222,6 +224,8 @@ class SEOEngine:
         t0 = time.time()
         resp = requests.get(safe_url, headers=headers, timeout=10)
         elapsed_ms = int((time.time() - t0) * 1000)
+        if getattr(resp, "url", "") and not normalize_and_validate_url(resp.url):
+          return {"error": "Redirected to a disallowed local or unsafe URL."}
         if resp.status_code >= 400:
           return {"error": f"Site returned HTTP {resp.status_code}."}
       except Exception as exc:
@@ -404,6 +408,8 @@ class SEOEngine:
       t0 = time.time()
       resp = requests.get(safe_url, headers=headers, timeout=10)
       elapsed_ms = int((time.time() - t0) * 1000)
+      if getattr(resp, "url", "") and not normalize_and_validate_url(resp.url):
+        return {"error": "Redirected to a disallowed local or unsafe URL."}
       if resp.status_code != 200:
         return {"error": f"Access denied (HTTP {resp.status_code})"}
 
@@ -647,6 +653,8 @@ class SEOEngine:
     try:
       headers = {"User-Agent": "Mozilla/5.0"}
       resp = requests.get(safe_target, headers=headers, timeout=8)
+      if getattr(resp, "url", "") and not normalize_and_validate_url(resp.url):
+        return {"domain": domain, "da_score": 0, "level": "Invalid Redirect URL", "signals": []}
       html = resp.text.lower()
 
       if resp.url.startswith("https"):
@@ -1088,9 +1096,17 @@ class SEOEngine:
           if sum(ch.isdigit() for ch in ph) >= 7:
             _add_unique(phones, ph)
         elif any(sh in low for sh in social_hosts):
-          if not any(s["url"] == href for s in socials):
-            plat = next((sh.split(".")[0].title() for sh in social_hosts if sh in low), "Social")
-            socials.append({"platform": plat, "url": href})
+          full_social = urllib.parse.urljoin(r.url, href)
+          p_soc = urllib.parse.urlparse(full_social)
+          soc_scheme = (p_soc.scheme or "").lower()
+          soc_host = (p_soc.hostname or "").lower()
+          matched_sh = next(
+            (sh for sh in social_hosts if soc_host == sh or soc_host.endswith("." + sh)),
+            None,
+          )
+          if soc_scheme in ("http", "https") and matched_sh and not any(s["url"] == full_social for s in socials):
+            plat = matched_sh.split(".")[0].title()
+            socials.append({"platform": plat, "url": full_social})
 
       for em in mail_re.findall(r.text):
         low_em = em.lower()
@@ -1277,6 +1293,8 @@ class SEOEngine:
         "website": web,
         "phone": cand["phone"],
         "email": cand["email"],
+        "lat": cand.get("lat"),
+        "lng": cand.get("lng"),
         "strengths": strengths[:3],
         "weaknesses": weaknesses[:3],
       }
@@ -1298,10 +1316,13 @@ class SEOEngine:
           "name": cand["company"],
           "address": cand["address"],
           "phone": cand["phone"],
+          "website": web,
+          "rating": arow["rating"],
           "stage": "Competitor",
           "score": max(30, geo_sc),
           "lat": cand["lat"],
           "lng": cand["lng"],
+          "is_competitor": True,
         }
       return arow, opps, mp
 
@@ -1312,10 +1333,17 @@ class SEOEngine:
         if mp:
           map_points.append(mp)
 
+    center = None
+    if map_points:
+      avg_lat = round(sum(float(p["lat"]) for p in map_points) / len(map_points), 6)
+      avg_lng = round(sum(float(p["lng"]) for p in map_points) / len(map_points), 6)
+      center = {"lat": avg_lat, "lng": avg_lng, "name": target_city.capitalize()}
+
     return {
       "analysis": analysis_rows,
       "items": opportunity_items,
       "map_points": map_points,
+      "center": center,
     }
 
   def _profile_single_company(self, raw_url: str, keyword: str = "") -> dict:

@@ -116,6 +116,45 @@ class SecurityAndExportTests(unittest.TestCase):
         self.assertTrue(callable(BusinessCRMApp))
         self.assertEqual(_decode_mime_header("Hello World"), "Hello World")
 
+    def test_tkinter_crm_import_excel_unpacks_exporter_tuple(self):
+        from unittest.mock import MagicMock, patch
+        from src.database.db_core import Database
+        from src.ui.tabs.crm_tab import CRMTabMixin
+
+        with tempfile.TemporaryDirectory() as tmp:
+            xlsx_path = os.path.join(tmp, "import_leads.xlsx")
+            ok_exp, _ = ExporterService.export_to_excel(
+                xlsx_path,
+                [["Atelier Nord", "Interested", 88, "info@atelier-nord.example", "+1 555 0177", "https://atelier-nord.example", "Austin", "Priority"]],
+                ["Business Name", "Stage", "Score", "Email", "Phone", "Website", "Address", "Notes"],
+            )
+            self.assertTrue(ok_exp)
+
+            class _DummyCrmHost(CRMTabMixin):
+                def __init__(self, target_db):
+                    self.db = target_db
+                    self.loaded = False
+                    self.refreshed = False
+
+                def _load_crm_table(self):
+                    self.loaded = True
+
+                def _refresh_dashboard(self):
+                    self.refreshed = True
+
+            host = _DummyCrmHost(Database(db_path=os.path.join(tmp, "tk_import.db")))
+            with patch("src.ui.tabs.crm_tab.filedialog.askopenfilename", return_value=xlsx_path), \
+                 patch("src.ui.tabs.crm_tab.messagebox.showinfo") as mock_info:
+                host._crm_import_excel()
+
+            self.assertTrue(host.loaded)
+            self.assertTrue(host.refreshed)
+            mock_info.assert_called_once()
+            leads = host.db.get_leads()
+            self.assertEqual(len(leads), 1)
+            self.assertEqual(leads[0]["business_name"], "Atelier Nord")
+            self.assertEqual(leads[0]["email"], "info@atelier-nord.example")
+
 
 class RepositoryHygieneTests(unittest.TestCase):
     """Ensure source files stay free of secrets, emojis, invisible marks, and personal brands."""

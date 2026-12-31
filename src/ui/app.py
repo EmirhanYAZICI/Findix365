@@ -150,7 +150,10 @@ class BusinessCRMApp(
 
         def worker():
             res = imap_service.check_inbox_once(target_db=self.db)
-            summary = f"IMAP scan finished: checked={res.get('checked', 0)}, bounces={res.get('bounces', 0)}"
+            summary = (
+                f"IMAP scan finished: replies={res.get('human_replies', 0)}, "
+                f"auto_replies={res.get('auto_replies', 0)}, bounces={res.get('bounces', 0)}"
+            )
             self._set_status(summary)
             self.root.after(0, self._refresh_dashboard)
 

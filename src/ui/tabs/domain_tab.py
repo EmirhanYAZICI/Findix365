@@ -54,7 +54,7 @@ class DomainTabMixin:
                 f"Authority Score: {da_info.get('da_score', 0)}/100 ({da_info.get('level', '-')})",
                 f"Estimated Backlinks: {backlinks.get('estimated_backlinks', 0)} (OpenPageRank: {backlinks.get('page_rank', '-')})",
                 f"Technical Trust Score: {seo_res.get('trust_score', 0)}/100",
-                f"GEO / AI Readiness Score: {geo_res.get('score', 0)}/100 ({geo_res.get('tier', '-')})",
+                f"GEO / AI Readiness Score: {geo_res.get('geo_score', 0)}/100 ({geo_res.get('grade', '-')})",
             ]
             if serp:
                 lines.append(f"SERP Position for '{kw}': {serp.get('position', 'Not in top 30')} ({serp.get('status', '')})")

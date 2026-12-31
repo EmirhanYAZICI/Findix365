@@ -86,5 +86,5 @@ class DashboardTabMixin:
 
         if hasattr(self, "_dash_footer"):
             self._dash_footer.configure(
-                text=f"Active Workspace Company: {app_config.ACTIVE_COMPANY} | Queued Outbox: {self.db.queue_summary().get('queued', 0)}"
+                text=f"Active Workspace Company: {app_config.ACTIVE_COMPANY} | Queued Outbox: {self.db.queue_summary().get('pending', 0)}"
             )

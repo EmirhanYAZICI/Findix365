@@ -57,22 +57,44 @@ class CompetitorTabMixin:
 
         def worker():
             res = seo_engine.discover_and_audit_competitors(query, city=city, limit=6)
-            items = res.get("items") or []
+            items = res.get("analysis") or res.get("items") or []
             self._competitor_items = items
-            pts = [
-                {
-                    "name": it.get("company", "Competitor"),
-                    "lat": it.get("lat"),
-                    "lng": it.get("lng"),
-                    "address": it.get("address", ""),
-                    "website": it.get("website", ""),
-                    "is_competitor": True,
-                }
-                for it in items
-                if it.get("lat") is not None and it.get("lng") is not None
-            ]
+            raw_pts = res.get("map_points") or []
+            if raw_pts:
+                pts = [
+                    {
+                        "name": pt.get("name") or pt.get("company") or "Competitor",
+                        "lat": pt.get("lat"),
+                        "lng": pt.get("lng"),
+                        "address": pt.get("address", ""),
+                        "website": pt.get("website", ""),
+                        "rating": pt.get("rating", 0),
+                        "is_competitor": True,
+                    }
+                    for pt in raw_pts
+                    if pt.get("lat") is not None and pt.get("lng") is not None
+                ]
+            else:
+                pts = [
+                    {
+                        "name": it.get("company", "Competitor"),
+                        "lat": it.get("lat"),
+                        "lng": it.get("lng"),
+                        "address": it.get("address", ""),
+                        "website": it.get("website", ""),
+                        "rating": it.get("rating", 0),
+                        "is_competitor": True,
+                    }
+                    for it in items
+                    if it.get("lat") is not None and it.get("lng") is not None
+                ]
             if pts:
-                map_server.set_competitor_data(res.get("center"), pts)
+                center = res.get("center") or {
+                    "lat": round(sum(float(p["lat"]) for p in pts) / len(pts), 6),
+                    "lng": round(sum(float(p["lng"]) for p in pts) / len(pts), 6),
+                    "name": city,
+                }
+                map_server.set_competitor_data(center, pts)
 
             def _update_ui():
                 for cid in self._comp_tree.get_children():

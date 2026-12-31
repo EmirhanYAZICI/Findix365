@@ -199,6 +199,26 @@
       .replace(/'/g, "&#39;");
   }
 
+  function safeExternalUrl(rawUrl) {
+    const s = String(rawUrl == null ? "" : rawUrl).trim();
+    return /^https?:\/\//i.test(s) ? s : "";
+  }
+
+  function replaceCompanyTokens(text, companyName) {
+    const cname = String(companyName || "Our Team");
+    return String(text == null ? "" : text)
+      .replace(/\{\{COMPANY_NAME\}\}/g, cname)
+      .replace(/\{COMPANY_NAME\}/g, cname);
+  }
+
+  function formatTemplateBody(tpl, companyName) {
+    if (!tpl) return "";
+    const introTxt = replaceCompanyTokens(tpl.intro || "", companyName);
+    const bulletsTxt = (tpl.bullets || []).map((b) => "- " + replaceCompanyTokens(b, companyName)).join("\n");
+    const closingTxt = replaceCompanyTokens(tpl.closing || "", companyName);
+    return [introTxt, bulletsTxt, closingTxt].filter(Boolean).join("\n\n").trim();
+  }
+
   function navSvg(id) {
     const map = {
       dashboard: '<rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect>',
@@ -1130,8 +1150,8 @@
                         : ""
                     }
                     ${m.wa_dispatch_text ? `<button type="button" class="btn btn-secondary btn-sm tm-copy-wa" data-msg="${esc(m.wa_dispatch_text)}">Copy WA Msg</button>` : ""}
-                    ${m.wa_dispatch_url ? `<a href="${esc(m.wa_dispatch_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">Open Employee WA</a>` : ""}
-                    ${waShareUrl ? `<a href="${esc(waShareUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Share to WA Group</a>` : ""}
+                    ${safeExternalUrl(m.wa_dispatch_url) ? `<a href="${esc(safeExternalUrl(m.wa_dispatch_url))}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">Open Employee WA</a>` : ""}
+                    ${safeExternalUrl(waShareUrl) ? `<a href="${esc(safeExternalUrl(waShareUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Share to WA Group</a>` : ""}
                   </div>`
                 : ""
             }
@@ -1252,7 +1272,8 @@
             </div>
             <div class="toolbar-row">
               <button id="tmRefreshBtn" class="btn btn-secondary btn-sm" type="button">Sync Hat</button>
-              ${activeCh.wa_group_link ? `<a href="${esc(activeCh.wa_group_link)}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">Open Linked WA Group</a>` : ""}
+              ${safeExternalUrl(activeCh.wa_group_link) ? `<a href="${esc(safeExternalUrl(activeCh.wa_group_link))}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">Open Linked WA Group</a>` : ""}
+              ${activeCh.slug && activeCh.slug !== "general" ? `<button id="tmDeleteChBtn" class="btn btn-danger btn-sm" type="button">Delete Channel</button>` : ""}
             </div>
           </div>
 
@@ -1382,6 +1403,20 @@
         showToast(err.message, true);
       }
     };
+
+    if ($("tmDeleteChBtn")) {
+      $("tmDeleteChBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/team/channels/delete", { slug: activeSlug });
+          state.teamChannel = "general";
+          state.bootstrap.team = res.team;
+          showToast(`Removed #${activeCh.name}.`, "success");
+          renderTeam(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    }
 
     async function submitTeamPost(assignMode) {
       const txt = $("tmBodyInput").value.trim();
@@ -2174,8 +2209,7 @@
     const tpls = bs.sector_templates || {};
     const firstKey = Object.keys(tpls)[0] || "general";
     const curTpl = tpls[firstKey] || {};
-    const tplIntro = (curTpl.intro || "").replace(/\{COMPANY_NAME\}/g, prof.display_name || "Our Team");
-    const initialBody = `${tplIntro}\n\n${(curTpl.bullets || []).map((b) => "- " + b).join("\n")}\n\n${curTpl.closing || ""}`.trim();
+    const initialBody = formatTemplateBody(curTpl, prof.display_name || "Our Team");
 
     root.innerHTML = `
       <div class="grid-split">
@@ -2206,6 +2240,8 @@
           <div class="toolbar-row" style="margin-top:10px">
             <label class="check-line"><input id="mlLogo" type="checkbox" checked /> Attach inline logo</label>
             <label class="check-line"><input id="mlPers" type="checkbox" checked /> Smart greeting</label>
+            <button id="mlSaveTplBtn" class="btn btn-secondary btn-sm" type="button">Save Template</button>
+            <button id="mlResetTplBtn" class="btn btn-secondary btn-sm" type="button">Reset Template</button>
           </div>
           <div class="toolbar-row" style="margin-top:12px">
             <button id="mlPreviewBtn" class="btn btn-primary btn-sm" type="button">Render Preview</button>
@@ -2229,10 +2265,49 @@
     `;
 
     $("mlSector").onchange = () => {
-      const t = tpls[$("mlSector").value];
+      const t = (state.bootstrap.sector_templates || tpls)[$("mlSector").value];
       if (!t) return;
-      const introTxt = (t.intro || "").replace(/\{COMPANY_NAME\}/g, prof.display_name || "Our Team");
-      $("mlBody").value = `${introTxt}\n\n${(t.bullets || []).map((b) => "- " + b).join("\n")}\n\n${t.closing || ""}`.trim();
+      $("mlBody").value = formatTemplateBody(t, prof.display_name || "Our Team");
+      runPreview();
+    };
+
+    $("mlSaveTplBtn").onclick = async () => {
+      const sec = $("mlSector").value;
+      const cur = (state.bootstrap.sector_templates || tpls)[sec] || {};
+      const lines = $("mlBody").value.split(/\r?\n/);
+      const bullets = lines.filter((ln) => ln.trim().startsWith("- ")).map((ln) => ln.trim().slice(2).trim());
+      const nonBullets = lines.filter((ln) => ln.trim() && !ln.trim().startsWith("- ")).map((ln) => ln.trim());
+      const intro = nonBullets[0] || $("mlBody").value.trim();
+      const closing = nonBullets.length > 1 ? nonBullets.slice(1).join("\n") : (cur.closing || "");
+      try {
+        const res = await apiPost("/api/templates/save", {
+          sector: sec,
+          title: $("mlSubject").value.trim() || cur.title || cur.label || sec,
+          intro,
+          bullets,
+          closing,
+        });
+        state.bootstrap.sector_templates = res.sector_templates;
+        showToast("Template saved to local overrides.", "success");
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    $("mlResetTplBtn").onclick = async () => {
+      const sec = $("mlSector").value;
+      try {
+        const res = await apiPost("/api/templates/reset", { sector: sec });
+        state.bootstrap.sector_templates = res.sector_templates;
+        const t = (res.sector_templates || {})[sec] || res.template;
+        if (t) {
+          $("mlBody").value = formatTemplateBody(t, prof.display_name || "Our Team");
+        }
+        showToast("Template restored to default.", "success");
+        runPreview();
+      } catch (e) {
+        showToast(e.message, true);
+      }
     };
 
     const runPreview = async () => {
@@ -2438,10 +2513,15 @@
       refreshBootstrap();
     };
     $("imCheckBtn").onclick = async () => {
-      const res = await apiPost("/api/imap/check-now", {});
-      state.bootstrap.imap_status = res.imap_status;
-      showToast("Inbox scanned.");
-      renderQueue(root);
+      try {
+        const res = await apiPost("/api/imap/check-now", {});
+        state.bootstrap.imap_status = res.imap_status;
+        showToast("Inbox scanned.");
+        updateChrome();
+        renderQueue(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
     };
     $("imTestBtn").onclick = async () => {
       try {
@@ -2452,9 +2532,14 @@
       }
     };
     $("imToggleBtn").onclick = async () => {
-      const res = await apiPost("/api/imap/toggle-auto", { enabled: !im.auto_polling });
-      state.bootstrap.imap_status = res.imap_status;
-      renderQueue(root);
+      try {
+        const res = await apiPost("/api/imap/toggle-auto", { enabled: !im.auto_polling });
+        state.bootstrap.imap_status = res.imap_status;
+        updateChrome();
+        renderQueue(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
     };
   }
 
@@ -2643,7 +2728,10 @@
                   <div class="kv-key">RDAP Registrar</div><div class="kv-val">${esc((p.rdap && p.rdap.registrar) || "Privacy-redacted")}</div>
                 </div>
                 <div class="chip-list" style="margin-top:10px">
-                  ${(p.socials || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="data-chip">${esc(s.platform)}</a>`).join("")}
+                  ${(p.socials || [])
+                    .filter((s) => safeExternalUrl(s && s.url))
+                    .map((s) => `<a href="${esc(safeExternalUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="data-chip">${esc(s.platform)}</a>`)
+                    .join("")}
                 </div>
               </div>
               <div class="card">
@@ -2843,9 +2931,10 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Company Profile &amp; SMTP (.env)</h3>
+            <h3 class="card-title">Company Profile &amp; SMTP</h3>
             <span class="badge badge-info">${esc(comp)}</span>
           </div>
+          <p class="status-note" style="margin-bottom:10px">Defaults load from local <code>.env</code>; runtime edits save to gitignored local override files (<code>profiles.json</code>).</p>
           <div class="form-grid">
             <label>Display Name<input id="stName" type="text" value="${esc(prof.display_name || "")}" /></label>
             <label>Brand Color<input id="stColor" type="text" value="${esc(prof.color || "#0e4a9e")}" /></label>
@@ -2862,20 +2951,25 @@
           </div>
           <label class="full-label">Signature Title<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
           <div class="toolbar-row" style="margin-top:12px">
-            <button id="stSaveProfBtn" class="btn btn-primary" type="button">Save Profile to .env</button>
+            <button id="stSaveProfBtn" class="btn btn-primary" type="button">Save Company Profile</button>
             <button id="stSmtpTestBtn" class="btn btn-teal btn-sm" type="button">Test SMTP Login</button>
             <label class="btn btn-secondary btn-sm" style="cursor:pointer">
               Upload Logo
               <input id="stLogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" style="display:none" />
             </label>
           </div>
+          <div class="toolbar-row" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
+            <input id="stNewProfileName" type="text" placeholder="New company profile name" style="flex:1;min-width:180px" />
+            <button id="stCreateProfBtn" class="btn btn-secondary btn-sm" type="button">+ New Profile</button>
+          </div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">OpenRouter AI Models (.env)</h3>
+            <h3 class="card-title">OpenRouter AI Models</h3>
             <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button">Clear Maps Cache (${(bs.cache_stats && bs.cache_stats.total) || 0})</button>
           </div>
+          <p class="status-note" style="margin-bottom:10px">Reads <code>.env</code> defaults with local gitignored overrides (<code>api_config.json</code>).</p>
           ${Object.entries(keys)
             .map(
               ([role, info]) => `<div class="card card-subtle" style="margin-bottom:10px">
@@ -2891,7 +2985,7 @@
             )
             .join("")}
           <div class="toolbar-row" style="margin-top:10px">
-            <button id="stSaveKeysBtn" class="btn btn-primary" type="button">Save AI Keys to .env</button>
+            <button id="stSaveKeysBtn" class="btn btn-primary" type="button">Save AI Models &amp; Keys</button>
             <button id="stTestKeyBtn" class="btn btn-teal" type="button">Verify SEO Key</button>
           </div>
         </div>
@@ -2971,7 +3065,25 @@
           signature_title: $("stSig").value,
         });
         state.bootstrap = res.bootstrap;
-        showToast("Company profile saved to local .env.");
+        showToast("Company profile saved to local overrides.", "success");
+        updateChrome();
+        renderSettings(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+
+    $("stCreateProfBtn").onclick = async () => {
+      const newName = ($("stNewProfileName").value || "").trim();
+      if (!newName) {
+        showToast("Enter a profile name to create.", true);
+        return;
+      }
+      try {
+        const res = await apiPost("/api/profiles/create", { company: newName, display_name: newName });
+        state.bootstrap = res.bootstrap;
+        state.logoVersion += 1;
+        showToast(`Created and activated profile '${newName}'.`, "success");
         updateChrome();
         renderSettings(root);
       } catch (e) {
@@ -3016,7 +3128,7 @@
       });
       const res = await apiPost("/api/api-keys/save", { api_keys: payload });
       state.bootstrap.api_keys = res.api_keys;
-      showToast("OpenRouter configuration saved to .env.");
+      showToast("OpenRouter models and keys saved to local overrides.", "success");
       renderSettings(root);
     };
 

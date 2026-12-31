@@ -175,5 +175,83 @@ class DatabaseRegressionTests(unittest.TestCase):
         self.assertEqual(health["tables"]["leads"], 1)
 
 
+class DesktopLauncherAndLoggerTests(unittest.TestCase):
+    """Verify console=False None-stream logger safety, CLI flags, and browser delegation handling."""
+
+    def test_logger_pick_console_stream_handles_windowed_none_streams(self):
+        from src.core import logger as app_logger
+
+        with patch.object(sys, "stderr", None), patch.object(sys, "stdout", None):
+            self.assertIsNone(app_logger._pick_console_stream())
+
+    def test_main_cli_flags_and_isolated_browser_command(self):
+        import main as app_main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd = app_main._build_app_browser_command("chrome.exe", "http://127.0.0.1:9999/", profile_dir=tmp)
+            self.assertIn("--app=http://127.0.0.1:9999/", cmd)
+            self.assertTrue(any(arg.startswith("--user-data-dir=") for arg in cmd))
+            self.assertIn("--no-first-run", cmd)
+            self.assertIn("--no-default-browser-check", cmd)
+
+        with patch.object(app_main, "_run_tk_mode") as mock_tk, \
+             patch.object(app_main, "_run_web_workstation") as mock_web:
+            app_main.main(["--desktop"])
+            app_main.main(["--tk"])
+            app_main.main(["--no-browser"])
+            self.assertEqual(mock_tk.call_count, 2)
+            mock_web.assert_called_once_with(no_open=True)
+
+    def test_fast_exiting_delegated_browser_does_not_kill_local_server(self):
+        import main as app_main
+        from unittest.mock import MagicMock
+
+        fake_srv = MagicMock()
+        fake_srv.start.return_value = 54321
+
+        fake_proc = MagicMock()
+        fake_proc.poll.return_value = 0
+
+        sleep_calls = {"n": 0}
+
+        def _fake_sleep(_sec):
+            sleep_calls["n"] += 1
+            if sleep_calls["n"] >= 2:
+                raise KeyboardInterrupt()
+
+        # Simulate browser launcher delegating to existing Chrome and exiting in 0.15s (< 5.0s grace)
+        with patch("src.web.server.Findix24Server", return_value=fake_srv), \
+             patch.object(app_main, "_find_app_browser", return_value="chrome.exe"), \
+             patch.object(app_main, "_build_app_browser_command", return_value=["chrome.exe", "--app=http://127.0.0.1:54321/"]), \
+             patch.object(app_main.subprocess, "Popen", return_value=fake_proc), \
+             patch.object(app_main.time, "monotonic", side_effect=[100.0, 100.15]), \
+             patch.object(app_main.time, "sleep", side_effect=_fake_sleep):
+            app_main._run_web_workstation(no_open=False)
+
+        # Server stayed alive past the first loop iteration until KeyboardInterrupt on iteration 2
+        self.assertEqual(sleep_calls["n"], 2)
+        fake_srv.stop.assert_called_once()
+
+    def test_pyinstaller_spec_and_gitignore_hygiene(self):
+        root = Path(__file__).resolve().parent.parent
+        spec_txt = (root / "Findix24.spec").read_text(encoding="utf-8")
+        for required in (
+            "src/web/static",
+            "assets/map_viewer",
+            "assets/fonts",
+            "src.services.inventory_sync",
+            "src.services.team_chat",
+            "pandas",
+            "selenium.webdriver",
+            "webdriver_manager.chrome",
+            "reportlab.pdfbase.ttfonts",
+        ):
+            self.assertIn(required, spec_txt)
+
+        gitignore_txt = (root / ".gitignore").read_text(encoding="utf-8")
+        for rule in ("channel_credentials.json", "exports/", "logos/", "!Findix24.spec"):
+            self.assertIn(rule, gitignore_txt)
+
+
 if __name__ == "__main__":
     unittest.main()
