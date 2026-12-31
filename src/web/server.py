@@ -26,7 +26,8 @@ from src.services.cache import maps_cache
 from src.services.exporter import ExporterService
 from src.services.imap_service import imap_service
 from src.services.lead_scoring import calculate_lead_score, lead_label
-from src.services.mailer import MailerService
+from src.services.mailer import MAIL_PROVIDER_PRESETS, MailerService, resolve_mail_defaults
+from src.services.integrations_catalog import get_integrations_catalog, send_webhook_test
 from src.services.map_server import (
     OPENFREEMAP_STYLES,
     compute_nearest_route,
@@ -282,6 +283,8 @@ class Findix24Server:
                         self._serve_file(static_dir / "index.html", "text/html; charset=utf-8")
                     elif path == "/styles.css":
                         self._serve_file(static_dir / "styles.css", "text/css; charset=utf-8")
+                    elif path == "/i18n.js":
+                        self._serve_file(static_dir / "i18n.js", "application/javascript; charset=utf-8")
                     elif path == "/app.js":
                         self._serve_file(static_dir / "app.js", "application/javascript; charset=utf-8")
                     elif path == "/map-viewer":
@@ -439,6 +442,12 @@ class Findix24Server:
                             )
                     elif path == "/api/cache/stats":
                         self._send_json(200, maps_cache.stats())
+                    elif path == "/api/ui/prefs":
+                        self._send_json(200, server_ref._ui_prefs())
+                    elif path == "/api/mail/presets":
+                        self._send_json(200, {"presets": list(MAIL_PROVIDER_PRESETS.values())})
+                    elif path == "/api/integrations/catalog":
+                        self._send_json(200, get_integrations_catalog())
                     elif path == "/api/team/state":
                         ch = query.get("channel", ["general"])[0]
                         ensure = not server_ref.db.get_team_channels()
@@ -880,12 +889,24 @@ class Findix24Server:
             "operators": self.db.list_users(),
         }
 
+    def _ui_prefs(self) -> dict:
+        lang = (self.db.get_setting("ui_lang", "tr") or "tr").strip().lower()
+        if lang not in ("tr", "en"):
+            lang = "tr"
+        tour_raw = (self.db.get_setting("ui_tour_completed", "false") or "false").strip().lower()
+        return {
+            "lang": lang,
+            "tour_completed": tour_raw in ("1", "true", "yes", "on"),
+        }
+
     def get_bootstrap(self, token: str = "") -> dict:
         """Build initial state payload for the browser SPA; strips sensitive records when locked."""
         auth = self._auth_state(token)
+        ui_prefs = self._ui_prefs()
         if auth["auth_required"] and not auth["signed_in_user"]:
             return {
                 "auth": auth,
+                "ui_prefs": ui_prefs,
                 "active_company": app_config.ACTIVE_COMPANY,
                 "app_settings": {
                     "default_city": app_config.APP_SETTINGS["default_city"],
@@ -897,6 +918,9 @@ class Findix24Server:
         team_state = self._team_state(channel_slug="general", ensure_groups=True)
         return {
             "auth": auth,
+            "ui_prefs": ui_prefs,
+            "mail_provider_presets": list(MAIL_PROVIDER_PRESETS.values()),
+            "integrations_catalog": get_integrations_catalog(),
             "db_health": self.db.get_db_health(),
             "active_company": app_config.ACTIVE_COMPANY,
             "profiles": self._masked_profiles(),
@@ -1763,16 +1787,33 @@ class Findix24Server:
                 "personalization_note": note,
             }
 
+        if path == "/api/ui/prefs":
+            if "lang" in body:
+                lang = str(body.get("lang") or "tr").strip().lower()
+                if lang in ("tr", "en"):
+                    self.db.set_setting("ui_lang", lang)
+            if "tour_completed" in body:
+                done = bool(body.get("tour_completed"))
+                self.db.set_setting("ui_tour_completed", "true" if done else "false")
+            return 200, {"ok": True, "ui_prefs": self._ui_prefs()}
+
+        if path == "/api/integrations/webhook-test":
+            url = str(body.get("url") or "").strip()
+            msg = str(body.get("message") or "Findix 24 webhook connectivity check.").strip()
+            ok, detail, code = send_webhook_test(url, message=msg)
+            return (200 if ok else 400), {"ok": ok, "message": detail, "status_code": code}
+
         if path == "/api/mail/test-connection":
             prof = app_config.active_profile()
             sender = (body.get("smtp_email") or prof.get("smtp_email") or "").strip()
             pw = (body.get("smtp_password") or "").strip()
             if not pw or pw.startswith("••••") or pw.startswith("configured"):
                 pw = prof.get("smtp_password") or ""
-            host = (body.get("smtp_host") or prof.get("smtp_host") or "").strip() or None
-            port = body.get("smtp_port") or prof.get("smtp_port") or 465
-            ok, msg = MailerService().test_smtp_connection(sender=sender, password=pw, host=host, port=port)
-            return (200 if ok else 400), {"ok": ok, "message": msg}
+            raw_host = (body.get("smtp_host") or prof.get("smtp_host") or "").strip()
+            raw_port = body.get("smtp_port") or prof.get("smtp_port")
+            host, port, use_ssl = resolve_mail_defaults(sender=sender, host=raw_host, port=raw_port)
+            ok, msg = MailerService().test_smtp_connection(sender=sender, password=pw, host=host, port=port, ssl_override=use_ssl)
+            return (200 if ok else 400), {"ok": ok, "message": msg, "resolved": {"smtp_host": host, "smtp_port": port, "use_ssl": use_ssl}}
 
         if path == "/api/mail/send-test":
             prof = app_config.active_profile()

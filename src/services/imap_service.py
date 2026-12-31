@@ -58,6 +58,12 @@ def detect_imap_host(smtp_email: str, smtp_host: str = "", explicit_imap: str = 
     return "imap.yandex.com"
   if "yahoo.com" in email_lower:
     return "imap.mail.yahoo.com"
+  if "zoho.eu" in email_lower or "zoho.eu" in srv_lower:
+    return "imap.zoho.eu"
+  if "zoho.in" in email_lower or "zoho.in" in srv_lower:
+    return "imap.zoho.in"
+  if "zoho.com.au" in email_lower or "zoho.com.au" in srv_lower:
+    return "imap.zoho.com.au"
   if "zoho." in email_lower or "zoho." in srv_lower:
     return "imap.zoho.com"
   if srv_lower.startswith("smtp."):

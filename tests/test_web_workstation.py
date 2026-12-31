@@ -636,6 +636,64 @@ class WebWorkstationTests(unittest.TestCase):
             comp = seo_engine.analyze_competitor_website("https://public-site.example")
             self.assertIn("error", comp)
 
+    def test_i18n_prefs_zoho_presets_and_integrations_catalog(self):
+        import urllib.error
+        from src.services.imap_service import detect_imap_host
+        from src.services.mailer import resolve_mail_defaults
+
+        # Static i18n asset served cleanly
+        with urllib.request.urlopen(self.base + "/i18n.js", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn(b"FindixI18n", resp.read())
+
+        # Zoho regional, Gmail, Office 365, and Yandex host/port resolution
+        self.assertEqual(resolve_mail_defaults("sales@acme.zoho.eu", ""), ("smtp.zoho.eu", 465, True))
+        self.assertEqual(resolve_mail_defaults("sales@acme.zoho.in", ""), ("smtp.zoho.in", 465, True))
+        self.assertEqual(resolve_mail_defaults("ops@zoho.com", ""), ("smtp.zoho.com", 465, True))
+        self.assertEqual(resolve_mail_defaults("", "zoho_eu"), ("smtp.zoho.eu", 465, True))
+        self.assertEqual(resolve_mail_defaults("", "office365"), ("smtp.office365.com", 587, False))
+        self.assertEqual(resolve_mail_defaults("me@gmail.com", ""), ("smtp.gmail.com", 587, False))
+        self.assertEqual(detect_imap_host("sales@zoho.eu"), "imap.zoho.eu")
+        self.assertEqual(detect_imap_host("sales@zoho.in"), "imap.zoho.in")
+        self.assertEqual(detect_imap_host("ops@acme.com", "smtp.zoho.eu"), "imap.zoho.eu")
+        self.assertEqual(detect_imap_host("team@outlook.com"), "outlook.office365.com")
+
+        # UI prefs persistence (lang TR/EN + tour_completed)
+        prefs_init = self._get_json("/api/ui/prefs")
+        self.assertEqual(prefs_init["lang"], "tr")
+        self.assertFalse(prefs_init["tour_completed"])
+        prefs_saved = self._post_json("/api/ui/prefs", {"lang": "en", "tour_completed": True})
+        self.assertEqual(prefs_saved["ui_prefs"]["lang"], "en")
+        self.assertTrue(prefs_saved["ui_prefs"]["tour_completed"])
+        bs = self._get_json("/api/bootstrap")
+        self.assertEqual(bs["ui_prefs"]["lang"], "en")
+        self.assertTrue(bs["ui_prefs"]["tour_completed"])
+
+        # Mail presets include Zoho Global/EU/IN, Gmail, Office 365
+        presets = self._get_json("/api/mail/presets")["presets"]
+        preset_ids = {p["id"] for p in presets}
+        self.assertTrue({"zoho_com", "zoho_eu", "zoho_in", "gmail", "office365"}.issubset(preset_ids))
+
+        # Integrations catalog lists ready, bridge, and enterprise tiers
+        cat = self._get_json("/api/integrations/catalog")
+        self.assertGreater(cat["counts"]["ready"], 5)
+        self.assertGreater(cat["counts"]["bridge"], 3)
+        self.assertGreater(cat["counts"]["enterprise"], 3)
+        ids = {it["id"] for it in cat["items"]}
+        self.assertTrue({"zoho_mail", "logo_erp", "trendyol", "whatsapp", "slack", "sap"}.issubset(ids))
+
+        # Webhook tester rejects loopback/private targets (SSRF guard)
+        bad_wh = urllib.request.Request(
+            self.base + "/api/integrations/webhook-test",
+            data=json.dumps({"url": "http://127.0.0.1:8080/internal", "message": "probe"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(bad_wh, timeout=5)
+        self.assertEqual(ctx.exception.code, 400)
+        ctx.exception.close()
+
 
 if __name__ == "__main__":
     unittest.main()
