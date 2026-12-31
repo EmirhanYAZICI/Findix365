@@ -212,7 +212,7 @@ python -m compileall -q main.py src tests
 node --check src/web/static/i18n.js
 node --check src/web/static/app.js
 
-# Full unit & integration test suite (67 tests)
+# Full unit & integration test suite (80 tests)
 python -m unittest discover -s tests -v
 
 # Headless server mode (without opening a browser window)
@@ -263,18 +263,18 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [S
 
 ## 18. Open-Source Ecosystem & Attribution
 
-Findix365 builds on and collaborates with genuine open-source and open-data projects for mapping, discovery, and SEO/GEO checks:
+Findix365 is proudly built on open-source software and open public datasets. See the complete package, version, license, and upstream list in **[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md)**.
 
-- [OpenFreeMap](https://openfreemap.org/) — keyless 3D vector map tiles
-- [OpenStreetMap & Overpass API](https://www.openstreetmap.org/) — global open business discovery
-- [Nominatim](https://nominatim.org/) — open geocoding & coordinate resolution
-- [Common Crawl](https://commoncrawl.org/) — open web index signals
-- [Internet Archive Wayback CDX](https://web.archive.org/) — historical domain snapshots
-- [crt.sh](https://crt.sh/) — certificate transparency & subdomain lookup
-- [Tranco List](https://tranco-list.eu/) — open research domain ranking
-- [RDAP](https://rdap.org/) — open domain registration protocol
-- [Cloudflare DNS-over-HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/) — DNS record checks
+Key upstream projects we rely on and encourage contributing back to:
+
+- [OpenFreeMap](https://github.com/hyperknot/openfreemap) (`openfreemap.org`) — keyless 3D vector map tiles
+- [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) — interactive WebGL 3D vector map renderer
+- [OpenStreetMap & Overpass API](https://www.openstreetmap.org/) — global open business discovery (`© OpenStreetMap contributors`)
+- [Nominatim](https://github.com/osm-search/Nominatim) — open geocoding & coordinate resolution
+- [Natural Earth / world.geo.json](https://github.com/johan/world.geo.json) — public-domain 110m landmass coordinates powering our offline dotted world map
+- [Common Crawl](https://commoncrawl.org/), [Wayback Machine CDX](https://web.archive.org/), [crt.sh](https://crt.sh/), [Tranco List](https://tranco-list.eu/), [RDAP](https://rdap.org/), and [Cloudflare DNS-over-HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/)
+- Core Python stack: `requests`, `beautifulsoup4`, `openpyxl`, `pandas`, `numpy`, `pillow`, `reportlab`, `selenium`, `pytrends`, `python-dotenv`, `certifi`, and `pyinstaller` (full versions & licenses in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md)).
 
 ## 19. License
 
-Findix365 is released under the [MIT License](LICENSE). Third-party open-source packages remain governed by their respective upstream licenses.
+Findix365 is released under the [MIT License](LICENSE). Third-party open-source packages remain governed by their respective upstream licenses (see [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md)).

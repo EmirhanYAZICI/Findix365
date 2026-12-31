@@ -1439,6 +1439,7 @@
           </div>
           <div class="vz-map-box">
             ${dbRenderRegionMapSvg(regionRows, isDark)}
+            <div style="text-align:right;font-size:9.5px;color:var(--fx-muted);margin-top:2px;opacity:0.75">Natural Earth · OpenStreetMap</div>
           </div>
           <table class="vz-mini-tbl">
             <thead><tr><th>${isTr ? "Bölge / Şehir" : "Region / City"}</th><th>${isTr ? "Kayıt" : "Leads"}</th><th>${isTr ? "Pay" : "Share"}</th></tr></thead>
@@ -4482,6 +4483,8 @@
         </div>
         <div class="os-credits-grid">
           <a class="os-credit-item" href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer"><strong>OpenFreeMap</strong><span>${isTr ? "Anahtarsız 3D vektör harita katmanı" : "Keyless 3D vector map tiles"}</span></a>
+          <a class="os-credit-item" href="https://github.com/maplibre/maplibre-gl-js" target="_blank" rel="noopener noreferrer"><strong>MapLibre GL JS</strong><span>${isTr ? "Açık kaynak WebGL 3D harita motoru" : "Open-source WebGL 3D map renderer"}</span></a>
+          <a class="os-credit-item" href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer"><strong>Natural Earth</strong><span>${isTr ? "Kamu malı noktalı dünya haritası verisi" : "Public-domain dotted world map data"}</span></a>
           <a class="os-credit-item" href="https://www.openstreetmap.org/" target="_blank" rel="noopener noreferrer"><strong>OpenStreetMap &amp; Overpass</strong><span>${isTr ? "Küresel açık işletme keşfi ve konum verisi" : "Global business discovery & map data"}</span></a>
           <a class="os-credit-item" href="https://nominatim.org/" target="_blank" rel="noopener noreferrer"><strong>Nominatim</strong><span>${isTr ? "Açık adres → koordinat çözümleme" : "Open geocoding & coordinate lookup"}</span></a>
           <a class="os-credit-item" href="https://commoncrawl.org/" target="_blank" rel="noopener noreferrer"><strong>Common Crawl</strong><span>${isTr ? "Açık web dizini & referans taraması" : "Open web index & citation signals"}</span></a>
