@@ -219,6 +219,7 @@ class Findix24Server:
         }
         self._chat_sites: dict[str, dict] = {}
         self._last_route_coords: list[dict] = []
+        self._login_attempts: dict[str, list[float]] = {}
 
     @staticmethod
     def _extract_session_token(headers) -> str:
@@ -248,6 +249,7 @@ class Findix24Server:
             "signed_in_user": user,
             "has_users": len(users) > 0,
             "users": users if (not required or user) else [],
+            "registration_mode": self.db.get_registration_mode(),
             "plan": self.db.get_plan_state(),
         }
 
@@ -666,10 +668,22 @@ class Findix24Server:
                         self._send_json(401, {"error": "Operator authentication required.", "auth_required": True})
                         return
                     if path == "/api/auth/login":
+                        uname_key = str(body.get("username") or "").strip().lower()
+                        now_ts = time.time()
+                        with server_ref._lock:
+                            hist = [t for t in server_ref._login_attempts.get(uname_key, []) if now_ts - t < 60.0]
+                            if len(hist) >= 5:
+                                self._send_json(429, {"ok": False, "error": "Too many failed login attempts. Wait 60 seconds and try again."})
+                                return
                         ok, user = server_ref.db.authenticate_user(body.get("username", ""), body.get("password", ""))
                         if not ok or not user:
+                            with server_ref._lock:
+                                hist.append(now_ts)
+                                server_ref._login_attempts[uname_key] = hist
                             self._send_json(401, {"ok": False, "error": "Invalid username or password."})
                             return
+                        with server_ref._lock:
+                            server_ref._login_attempts.pop(uname_key, None)
                         new_tok = server_ref.db.create_session(user["username"])
                         self._send_json(
                             200,
@@ -678,9 +692,10 @@ class Findix24Server:
                         )
                         return
                     if path == "/api/auth/register":
-                        if auth_info["has_users"] and auth_info["auth_required"]:
+                        reg_mode = server_ref.db.get_registration_mode()
+                        if auth_info["has_users"] and (auth_info["auth_required"] or reg_mode == "admin_only"):
                             if not signed_user or signed_user.get("role") != "admin":
-                                self._send_json(403, {"ok": False, "error": "Only admin operators can add new users while workspace lock is enabled."})
+                                self._send_json(403, {"ok": False, "error": "Only admin operators can add new users under the current registration policy."})
                                 return
                         req_role = str(body.get("role") or "member").strip().lower()
                         can_assign_admin = (not auth_info["has_users"]) or bool(signed_user and signed_user.get("role") == "admin")
@@ -1683,6 +1698,24 @@ class Findix24Server:
                 return 403, {"ok": False, "error": "Admin role required to reset another operator's password."}
             ok, msg = self.db.admin_reset_password(str(body.get("username") or ""), str(body.get("new_password") or ""))
             return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg}
+
+        if path == "/api/operators/role":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to change operator roles."}
+            ok, msg, usr = self.db.set_user_role(str(body.get("username") or ""), str(body.get("role") or ""))
+            return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg, "user": usr, "auth": self._auth_state(session_token)}
+
+        if path == "/api/operators/delete":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to delete an operator."}
+            ok, msg = self.db.delete_user(str(body.get("username") or ""))
+            return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg, "auth": self._auth_state(session_token)}
+
+        if path == "/api/auth/registration-mode":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to change registration policy."}
+            new_mode = self.db.set_registration_mode(str(body.get("mode") or "open"))
+            return 200, {"ok": True, "registration_mode": new_mode, "auth": self._auth_state(session_token)}
 
         if path == "/api/plan/activate":
             if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
