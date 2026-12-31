@@ -392,6 +392,32 @@ class Database:
           )
         ''')
 
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS quotes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            quote_no TEXT UNIQUE NOT NULL,
+            company TEXT DEFAULT '',
+            customer_name TEXT NOT NULL,
+            customer_email TEXT DEFAULT '',
+            customer_phone TEXT DEFAULT '',
+            customer_tax_id TEXT DEFAULT '',
+            customer_address TEXT DEFAULT '',
+            currency TEXT DEFAULT 'TRY',
+            status TEXT DEFAULT 'Taslak',
+            valid_until TEXT DEFAULT '',
+            items_json TEXT DEFAULT '[]',
+            subtotal REAL DEFAULT 0,
+            discount_total REAL DEFAULT 0,
+            vat_total REAL DEFAULT 0,
+            grand_total REAL DEFAULT 0,
+            payment_terms TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            created_by TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_quotes_status ON quotes(status, id DESC)")
+
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, due_date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_user)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage)")
@@ -2257,6 +2283,169 @@ class Database:
     except Exception as exc:
       logger.error("Snapshot export error: %s", exc)
       return {"error": str(exc)}
+
+  # ── Commercial Quotes & Automated Proposal Engine ────────────────────────
+  def create_quote(self, data: dict) -> tuple[bool, str, dict | None]:
+    cname = str(data.get("customer_name") or "").strip()
+    if not cname:
+      return False, "Customer name is required.", None
+    raw_items = data.get("items") or []
+    if not isinstance(raw_items, list) or not raw_items:
+      return False, "Add at least one line item to the quote.", None
+
+    clean_items: list[dict] = []
+    subtotal = 0.0
+    discount_total = 0.0
+    vat_total = 0.0
+    for ln in raw_items:
+      if not isinstance(ln, dict):
+        continue
+      name = str(ln.get("name") or "").strip()
+      if not name:
+        continue
+      try:
+        qty = max(0.01, float(ln.get("qty") or 1))
+        price = max(0.0, float(ln.get("unit_price") or 0))
+        disc = max(0.0, min(100.0, float(ln.get("discount_pct") or 0)))
+        vat = max(0.0, min(100.0, float(ln.get("vat_rate") if ln.get("vat_rate") is not None else 20)))
+      except (TypeError, ValueError):
+        return False, "Invalid numeric value in quote line item.", None
+      gross = qty * price
+      disc_amt = gross * (disc / 100.0)
+      net = gross - disc_amt
+      vat_amt = net * (vat / 100.0)
+      subtotal += gross
+      discount_total += disc_amt
+      vat_total += vat_amt
+      clean_items.append({
+        "sku": str(ln.get("sku") or "").strip().upper(),
+        "name": name,
+        "qty": round(qty, 3),
+        "unit": str(ln.get("unit") or "ADET").strip().upper(),
+        "unit_price": round(price, 2),
+        "discount_pct": round(disc, 2),
+        "vat_rate": round(vat, 2),
+        "line_total": round(net + vat_amt, 2),
+      })
+
+    if not clean_items:
+      return False, "Quote requires at least one valid line item.", None
+
+    grand_total = round(subtotal - discount_total + vat_total, 2)
+    currency = str(data.get("currency") or "TRY").upper()
+    if currency not in ("TRY", "USD", "EUR"):
+      currency = "TRY"
+    status = str(data.get("status") or "Taslak").strip() or "Taslak"
+    year = datetime.datetime.now().strftime("%Y")
+
+    try:
+      with self._get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cnt_row = conn.execute("SELECT COUNT(*) FROM quotes").fetchone()
+        seq = (int(cnt_row[0]) if cnt_row else 0) + 1
+        quote_no = f"FX-{year}-{seq:04d}"
+        while conn.execute("SELECT 1 FROM quotes WHERE quote_no=?", (quote_no,)).fetchone():
+          seq += 1
+          quote_no = f"FX-{year}-{seq:04d}"
+        cur = conn.execute(
+          '''
+          INSERT INTO quotes (
+            quote_no, company, customer_name, customer_email, customer_phone,
+            customer_tax_id, customer_address, currency, status, valid_until,
+            items_json, subtotal, discount_total, vat_total, grand_total,
+            payment_terms, notes, created_by
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''',
+          (
+            quote_no,
+            str(data.get("company") or "").strip(),
+            cname,
+            str(data.get("customer_email") or "").strip(),
+            str(data.get("customer_phone") or "").strip(),
+            str(data.get("customer_tax_id") or "").strip(),
+            str(data.get("customer_address") or "").strip(),
+            currency,
+            status,
+            str(data.get("valid_until") or "").strip(),
+            json.dumps(clean_items, ensure_ascii=False),
+            round(subtotal, 2),
+            round(discount_total, 2),
+            round(vat_total, 2),
+            grand_total,
+            str(data.get("payment_terms") or "").strip(),
+            str(data.get("notes") or "").strip(),
+            str(data.get("created_by") or "").strip(),
+          ),
+        )
+        conn.commit()
+        qid = int(cur.lastrowid)
+      # Log timeline if customer exists in CRM
+      try:
+        self.log_timeline(cname, "QUOTE_CREATED", f"{quote_no} oluşturuldu ({grand_total:,.2f} {currency})")
+      except Exception:
+        pass
+      return True, f"Teklif oluşturuldu: {quote_no}", self.get_quote(qid)
+    except Exception as exc:
+      logger.error("Create quote error: %s", exc)
+      return False, str(exc), None
+
+  @staticmethod
+  def _decode_quote(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    try:
+      d["items"] = json.loads(d.get("items_json") or "[]")
+    except Exception:
+      d["items"] = []
+    return d
+
+  def list_quotes(self, limit: int = 100) -> list[dict]:
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute("SELECT * FROM quotes ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+        return [self._decode_quote(r) for r in rows]
+    except Exception as exc:
+      logger.error("List quotes error: %s", exc)
+      return []
+
+  def get_quote(self, quote_id: int) -> dict | None:
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT * FROM quotes WHERE id=?", (int(quote_id),)).fetchone()
+        return self._decode_quote(row) if row else None
+    except Exception:
+      return None
+
+  def update_quote_status(self, quote_id: int, status: str) -> tuple[bool, str, dict | None]:
+    valid = ("Taslak", "Gönderildi", "Onaylandı", "Reddedildi", "Süresi Doldu")
+    st = (status or "").strip()
+    if st not in valid:
+      return False, f"Invalid quote status: {st}", None
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT * FROM quotes WHERE id=?", (int(quote_id),)).fetchone()
+        if not row:
+          return False, "Quote not found.", None
+        conn.execute("UPDATE quotes SET status=? WHERE id=?", (st, int(quote_id)))
+        conn.commit()
+      q = self.get_quote(quote_id)
+      if q and st == "Onaylandı":
+        try:
+          self.update_crm_stage(q["customer_name"], "Won")
+          self.log_timeline(q["customer_name"], "QUOTE_APPROVED", f"{q['quote_no']} onaylandı -> Kazanıldı")
+        except Exception:
+          pass
+      return True, f"Teklif durumu güncellendi: {st}", q
+    except Exception as exc:
+      return False, str(exc), None
+
+  def delete_quote(self, quote_id: int) -> bool:
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute("DELETE FROM quotes WHERE id=?", (int(quote_id),))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception:
+      return False
 
 
 db = Database()
