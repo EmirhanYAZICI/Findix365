@@ -95,6 +95,12 @@
       const root = $("viewRoot");
       if (root) renderDashboard(root);
     }
+    const mf = $("mapFrame");
+    if (mf && mf.contentWindow) {
+      try {
+        mf.contentWindow.postMessage({ type: "findix-theme", theme: t }, window.location.origin);
+      } catch (_e) { /* cross-origin safe */ }
+    }
   }
 
   function renderNotificationsPopover() {
@@ -900,7 +906,14 @@
       const val = leads.filter((l) => (l.stage || "New") === st).length;
       running += val;
       const rawLbl = stageLabel(st);
-      const shortLbl = rawLbl.length > 10 ? rawLbl.slice(0, 9) + "." : rawLbl;
+      const shortMap = {
+        "In Discussion": "Discuss",
+        "Proposal Sent": "Proposal",
+        "Teklif Gönderildi": "Teklif",
+        "Follow-Up": "Follow-Up",
+        "Interested": "Interest",
+      };
+      const shortLbl = shortMap[rawLbl] || (rawLbl.length > 10 ? rawLbl.slice(0, 9) + "." : rawLbl);
       return { label: shortLbl, fullLabel: rawLbl, value: val, trend: running };
     });
     return { mode: "stage", points };
@@ -3629,19 +3642,19 @@
               <option value="">${esc(tr("map_focus_ph", "Select lead to focus..."))}</option>
               ${leads.map((l) => `<option value="${esc(l.business_name)}">${esc(l.business_name)}</option>`).join("")}
             </select>
-            <button id="mapFocusBtn" class="btn btn-turquoise btn-sm" type="button">${esc(tr("map_focus_btn", "Focus"))}</button>
+            <button id="mapFocusBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("map_focus_btn", "Focus"))}</button>
             <button id="mapRouteBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("map_route_btn", "Nearest Route"))}</button>
-            <button id="mapGeocodeBtn" class="btn btn-aqua-ghost btn-sm" type="button">${esc(tr("map_geocode_btn", "Geocode Missing"))}</button>
-            <button id="mapEnqueueBtn" class="btn btn-aqua-ghost btn-sm" type="button">${esc(tr("map_enqueue_btn", "Enqueue Visible"))} (${geoLeads.length})</button>
+            <button id="mapGeocodeBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("map_geocode_btn", "Geocode Missing"))}</button>
+            <button id="mapEnqueueBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("map_enqueue_btn", "Enqueue Visible"))} (${geoLeads.length})</button>
           </div>
-          <a href="/map-viewer?lang=${currentLang()}" target="_blank" class="btn btn-aqua-ghost btn-sm">${esc(tr("map_open_fs", "Open Fullscreen Map"))}</a>
+          <a href="/map-viewer?lang=${currentLang()}&amp;theme=${encodeURIComponent(state.theme || "light")}" target="_blank" class="btn btn-secondary btn-sm">${esc(tr("map_open_fs", "Open Fullscreen Map"))}</a>
         </div>
       </div>
       <div id="mapOfflineBanner" class="int-status-strip" style="display:none;margin-bottom:10px">
-        <span>${isTr ? "Yerel harita servisine ulaşılamadı. Uygulamayı güncellediyseniz masaüstündeki güncel Findix365 kısayolundan yeniden açın." : "Local map viewer could not be reached. If the app was updated, reopen from the Findix365 desktop shortcut."}</span>
+        <span>${isTr ? "Yerel harita servisine ulaşılamadı. Uygulamayı güncellediyseniz masaüstündeki güncel findix365 kısayolundan yeniden açın." : "Local map viewer could not be reached. If the app was updated, reopen from the findix365 desktop shortcut."}</span>
         <button id="mapRetryBtn" type="button" class="btn btn-teal btn-sm">${isTr ? "Yeniden Dene" : "Retry"}</button>
       </div>
-      <iframe id="mapFrame" class="map-frame" src="/map-viewer?lang=${currentLang()}&amp;t=${Date.now()}" title="OpenFreeMap 3D Territory Viewer"></iframe>
+      <iframe id="mapFrame" class="map-frame" src="/map-viewer?lang=${currentLang()}&amp;theme=${encodeURIComponent(state.theme || "light")}&amp;t=${Date.now()}" title="OpenFreeMap 3D Territory Viewer"></iframe>
 
       <div class="territory-command">
         <div class="territory-kpi-strip">
@@ -5231,32 +5244,110 @@
     return out;
   }
 
+  const INT_LOGOS = {
+    zoho_mail: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"></rect><path d="m3 7 9 6 9-6"></path><path d="M8 14h3"></path></svg>`,
+    google_gmail: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 19V7l9 6 9-6v12"></path></svg>`,
+    office365: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"></rect><rect x="13" y="3" width="8" height="8" rx="1"></rect><rect x="3" y="13" width="8" height="8" rx="1"></rect><rect x="13" y="13" width="8" height="8" rx="1"></rect></svg>`,
+    chatgpt: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><polygon points="12 2.5 20.5 7.5 20.5 16.5 12 21.5 3.5 16.5 3.5 7.5"></polygon><polygon points="12 7 16.5 9.5 16.5 14.5 12 17 7.5 14.5 7.5 9.5"></polygon></svg>`,
+    claude: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v18"></path><path d="M4.2 7.5 19.8 16.5"></path><path d="M19.8 7.5 4.2 16.5"></path><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"></circle></svg>`,
+    gemini: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c.7 5.2 4.8 9.3 10 10-5.2.7-9.3 4.8-10 10-.7-5.2-4.8-9.3-10-10 5.2-.7 9.3-4.8 10-10z"></path></svg>`,
+    deepseek: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13c2.5-4.5 6.5-6.5 10.5-5 2.5.9 4.2 2.8 5.5 5 1 .4 2 .1 2.5-.5"></path><path d="M4 16.5c3.5 2 8.5 2 13-.5"></path><circle cx="14.5" cy="11.5" r="1" fill="currentColor" stroke="none"></circle></svg>`,
+    grok: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"></circle><path d="M7.5 16.5 16.5 7.5"></path></svg>`,
+    perplexity: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M12 3v18"></path><path d="M6 5l6 6 6-6"></path><path d="M6 19l6-6 6 6"></path><rect x="4" y="9" width="16" height="6" rx="1"></rect></svg>`,
+    logo_erp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8v8l-9 5-9-5V8z"></path><path d="M9 8v8h6"></path></svg>`,
+    trendyol: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v7a2.5 2.5 0 0 0 2.5 2.5H10"></path><path d="M4 10h5"></path><path d="M13 10l2.8 6.5"></path><path d="M20 10l-4.2 9.5a2 2 0 0 1-1.8 1.2"></path></svg>`,
+    hepsiburada: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6v12"></path><path d="M4 12h4.5a1.5 1.5 0 0 1 1.5 1.5V18"></path><path d="M13.5 6v12"></path><path d="M13.5 12h3.5a2.5 2.5 0 0 1 0 5h-3.5z"></path></svg>`,
+    n11: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v-5.5a2.5 2.5 0 0 1 5 0V17"></path><path d="M13 10l2-2v9"></path><path d="M18.5 10l2-2v9"></path></svg>`,
+    shopier: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l1 12H5z"></path><path d="M9 8V6a3 3 0 0 1 6 0v2"></path><path d="M10 13.5c0-1 4-1 4 .5s-4 1-4 2.5 4 1 4 .5"></path></svg>`,
+    whatsapp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-11.8 7l-4.2 1.2 1.2-4A8 8 0 1 1 20 11.5z"></path><path d="M9.5 9.2c.4 2.3 2.5 4.4 4.8 4.8"></path></svg>`,
+    woocommerce: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 3v-3H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"></path><path d="M7.5 10 9 14l2.2-3 2.2 3L15.5 10"></path></svg>`,
+    slack: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 4v12"></path><path d="M16 8v12"></path><path d="M4 16h12"></path><path d="M8 8h12"></path></svg>`,
+    teams: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="11" height="12" rx="2"></rect><path d="M6.5 10h4M8.5 10v5"></path><circle cx="17.5" cy="9" r="2.2"></circle><path d="M16 14h4v3a1.5 1.5 0 0 1-1.5 1.5H16"></path></svg>`,
+    meta: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 14c0-3 2-5.5 4.5-5.5 2.8 0 4.5 3.5 4 3.5s1.2-3.5 4-3.5c2.5 0 4.5 2.5 4.5 5.5 0 2.2-1.5 3.5-3.2 3.5-2.1 0-3.5-2-5.3-5-1.8 3-3.2 5-5.3 5-1.7 0-3.2-1.3-3.2-3.5z"></path></svg>`,
+    stripe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M14.5 9.2c-.6-.7-1.6-1-2.7-1-1.5 0-2.5.8-2.5 1.9 0 2.6 5.2 1.6 5.2 4.3 0 1.2-1.1 2-2.8 2-1.2 0-2.2-.4-2.9-1.1"></path></svg>`,
+  };
+
+  const INT_LOGO_TONES = {
+    zoho_mail: "tone-sky",
+    google_gmail: "tone-rose",
+    office365: "tone-blue",
+    chatgpt: "tone-mint",
+    claude: "tone-slate",
+    gemini: "tone-indigo",
+    deepseek: "tone-sky",
+    grok: "tone-mono",
+    perplexity: "tone-teal",
+    logo_erp: "tone-indigo",
+    trendyol: "tone-slate",
+    hepsiburada: "tone-plum",
+    n11: "tone-blue",
+    shopier: "tone-mint",
+    whatsapp: "tone-teal",
+    woocommerce: "tone-plum",
+    slack: "tone-indigo",
+    teams: "tone-blue",
+    meta: "tone-sky",
+    stripe: "tone-indigo",
+  };
+
+  function renderIntLogo(id) {
+    const svg = INT_LOGOS[id] || `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"></rect><circle cx="12" cy="12" r="3"></circle></svg>`;
+    const tone = INT_LOGO_TONES[id] || "tone-mono";
+    return `<span class="int-logo-tile ${tone}" aria-hidden="true">${svg}</span>`;
+  }
+
   function renderIntegrations(root) {
     const cat = (state.bootstrap && state.bootstrap.integrations_catalog) || { counts: { total: 0, ready: 0, bridge: 0, enterprise: 0 }, items: [] };
     const statuses = (state.bootstrap && state.bootstrap.integration_statuses) || {};
     const counts = cat.counts || {};
-    const items = (cat.items || []).filter((it) => state.intTier === "all" || it.tier === state.intTier);
+    const allItems = cat.items || [];
+    const isEnabled = (id) => {
+      const st = statuses[id];
+      return st == null || st.enabled !== false;
+    };
+    const enabledCount = allItems.filter((it) => isEnabled(it.id)).length;
+    const disabledCount = allItems.length - enabledCount;
+    const items = allItems.filter((it) => {
+      if (state.intTier === "all") return true;
+      if (state.intTier === "enabled") return isEnabled(it.id);
+      if (state.intTier === "disabled") return !isEnabled(it.id);
+      return it.tier === state.intTier;
+    });
     const isTr = currentLang() === "tr";
 
-    const connectedCount = Object.values(statuses).filter((s) => s && s.configured).length;
+    const catLabel = (c) => {
+      const m = {
+        mail: isTr ? "E-posta" : "Email",
+        ai: isTr ? "Yapay Zeka" : "AI Model",
+        erp: "ERP",
+        messaging: isTr ? "Mesajlaşma" : "Messaging",
+        marketing: isTr ? "Pazarlama" : "Marketing",
+        payments: isTr ? "Ödeme" : "Payments",
+      };
+      return m[String(c || "").toLowerCase()] || String(c || "");
+    };
+    const connectedCount = Object.values(statuses).filter((s) => s && s.configured && s.enabled !== false).length;
     const tierClass = (tier) => (tier === "ready" ? "badge-ok" : tier === "bridge" ? "badge-info" : "badge-muted");
     const tierLabel = (tier) => (tier === "ready" ? tr("tier_ready", "Ready") : tier === "bridge" ? tr("tier_bridge", "Webhook / Bridge") : tr("tier_enterprise", "Enterprise / Closed"));
 
     root.innerHTML = `
-      <div class="int-summary-row">
+      <div class="int-summary-row int-summary-4">
         <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_all", "All"))}</div><div class="kpi-value">${counts.total || 0}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(isTr ? "Bağlı / Kayıtlı" : "Configured")}</div><div class="kpi-value" style="color:var(--bx-ok)">${connectedCount}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_bridge", "Webhook"))}</div><div class="kpi-value" style="color:#436c9e">${counts.bridge || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_enabled", "Enabled"))}</div><div class="kpi-value">${enabledCount}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(isTr ? "Bağlı / Kayıtlı" : "Configured")}</div><div class="kpi-value int-val-accent">${connectedCount}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_disabled", "Disabled"))}</div><div class="kpi-value">${disabledCount}</div></div>
       </div>
 
       <div class="card">
-        <div class="card-head" style="flex-wrap:wrap;gap:10px">
-          <div style="min-width:0">
+        <div class="card-head int-card-header-bar">
+          <div style="min-width:0;flex:1 1 280px">
             <h3 class="card-title">${esc(tr("int_title", "Integrations Catalog"))}</h3>
             <p class="status-note" style="margin:4px 0 0">${esc(tr("int_subtitle", ""))}</p>
           </div>
-          <div class="segmented">
-            <button type="button" class="int-tier-btn ${state.intTier === "all" ? "active" : ""}" data-tier="all">${esc(tr("int_filter_all", "All"))}</button>
+          <div class="segmented int-filter-group">
+            <button type="button" class="int-tier-btn ${state.intTier === "all" ? "active" : ""}" data-tier="all">${esc(tr("int_filter_all", "All"))} (${allItems.length})</button>
+            <button type="button" class="int-tier-btn ${state.intTier === "enabled" ? "active" : ""}" data-tier="enabled">${esc(tr("int_filter_enabled", "Enabled"))} (${enabledCount})</button>
+            <button type="button" class="int-tier-btn ${state.intTier === "disabled" ? "active" : ""}" data-tier="disabled">${esc(tr("int_filter_disabled", "Disabled"))} (${disabledCount})</button>
             <button type="button" class="int-tier-btn ${state.intTier === "ready" ? "active" : ""}" data-tier="ready">${esc(tr("int_filter_ready", "Ready"))}</button>
             <button type="button" class="int-tier-btn ${state.intTier === "bridge" ? "active" : ""}" data-tier="bridge">${esc(tr("int_filter_bridge", "Webhook"))}</button>
           </div>
@@ -5268,27 +5359,36 @@
           ${items
             .map((it) => {
               const st = statuses[it.id] || {};
-              return `<div class="int-card">
+              const on = isEnabled(it.id);
+              const badgeTxt = !on ? tr("int_disable_label", "Disabled") : (st.configured ? tr("int_connected", "Connected") : tierLabel(it.tier));
+              const badgeCls = !on ? "badge-muted" : (st.configured ? "badge-ok" : tierClass(it.tier));
+              return `<div class="int-card${on ? "" : " is-disabled"}">
                 <div class="int-card-head">
-                  <div>
-                    <div class="int-name">${esc(it.name)}</div>
-                    <div class="int-proto">${esc(it.protocol || "")}</div>
+                  <div class="int-brand-row">
+                    ${renderIntLogo(it.id)}
+                    <div class="int-title-stack">
+                      <div class="int-name">${esc(it.name)}</div>
+                      <div class="int-proto">${esc(it.protocol || "")}</div>
+                    </div>
                   </div>
-                  <span class="badge ${st.configured ? "badge-ok" : tierClass(it.tier)}">${esc(st.configured ? tr("int_connected", "Connected") : tierLabel(it.tier))}</span>
+                  <div class="int-head-controls">
+                    <span class="badge int-status-lbl ${badgeCls}">${esc(badgeTxt)}</span>
+                    <button type="button" class="fx-switch int-toggle-btn ${on ? "is-on" : ""}" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${esc(it.name)} ${on ? tr("int_disable_label", "Disable") : tr("int_install_btn", "Enable")}" data-id="${esc(it.id)}" data-enabled="${on ? "1" : "0"}"><span class="fx-switch-thumb"></span></button>
+                  </div>
                 </div>
                 <div class="int-desc">${esc(isTr ? (it.summary_tr || it.summary_en) : it.summary_en)}</div>
                 <div class="int-card-foot">
-                  <span class="approval-meta">${st.configured ? esc(st.hint || tr("int_connected", "Connected")) : (it.open_model ? (isTr ? "Açık / Yerel Uyumlu" : "Open / Local Ready") : esc(it.category || ""))}</span>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <button type="button" class="btn btn-primary btn-sm int-cfg-btn" data-id="${esc(it.id)}">${esc(tr("int_configure", "Configure API"))}</button>
-                    ${it.setup_view && it.setup_view !== "integrations" && it.setup_view !== "settings"
+                  <span class="approval-meta">${!on ? esc(tr("int_disable_label", "Disabled")) : (st.configured ? esc(st.hint || tr("int_connected", "Connected")) : (it.open_model ? (isTr ? "Açık / Yerel Uyumlu" : "Open / Local Ready") : esc(catLabel(it.category))))}</span>
+                  <div class="int-foot-actions">
+                    <button type="button" class="btn ${on ? "btn-primary" : "btn-secondary"} btn-sm int-cfg-btn" data-id="${esc(it.id)}" ${on ? "" : "disabled"}>${esc(tr("int_configure", "Configure API"))}</button>
+                    ${on && it.setup_view && it.setup_view !== "integrations" && it.setup_view !== "settings"
                       ? `<button type="button" class="btn btn-secondary btn-sm int-go-btn" data-view="${esc(it.setup_view)}">${isTr ? "Panele Git" : "Open"}</button>`
                       : ""}
                   </div>
                 </div>
               </div>`;
             })
-            .join("")}
+            .join("") || `<div class="empty-box" style="grid-column:1/-1">${isTr ? "Bu filtrede entegrasyon bulunamadı." : "No integrations match this filter."}</div>`}
         </div>
       </div>
 
@@ -5314,9 +5414,29 @@
         renderIntegrations(root);
       };
     });
+    root.querySelectorAll(".int-toggle-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const cid = btn.dataset.id;
+        const nextEnabled = btn.dataset.enabled !== "1";
+        btn.disabled = true;
+        try {
+          const res = await apiPost("/api/integrations/toggle", { id: cid, enabled: nextEnabled });
+          if (state.bootstrap && res.integration_statuses) {
+            state.bootstrap.integration_statuses = res.integration_statuses;
+          }
+          const picked = allItems.find((x) => x.id === cid);
+          const nm = picked ? picked.name : cid;
+          showToast(`${nm} ${nextEnabled ? tr("int_toggle_on_toast", "enabled.") : tr("int_toggle_off_toast", "disabled.")}`, "success");
+          renderIntegrations(root);
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message, true);
+        }
+      };
+    });
     root.querySelectorAll(".int-cfg-btn").forEach((b) => {
       b.onclick = () => {
-        const picked = (cat.items || []).find((x) => x.id === b.dataset.id);
+        const picked = allItems.find((x) => x.id === b.dataset.id);
         if (picked) openIntegrationModal(picked);
       };
     });

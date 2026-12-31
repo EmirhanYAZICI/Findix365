@@ -1,0 +1,80 @@
+"""Tests for SQLite-persisted integration enable/disable toggles."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+
+import src.core.paths as paths_mod
+from src.database.db_core import Database
+from src.web.server import Findix24Server
+
+
+class TestIntegrationsToggle(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self._orig_get_data = paths_mod.get_data_path
+        tmp_dir = self._tmp.name
+        paths_mod.get_data_path = lambda rel="": os.path.join(tmp_dir, rel)
+        self.db_path = os.path.join(tmp_dir, "test_crm.db")
+        self.db = Database(self.db_path)
+        self.srv = Findix24Server(target_db=self.db)
+
+    def tearDown(self) -> None:
+        try:
+            self.srv.stop()
+        except Exception:
+            pass
+        paths_mod.get_data_path = self._orig_get_data
+        self._tmp.cleanup()
+
+    def test_toggle_persists_and_validates(self) -> None:
+        initial = self.srv._integration_statuses()
+        self.assertIn("slack", initial)
+        self.assertTrue(initial["slack"]["enabled"])
+        self.assertTrue(initial["zoho_mail"]["enabled"])
+
+        # Disable Slack
+        code, resp = self.srv.handle_post("/api/integrations/toggle", {"id": "slack", "enabled": False})
+        self.assertEqual(code, 200)
+        self.assertTrue(resp["ok"])
+        self.assertFalse(resp["integration_statuses"]["slack"]["enabled"])
+        self.assertTrue(resp["integration_statuses"]["zoho_mail"]["enabled"])
+
+        # Re-open a fresh server instance against the same SQLite DB to verify persistence
+        db2 = Database(self.db_path)
+        srv2 = Findix24Server(target_db=db2)
+        try:
+            st2 = srv2._integration_statuses()
+            self.assertFalse(st2["slack"]["enabled"])
+            self.assertTrue(st2["zoho_mail"]["enabled"])
+            code_on, resp_on = srv2.handle_post("/api/integrations/toggle", {"id": "slack", "enabled": True})
+            self.assertEqual(code_on, 200)
+            self.assertTrue(resp_on["integration_statuses"]["slack"]["enabled"])
+        finally:
+            srv2.stop()
+
+        # Unknown id rejected
+        code_bad, _ = self.srv.handle_post("/api/integrations/toggle", {"id": "nonexistent_app", "enabled": False})
+        self.assertEqual(code_bad, 400)
+
+    def test_toggle_requires_admin_when_auth_locked(self) -> None:
+        self.srv.db.set_auth_required(True)
+        code, _ = self.srv.handle_post(
+            "/api/integrations/toggle",
+            {"id": "slack", "enabled": False},
+            current_user={"username": "staff1", "role": "operator"},
+        )
+        self.assertEqual(code, 403)
+        code_ok, resp_ok = self.srv.handle_post(
+            "/api/integrations/toggle",
+            {"id": "slack", "enabled": False},
+            current_user={"username": "boss", "role": "admin"},
+        )
+        self.assertEqual(code_ok, 200)
+        self.assertFalse(resp_ok["integration_statuses"]["slack"]["enabled"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1142,33 +1142,62 @@ class Findix24Server:
             }
         return masked
 
+    def _integration_enabled_map(self) -> dict[str, bool]:
+        """Return persisted enable/disable state per integration id (defaults to enabled)."""
+        raw = self.db.get_setting("integrations_disabled_json", "[]")
+        try:
+            disabled_list = json.loads(raw) if raw else []
+        except Exception:
+            disabled_list = []
+        disabled = {str(x).strip().lower() for x in disabled_list if str(x).strip()}
+        items = get_integrations_catalog().get("items") or []
+        return {it["id"]: (it["id"].lower() not in disabled) for it in items}
+
+    def _set_integration_enabled(self, cid: str, enabled: bool) -> dict[str, bool]:
+        """Persist enabling/disabling of a catalog integration id in SQLite workspace_settings."""
+        cid_clean = str(cid or "").strip().lower()
+        raw = self.db.get_setting("integrations_disabled_json", "[]")
+        try:
+            disabled = {str(x).strip().lower() for x in (json.loads(raw) if raw else []) if str(x).strip()}
+        except Exception:
+            disabled = set()
+        if enabled:
+            disabled.discard(cid_clean)
+        else:
+            disabled.add(cid_clean)
+        self.db.set_setting("integrations_disabled_json", json.dumps(sorted(disabled), ensure_ascii=False))
+        return self._integration_enabled_map()
+
     def _integration_statuses(self) -> dict[str, dict]:
-        """Return safe masked configuration status for every catalog integration."""
+        """Return safe masked configuration and enabled status for every catalog integration."""
         prof = app_config.active_profile()
         has_mail = bool((prof.get("smtp_email") or "").strip() and (prof.get("smtp_password") or "").strip())
         smtp_host_low = str(prof.get("smtp_host") or "").lower()
         mail_hint = _mask_secret(str(prof.get("smtp_password") or ""))
         any_ai_key = any(bool((v.get("key") or "").strip()) for v in app_config.API_KEYS.values())
         seo_model = str(app_config.API_KEYS.get("seo", {}).get("model") or "")
+        enabled_map = self._integration_enabled_map()
         statuses: dict[str, dict] = {}
         cat = get_integrations_catalog().get("items") or []
         for it in cat:
             cid = it["id"]
+            is_enabled = bool(enabled_map.get(cid, True))
             if cid == "zoho_mail":
                 ok = has_mail and "zoho" in smtp_host_low
-                statuses[cid] = {"configured": ok, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 465), "imap_host": prof.get("imap_host", "")}
+                statuses[cid] = {"configured": ok, "enabled": is_enabled, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 465), "imap_host": prof.get("imap_host", "")}
             elif cid == "google_gmail":
                 ok = has_mail and "gmail" in smtp_host_low
-                statuses[cid] = {"configured": ok, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 587), "imap_host": prof.get("imap_host", "")}
+                statuses[cid] = {"configured": ok, "enabled": is_enabled, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 587), "imap_host": prof.get("imap_host", "")}
             elif cid == "office365":
                 ok = has_mail and "office365" in smtp_host_low
-                statuses[cid] = {"configured": ok, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 587), "imap_host": prof.get("imap_host", "")}
+                statuses[cid] = {"configured": ok, "enabled": is_enabled, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 587), "imap_host": prof.get("imap_host", "")}
             elif cid in ("chatgpt", "claude", "gemini", "deepseek", "grok", "perplexity"):
-                statuses[cid] = {"configured": any_ai_key, "hint": "OpenRouter" if any_ai_key else "", "model": seo_model}
+                statuses[cid] = {"configured": any_ai_key, "enabled": is_enabled, "hint": "OpenRouter" if any_ai_key else "", "model": seo_model}
             else:
                 m = mask_channel_secret(f"int_{cid}")
                 statuses[cid] = {
                     "configured": bool(m.get("has_credentials") or m.get("pixel_id") or m.get("webhook_url_set")),
+                    "enabled": is_enabled,
                     "hint": m.get("credential_hint") if m.get("has_credentials") else (m.get("webhook_url_hint") or m.get("pixel_id") or ""),
                     "seller_id": m.get("seller_id", ""),
                     "base_url": m.get("base_url", ""),
@@ -2503,6 +2532,23 @@ class Findix24Server:
                 if field in perf:
                     self.db.set_setting(key, "true" if bool(perf.get(field)) else "false")
             return 200, {"ok": True, "ui_prefs": self._ui_prefs()}
+
+        if path == "/api/integrations/toggle":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to enable or disable integrations."}
+            cid = str(body.get("id") or "").strip().lower()
+            valid_ids = {str(it["id"]).lower() for it in (get_integrations_catalog().get("items") or [])}
+            if not cid or cid not in valid_ids:
+                return 400, {"ok": False, "error": "Valid integration id is required."}
+            enabled = bool(body.get("enabled", True))
+            enabled_map = self._set_integration_enabled(cid, enabled)
+            return 200, {
+                "ok": True,
+                "id": cid,
+                "enabled": enabled,
+                "enabled_map": enabled_map,
+                "integration_statuses": self._integration_statuses(),
+            }
 
         if path == "/api/integrations/webhook-test":
             url = str(body.get("url") or "").strip()
