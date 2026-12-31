@@ -1098,6 +1098,77 @@ class WebWorkstationTests(unittest.TestCase):
         self.assertTrue(del_res["ok"])
         self.assertIsNone(self.db.get_quote(qid))
 
+    def test_logo_compression_etag_and_system_performance_optimize(self):
+        import base64
+        import io
+        from PIL import Image
+        from src.core import config as app_config
+
+        # Build a large 1200x900 RGBA PNG logo to confirm auto-resize & compression
+        img = Image.new("RGBA", (1200, 900), (8, 145, 178, 255))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        raw_png = buf.getvalue()
+        data_url = "data:image/png;base64," + base64.b64encode(raw_png).decode("ascii")
+
+        cname = app_config.ACTIVE_COMPANY
+        up_res = self._post_json(
+            "/api/profiles/upload-logo",
+            {"company": cname, "filename": "huge_logo.png", "data_url": data_url},
+        )
+        self.assertTrue(up_res["ok"])
+        lstats = up_res.get("logo_stats") or {}
+        self.assertEqual(lstats.get("format"), "PNG")
+        self.assertLessEqual(lstats.get("width", 999), 384)
+        self.assertLessEqual(lstats.get("height", 999), 384)
+        self.assertLess(lstats.get("saved_bytes", 999999), lstats.get("orig_bytes", 0))
+
+        # Confirm ETag and 304 Not Modified on /api/company-logo
+        logo_url = f"{self.base}/api/company-logo?company={urllib.parse.quote(cname)}"
+        with urllib.request.urlopen(logo_url, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            etag = resp.headers.get("ETag")
+            self.assertTrue(etag)
+            self.assertIn("max-age=300", resp.headers.get("Cache-Control", ""))
+            body = resp.read()
+            self.assertEqual(len(body), lstats["saved_bytes"])
+
+        req_304 = urllib.request.Request(logo_url, headers={"If-None-Match": etag})
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req_304, timeout=10)
+        self.assertEqual(ctx.exception.code, 304)
+
+        # Reset logo -> reverts cleanly to monogram SVG
+        rst = self._post_json("/api/profiles/save", {"company": cname, "logo_reset": True})
+        self.assertTrue(rst["ok"])
+        with urllib.request.urlopen(logo_url, timeout=10) as resp2:
+            self.assertEqual(resp2.headers.get("Content-Type"), "image/svg+xml")
+
+        # Persist performance prefs & inspect /api/system/performance
+        prefs_res = self._post_json(
+            "/api/ui/prefs",
+            {"perf_prefs": {"low_memory_mode": True, "compact_tables": True, "disable_animations": True, "auto_optimize_on_start": True}},
+        )
+        self.assertTrue(prefs_res["ok"])
+        self.assertTrue(prefs_res["ui_prefs"]["perf_prefs"]["low_memory_mode"])
+        self.assertTrue(prefs_res["ui_prefs"]["perf_prefs"]["compact_tables"])
+
+        with urllib.request.urlopen(f"{self.base}/api/system/performance", timeout=10) as pr:
+            perf = json.loads(pr.read().decode("utf-8"))
+        self.assertIn("memory", perf)
+        self.assertIn("db", perf)
+        self.assertIn("caches", perf)
+        self.assertLessEqual(perf["db"]["pool_max"], 4)
+        self.assertTrue(perf["perf_prefs"]["auto_optimize_on_start"])
+
+        # Run quick optimize & VACUUM
+        opt = self._post_json("/api/system/optimize", {"vacuum": True, "clear_caches": True, "clear_maps": False})
+        self.assertTrue(opt["ok"])
+        self.assertTrue(opt["db"]["vacuumed"])
+        # get_performance_stats() opens at most 1 connection to measure DB health after dropping idle pool
+        self.assertLessEqual(opt["stats"]["db"]["pool_idle"], 1)
+        self.assertGreaterEqual(opt["elapsed_ms"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

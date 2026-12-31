@@ -59,7 +59,7 @@ class Database:
       os.makedirs(parent, exist_ok=True)
     self._pool: list[sqlite3.Connection] = []
     self._pool_lock = threading.Lock()
-    self._pool_max = 8
+    self._pool_max = 4
     self._closed = False
     self._create_tables()
 
@@ -69,6 +69,9 @@ class Database:
     conn.execute("PRAGMA synchronous=NORMAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     conn.execute("PRAGMA busy_timeout=10000;")
+    conn.execute("PRAGMA cache_size=-1024;")
+    conn.execute("PRAGMA temp_store=MEMORY;")
+    conn.execute("PRAGMA mmap_size=16777216;")
     return conn
 
   def close_connections(self) -> None:
@@ -133,6 +136,7 @@ class Database:
   def _create_tables(self) -> None:
     try:
       with self._get_connection() as conn:
+        conn.execute("PRAGMA auto_vacuum=INCREMENTAL;")
         conn.execute("PRAGMA journal_mode=WAL;")
         cursor = conn.cursor()
 
@@ -2229,27 +2233,101 @@ class Database:
       return False, str(exc)
 
   def get_db_health(self) -> dict:
-    """Inspect SQLite integrity, WAL mode, file size, and table counts."""
+    """Inspect SQLite integrity, WAL mode, file size, freelist, pool, and table counts."""
     try:
       with self._get_connection() as conn:
         check_row = conn.execute("PRAGMA quick_check").fetchone()
         mode_row = conn.execute("PRAGMA journal_mode").fetchone()
+        freelist_row = conn.execute("PRAGMA freelist_count").fetchone()
+        page_count_row = conn.execute("PRAGMA page_count").fetchone()
+        page_size_row = conn.execute("PRAGMA page_size").fetchone()
         tables = {}
-        for tbl in ("leads", "tasks", "mail_queue", "campaign_logs", "timeline_logs", "users", "team_channels", "team_messages", "inventory_items", "sales_channels", "stock_movements"):
+        for tbl in ("leads", "tasks", "quotes", "mail_queue", "campaign_logs", "timeline_logs", "users", "team_channels", "team_messages", "inventory_items", "sales_channels", "stock_movements"):
           row = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()
           tables[tbl] = int(row[0]) if row else 0
       size_bytes = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
+      wal_path = f"{self.db_path}-wal"
+      wal_bytes = os.path.getsize(wal_path) if os.path.isfile(wal_path) else 0
+      with self._pool_lock:
+        pool_idle = len(self._pool)
       return {
         "ok": bool(check_row and str(check_row[0]).lower() == "ok"),
         "quick_check": str(check_row[0]) if check_row else "unknown",
         "journal_mode": str(mode_row[0]) if mode_row else "unknown",
         "size_kb": round(size_bytes / 1024.0, 1),
+        "wal_kb": round(wal_bytes / 1024.0, 1),
+        "freelist_count": int(freelist_row[0]) if freelist_row else 0,
+        "page_count": int(page_count_row[0]) if page_count_row else 0,
+        "page_size": int(page_size_row[0]) if page_size_row else 4096,
+        "pool_idle": pool_idle,
+        "pool_max": self._pool_max,
         "db_path": os.path.basename(self.db_path),
         "tables": tables,
       }
     except Exception as exc:
       logger.error("DB health check error: %s", exc)
       return {"ok": False, "error": str(exc), "tables": {}}
+
+  def optimize_memory(self, vacuum: bool = False) -> dict:
+    """Checkpoint WAL, run PRAGMA optimize/shrink_memory, optionally VACUUM, and trim idle pool."""
+    t0 = time.perf_counter()
+    wal_path = f"{self.db_path}-wal"
+    before_db = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
+    before_wal = os.path.getsize(wal_path) if os.path.isfile(wal_path) else 0
+    vacuumed = False
+    try:
+      with self._get_connection() as conn:
+        try:
+          conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        except Exception:
+          pass
+        if vacuum:
+          conn.execute("VACUUM;")
+          vacuumed = True
+        else:
+          try:
+            conn.execute("PRAGMA incremental_vacuum(64);")
+          except Exception:
+            pass
+        try:
+          conn.execute("PRAGMA optimize;")
+        except Exception:
+          pass
+        try:
+          conn.execute("PRAGMA shrink_memory;")
+        except Exception:
+          pass
+        try:
+          conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        except Exception:
+          pass
+      # Release idle connections to immediately reclaim SQLite page cache memory
+      dropped_conns = 0
+      with self._pool_lock:
+        while len(self._pool) > 0:
+          c = self._pool.pop()
+          dropped_conns += 1
+          try:
+            c.close()
+          except Exception:
+            pass
+      after_db = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
+      after_wal = os.path.getsize(wal_path) if os.path.isfile(wal_path) else 0
+      freed_bytes = (before_db + before_wal) - (after_db + after_wal)
+      return {
+        "ok": True,
+        "vacuumed": vacuumed,
+        "before_kb": round(before_db / 1024.0, 1),
+        "after_kb": round(after_db / 1024.0, 1),
+        "wal_before_kb": round(before_wal / 1024.0, 1),
+        "wal_after_kb": round(after_wal / 1024.0, 1),
+        "freed_kb": round(max(0, freed_bytes) / 1024.0, 1),
+        "dropped_connections": dropped_conns,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+      }
+    except Exception as exc:
+      logger.error("DB optimize error: %s", exc)
+      return {"ok": False, "error": str(exc), "vacuumed": False}
 
   def export_snapshot_bundle(self) -> dict:
     """Return a full JSON-serializable local CRM snapshot for portable backups."""
