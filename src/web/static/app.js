@@ -562,6 +562,11 @@
     }
     if ($("tourBackBtn")) $("tourBackBtn").textContent = tr("tour_back", "Back");
     if ($("tourSkipBtn")) $("tourSkipBtn").textContent = tr("tour_skip", "Skip Tour");
+    const closeLbl = tr("btn_close", isTr ? "Kapat" : "Close");
+    document.querySelectorAll(".fx-modal-close").forEach((b) => {
+      b.setAttribute("aria-label", closeLbl);
+      b.setAttribute("title", closeLbl);
+    });
     updateModuleGuideBar();
   }
 
@@ -6527,7 +6532,7 @@
                 <input id="stColor" type="text" value="${esc(prof.color || "#0891b2")}" style="flex:1" />
               </div>
               <div class="logo-swatch-row">
-                ${swatches.map((hex) => `<button type="button" class="logo-swatch" data-hex="${hex}" style="background:${hex}" title="${hex}" aria-label="${hex}"></button>`).join("")}
+                ${swatches.map((hex) => `<button type="button" class="logo-swatch ${String(prof.color || "").toLowerCase() === hex.toLowerCase() ? "is-selected" : ""}" data-hex="${hex}" style="background:${hex}" title="${hex}" aria-label="${hex}"></button>`).join("")}
               </div>
             </label>
             <label>${isTr ? "Şube / Dükkan Türü" : "Store / Branch Type"}
@@ -6603,11 +6608,12 @@
             ${mailPresets.map((p) => `<button type="button" class="preset-chip mail-preset-btn" data-preset="${esc(p.id)}" title="${esc(p.note || "")}">${esc(p.label)}</button>`).join("")}
           </div>
           <div class="form-grid">
-            <label>${isTr ? "SMTP E-posta" : "SMTP Email"}<input id="stMail" type="email" value="${esc(prof.smtp_email || "")}" /></label>
+            <label>${isTr ? "SMTP E-posta (Gönderen Adres)" : "SMTP Email (From Address)"}<input id="stMail" type="email" value="${esc(prof.smtp_email || "")}" /></label>
+            <label>${isTr ? "SMTP Kullanıcı Adı (opsiyonel)" : "SMTP Username (optional)"}<input id="stSmtpUser" type="text" value="${esc(prof.smtp_username || "")}" placeholder="${isTr ? "Boşsa e-posta adresi kullanılır" : "Defaults to SMTP email"}" /></label>
             <label>${isTr ? "SMTP Uygulama Şifresi" : "SMTP Password"} (${esc(prof.smtp_password_hint || (isTr ? "kayıtlı değil" : "unset"))})
               <input id="stPass" type="password" placeholder="${isTr ? "Değiştirmek için girin" : "Leave blank to keep existing"}" />
             </label>
-            <label>SMTP Host<input id="stSmtpHost" type="text" value="${esc(prof.smtp_host || "")}" /></label>
+            <label>SMTP Host<input id="stSmtpHost" type="text" value="${esc(prof.smtp_host || "")}" placeholder="mail.alanadiniz.com" /></label>
             <label>SMTP Port<input id="stSmtpPort" type="number" value="${esc(prof.smtp_port || 465)}" /></label>
             <label>IMAP Host<input id="stImapHost" type="text" value="${esc(prof.imap_host || "")}" /></label>
             <label>${isTr ? "Varsayılan Mail Formatı" : "Default Mail Format"}
@@ -6917,12 +6923,16 @@
           const hex = btn.dataset.hex;
           if ($("stColor")) $("stColor").value = hex;
           if ($("stColorPicker")) $("stColorPicker").value = hex;
+          root.querySelectorAll(".logo-swatch").forEach((s) => s.classList.toggle("is-selected", s === btn));
         };
       });
       const dz = $("stLogoDropzone");
       const fi = $("stLogoFile");
       if (fi) fi.onchange = (ev) => uploadLogoFile(ev.target.files && ev.target.files[0], comp);
       if (dz) {
+        dz.addEventListener("keydown", (ev) => {
+          if ((ev.key === "Enter" || ev.key === " ") && fi) { ev.preventDefault(); fi.click(); }
+        });
         ["dragenter", "dragover"].forEach((evName) => {
           dz.addEventListener(evName, (ev) => { ev.preventDefault(); dz.classList.add("dragover"); });
         });
@@ -7038,6 +7048,7 @@
           const res = await apiPost("/api/profiles/save", {
             company: comp,
             smtp_email: $("stMail").value,
+            smtp_username: $("stSmtpUser") ? $("stSmtpUser").value.trim() : "",
             smtp_password: $("stPass").value,
             smtp_host: $("stSmtpHost").value,
             smtp_port: Number($("stSmtpPort").value || 465),
