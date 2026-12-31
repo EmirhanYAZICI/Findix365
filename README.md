@@ -1,8 +1,10 @@
 # Findix24
 
-Local-first ERP and CRM workstation built for small businesses that want to manage customer acquisition, pipeline stages, outreach campaigns, territory mapping, and digital audits privately on their own computer (`127.0.0.1`).
+Local-first ERP and CRM workstation built for small businesses that want to manage customer acquisition, pipeline stages, commercial quote PDFs, inventory sync, outreach campaigns, territory mapping, and digital audits privately on their own computer (`127.0.0.1`).
 
-Findix24 stores every lead, timeline note, follow-up task, and campaign log locally in SQLite (WAL mode) with zero external SaaS lock-in, reading all company identities, SMTP/IMAP accounts, and optional AI keys exclusively from your local `.env` file.
+Findix24 stores every lead, quote, timeline note, follow-up task, and campaign log locally in SQLite (WAL mode) with zero external SaaS lock-in, reading optional defaults from `.env` while managing company profiles, logos, mail presets, and API keys locally inside the 6-tab Settings hub.
+
+> **Prebuilt Windows Release:** Download the latest standalone `Findix24.exe` with verified SHA-256 checksums from [GitHub Releases](https://github.com/EmirhanYAZICI/findix24/releases/latest).
 
 ---
 
@@ -46,10 +48,14 @@ Findix24 stores every lead, timeline note, follow-up task, and campaign log loca
 ## Core Capabilities
 
 - **Local-First Architecture (`127.0.0.1`) & Operator Auth**: Launches automatically as a Chromium desktop app window backed by a threaded Python HTTP server and local SQLite WAL persistence (`logs/crm_database.db`), plus an optional fallback Tkinter desktop mode (`--desktop`). Supports optional PBKDF2-HMAC-SHA256 operator accounts with `HttpOnly` sessions and workspace login locking (`AUTH_REQUIRED`).
-- **Lead Discovery & Contact Enrichment**: Discovers regional businesses via keyless OpenStreetMap Overpass/Nominatim queries or Selenium Google Maps automation, scoring every prospect (`Hot` / `Warm` / `Cold`) and crawling public websites for contact emails while blocking private/SSRF ranges.
+- **Commercial Quotes & Proforma PDF (`Quotes & Offers`)**: Generates auto-numbered commercial offers (`FX-YYYY-NNNN`) in `TRY`, `USD`, or `EUR` with per-line discounts and VAT, CRM lead auto-fill, inventory SKU picker, automatic `Won` lead promotion upon approval, and ReportLab + `DejaVuSans` Unicode PDF exports with company logo, tax office/ID/MERSIS/IBAN, signature box, and explicit non-tax-invoice proforma disclaimer.
+- **Brand Logo Studio & Multi-Store Profiles**: Drag-and-drop logo uploader with dual Light/Dark live previews, quick corporate color swatches, per-store logos (`Headquarters`, `Branch`, `Retail Store`, `Warehouse`, `E-Commerce`), automatic Pillow optimization (`<=384x384`, EXIF stripped, stale file cleanup), and SVG monogram fallback.
+- **6-Tab Settings & Low-Memory Performance Optimizer**: Reorganizes configuration into `Company & Logo`, `Mail & Templates`, `Performance & Memory`, `AI Models`, `Team & Security`, and `Database & Backup`. Uses bounded LRU caches (`StaticAssetCache`, `TTLCache`, logo cache with `ETag`/`304`, compact maps JSON), lean SQLite WAL pooling (`pool_max=4`, `cache_size=-1024`, `temp_store=MEMORY`, `mmap_size=16MB`), live process RSS monitoring, one-click Optimize/`VACUUM`, and persistent Low Memory / Compact / No-Animation modes.
+- **Multi-User Seats & Admin Security**: Free tier supports up to 5 active operator seats (`HTTP 402 SEAT_LIMIT_REACHED` guard), HMAC-signed Pro licensing, admin role promotion/demotion, password reset modal, user deletion with last-active-admin protection, registration policy (`open` or `admin_only`), and brute-force login rate limiting (`HTTP 429`).
+- **Lead Discovery & Contact Enrichment**: Discovers regional and global businesses via keyless OpenStreetMap Overpass/Nominatim queries (with 6-worker SSRF-safe website enrichment and worldwide jump) or Selenium Google Maps automation, scoring every prospect (`Hot` / `Warm` / `Cold`).
 - **Pipeline CRM, Tasks & Multi-Format Exports**: Organizes leads across seven stages (`New`, `Interested`, `In Discussion`, `Proposal Sent`, `Follow-Up`, `Won`, `Lost`) in Kanban and sortable List views with deal values, tags, timeline logging, follow-up tasks, WhatsApp click-to-chat links, hot SQLite `.db` online backups, JSON snapshots, vCard 3.0 `.vcf` contacts, Google Ads CSV, and formula-safe Excel/CSV workbooks.
 - **Internal Team Chat, Auto-Grouping & WhatsApp Bridge**: Auto-creates structured channels (`#general`, `#wa-dispatch`, per-company workspaces, and department groups) from local operator and profile rosters, runs on-demand channel write/read health checks, and converts `/task` commands or composer dispatches into synced SQLite tasks plus one-click employee (`wa.me`) and WhatsApp Group (`chat.whatsapp.com`) announcements.
-- **Customizable Inventory, Connected Websites, Logo ERP & Trendyol Sync**: Supports user-defined custom product attributes (`attributes_json`), linked multi-channel stock rules (`shared`, safety `buffer`, `dedicated`), atomic channel stock deduction with an immutable `stock_movements` audit ledger, Logo Tiger 3 / GO 3 (`LG_XXX_ITEMS` / Objects REST `api/v1.0/items`) XML/JSON/CSV mapping, Trendyol Seller API `price-and-inventory` batch pushes (with 15-minute duplicate skip protection), and token-authenticated inbound website checkout webhooks (`/api/webhooks/channel-order`).
+- **Customizable Inventory, Connected Websites, Logo ERP & Marketplaces**: Supports user-defined custom product attributes (`attributes_json`), linked multi-channel stock rules (`shared`, safety `buffer`, `dedicated`), atomic channel stock deduction with an immutable `stock_movements` audit ledger, Logo Tiger 3 / GO 3 XML/JSON/CSV mapping, Trendyol / Hepsiburada / N11 / Shopier connectors with dedicated API modals, and token-authenticated inbound website checkout webhooks (`/api/webhooks/channel-order`).
 - **Open-Source Domain & People Intelligence (Zero Synthetic Metrics)**: Replaces guessed traffic/backlink multipliers with live public standards: IETF RDAP registration records, Certificate Transparency logs (`crt.sh`), Tranco Top 1M research rankings, CommonCrawl CDX index counts, live `/sitemap.xml` URL counts, optional OpenPageRank, and Schema.org JSON-LD `Person`/contact extraction from audited public pages.
 - **OpenFreeMap 3D Territory & Route Planner**: Interactive MapLibre GL JS viewer (`Liberty`, `Positron`, `Dark`, `Bright`, `Fiord` vector styles) with background Nominatim geocoding and nearest-neighbor multi-stop field routing.
 - **B2B Mail Studio, SMTP Diagnostics & IMAP Tracker**: Spintax-enabled sector templates (`Clean Logo`, `Plain Text`, `Newsletter`), live SMTP SSL/STARTTLS authentication checks, anti-spam scoring, live Cloudflare DNS (`MX`, `SPF`, `DMARC`) checks, human-paced SMTP drip queueing with 7-day cooldown guards, `.eml` manual handoff export, and automated IMAP bounce/reply tracking.
@@ -136,9 +142,9 @@ findix24/
 ├── docs/screenshots/           # Web workstation preview images
 ├── src/
 │   ├── core/                   # .env config loader, frozen/dev path resolver, logger
-│   ├── database/               # SQLite WAL engine, CRM pipeline, tasks, outbox tables
-│   ├── services/               # Scrapers, SMTP/IMAP, OpenFreeMap bridge, SEO/GEO, PDF
-│   ├── web/                    # Threaded 127.0.0.1 REST server and SPA assets
+│   ├── database/               # SQLite WAL engine, CRM, quotes, tasks, outbox tables
+│   ├── services/               # Overpass/Maps scrapers, quote/audit PDFs, SMTP/IMAP, sync
+│   ├── web/                    # Threaded 127.0.0.1 REST server, LRU/gzip cache, SPA
 │   └── ui/                     # Fallback Tkinter desktop interface and 12 mixins
 └── tests/                      # Security, database, mail queue, map, and HTTP tests
 ```

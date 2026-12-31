@@ -1960,6 +1960,18 @@ table.bx-table tr:hover td { background: #f8fbff; }
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
+.team-assign-grid > label {
+  min-width: 0;
+  overflow: hidden;
+}
+.team-assign-grid select,
+.team-assign-grid input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  text-overflow: ellipsis;
+}
 .team-diag-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
