@@ -154,6 +154,7 @@ class SecurityAndExportTests(unittest.TestCase):
             self.assertEqual(len(leads), 1)
             self.assertEqual(leads[0]["business_name"], "Atelier Nord")
             self.assertEqual(leads[0]["email"], "info@atelier-nord.example")
+            host.db.close_connections()
 
 
 class RepositoryHygieneTests(unittest.TestCase):
@@ -232,6 +233,7 @@ class RepositoryHygieneTests(unittest.TestCase):
             self.assertEqual(db.upsert_leads_batch(rows), 50)
             self.assertEqual(len(db.get_leads()), 50)
             self.assertEqual(db.get_db_health().get("journal_mode"), "wal")
+            db.close_connections()
 
 
 if __name__ == "__main__":

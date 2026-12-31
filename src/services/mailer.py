@@ -98,6 +98,7 @@ MAIL_PROVIDER_PRESETS: dict[str, dict] = {
 def resolve_mail_defaults(sender: str = "", host: str = "", port=None, ssl: bool | None = None) -> tuple[str, int, bool]:
   """Resolve SMTP host, port, and SSL mode with Zoho region, Gmail, Office 365, and Yandex support."""
   sender_low = str(sender or "").strip().lower()
+  sender_domain = sender_low.rsplit("@", 1)[1].strip() if "@" in sender_low else ""
   host_str = str(host or "").strip()
   host_low = host_str.lower()
 
@@ -109,24 +110,24 @@ def resolve_mail_defaults(sender: str = "", host: str = "", port=None, ssl: bool
     return preset["smtp_host"], int(preset["smtp_port"]), bool(preset["use_ssl"])
 
   if not host_str or host_low == "webmail":
-    if "gmail.com" in sender_low:
+    if sender_domain in ("gmail.com", "googlemail.com"):
       return "smtp.gmail.com", 587, False
-    if "zoho.eu" in sender_low:
+    if sender_domain == "zoho.eu" or sender_domain.endswith(".zoho.eu"):
       return "smtp.zoho.eu", 465, True
-    if "zoho.in" in sender_low:
+    if sender_domain == "zoho.in" or sender_domain.endswith(".zoho.in"):
       return "smtp.zoho.in", 465, True
-    if "zoho.com.au" in sender_low:
+    if sender_domain == "zoho.com.au" or sender_domain.endswith(".zoho.com.au"):
       return "smtp.zoho.com.au", 465, True
-    if "zoho." in sender_low:
+    if sender_domain == "zoho.com" or sender_domain.endswith(".zoho.com"):
       return "smtp.zoho.com", 465, True
-    if any(d in sender_low for d in ("outlook.com", "hotmail.com", "live.com", "office365.com")):
+    if sender_domain in ("outlook.com", "hotmail.com", "live.com", "office365.com") or sender_domain.endswith(".onmicrosoft.com"):
       return "smtp.office365.com", 587, False
-    if "yandex." in sender_low:
+    if sender_domain.startswith("yandex.") or sender_domain == "ya.ru":
       return "smtp.yandex.com", 465, True
-    if "@" in sender_low:
-      return f"mail.{sender_low.split('@', 1)[1]}", 465, True
+    if sender_domain:
+      return f"mail.{sender_domain}", 465, True
 
-  if host_low == "gmail" or ("gmail.com" in sender_low and not host_str):
+  if host_low == "gmail" or (sender_domain in ("gmail.com", "googlemail.com") and not host_str):
     return "smtp.gmail.com", 587, False
 
   if host_low == "zoho":

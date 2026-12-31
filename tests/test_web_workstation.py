@@ -694,6 +694,52 @@ class WebWorkstationTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 400)
         ctx.exception.close()
 
+        # Domain-only matching prevents local-part spoofing (e.g. zoho.eu.spoof@other.example)
+        self.assertEqual(resolve_mail_defaults("zoho.eu.spoof@other.example", ""), ("mail.other.example", 465, True))
+        self.assertEqual(resolve_mail_defaults("gmail.com.spoof@other.example", ""), ("mail.other.example", 465, True))
+        self.assertEqual(detect_imap_host("zoho.eu.spoof@other.example"), "mail.other.example")
+        self.assertEqual(detect_imap_host("gmail.com.spoof@other.example"), "mail.other.example")
+
+    def test_http_perf_gzip_etag_304_and_webhook_redirect_ssrf(self):
+        import gzip
+        import urllib.error
+        from unittest.mock import patch
+        from src.services.integrations_catalog import _SafeRedirectHandler
+
+        # 1. Static asset ETag / 304 Not Modified + pre-compressed gzip
+        req_gz = urllib.request.Request(self.base + "/app.js", headers={"Accept-Encoding": "gzip"})
+        with urllib.request.urlopen(req_gz, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Content-Encoding"), "gzip")
+            self.assertIn("X-Response-Time-Ms", resp.headers)
+            self.assertIn("Server-Timing", resp.headers)
+            etag = resp.headers.get("ETag")
+            self.assertTrue(etag)
+            decompressed = gzip.decompress(resp.read())
+            self.assertIn(b"FindixI18n", decompressed)
+
+        req_304 = urllib.request.Request(self.base + "/app.js", headers={"If-None-Match": etag})
+        with self.assertRaises(urllib.error.HTTPError) as ctx304:
+            urllib.request.urlopen(req_304, timeout=5)
+        self.assertEqual(ctx304.exception.code, 304)
+        ctx304.exception.close()
+
+        # 2. JSON API gzip negotiation + timing header
+        req_api_gz = urllib.request.Request(self.base + "/api/integrations/catalog", headers={"Accept-Encoding": "gzip"})
+        with urllib.request.urlopen(req_api_gz, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Content-Encoding"), "gzip")
+            self.assertIn("X-Response-Time-Ms", resp.headers)
+            payload = json.loads(gzip.decompress(resp.read()).decode("utf-8"))
+            self.assertEqual(payload["counts"]["total"], 32)
+
+        # 3. Webhook redirect handler blocks redirects to loopback / private IPs
+        handler = _SafeRedirectHandler()
+        dummy_req = urllib.request.Request("https://hooks.example.org/start", method="POST")
+        with patch("src.services.integrations_catalog.normalize_and_validate_url", return_value=None):
+            with self.assertRaises(urllib.error.URLError):
+                handler.redirect_request(dummy_req, None, 302, "Found", {}, "http://127.0.0.1:8080/internal")
+
 
 if __name__ == "__main__":
     unittest.main()

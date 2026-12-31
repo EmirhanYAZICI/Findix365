@@ -49,29 +49,30 @@ def detect_imap_host(smtp_email: str, smtp_host: str = "", explicit_imap: str = 
   if explicit_imap and explicit_imap.strip():
     return explicit_imap.strip()
   email_lower = (smtp_email or "").strip().lower()
+  email_domain = email_lower.rsplit("@", 1)[1].strip() if "@" in email_lower else ""
   srv_lower = (smtp_host or "").strip().lower()
-  if "gmail.com" in email_lower or "smtp.gmail.com" in srv_lower:
+  if email_domain in ("gmail.com", "googlemail.com") or srv_lower == "smtp.gmail.com":
     return "imap.gmail.com"
-  if any(d in email_lower for d in ("outlook.com", "hotmail.com", "live.com", "office365.com")) or "office365" in srv_lower:
+  if email_domain in ("outlook.com", "hotmail.com", "live.com", "office365.com") or email_domain.endswith(".onmicrosoft.com") or "office365" in srv_lower:
     return "outlook.office365.com"
-  if "yandex." in email_lower or "yandex." in srv_lower:
+  if email_domain.startswith("yandex.") or email_domain == "ya.ru" or "yandex." in srv_lower:
     return "imap.yandex.com"
-  if "yahoo.com" in email_lower:
+  if email_domain in ("yahoo.com", "yahoo.com.tr"):
     return "imap.mail.yahoo.com"
-  if "zoho.eu" in email_lower or "zoho.eu" in srv_lower:
+  if email_domain == "zoho.eu" or email_domain.endswith(".zoho.eu") or "zoho.eu" in srv_lower:
     return "imap.zoho.eu"
-  if "zoho.in" in email_lower or "zoho.in" in srv_lower:
+  if email_domain == "zoho.in" or email_domain.endswith(".zoho.in") or "zoho.in" in srv_lower:
     return "imap.zoho.in"
-  if "zoho.com.au" in email_lower or "zoho.com.au" in srv_lower:
+  if email_domain == "zoho.com.au" or email_domain.endswith(".zoho.com.au") or "zoho.com.au" in srv_lower:
     return "imap.zoho.com.au"
-  if "zoho." in email_lower or "zoho." in srv_lower:
+  if email_domain == "zoho.com" or email_domain.endswith(".zoho.com") or "zoho.com" in srv_lower or srv_lower == "zoho":
     return "imap.zoho.com"
   if srv_lower.startswith("smtp."):
     return "imap." + srv_lower[5:]
   if srv_lower.startswith("mail."):
     return srv_lower
-  if "@" in email_lower:
-    return f"mail.{email_lower.split('@', 1)[1]}"
+  if email_domain:
+    return f"mail.{email_domain}"
   return srv_lower
 
 

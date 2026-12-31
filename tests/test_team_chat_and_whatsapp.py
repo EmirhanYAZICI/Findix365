@@ -28,6 +28,7 @@ class TeamChatAndWhatsAppTests(unittest.TestCase):
         }
 
     def tearDown(self):
+        self.db.close_connections()
         self._tmp.cleanup()
 
     def test_auto_group_provisioning_preserves_wa_link_and_adds_custom_department(self):

@@ -40,6 +40,7 @@ class OutboxQueueAndSpamTests(unittest.TestCase):
         self.mgr = OutboxQueueManager(target_db=self.db)
 
     def tearDown(self):
+        self.db.close_connections()
         self._tmp.cleanup()
 
     def test_spam_risk_detects_risky_versus_clean_copy(self):
