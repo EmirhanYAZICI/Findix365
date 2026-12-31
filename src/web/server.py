@@ -44,7 +44,7 @@ from src.services.map_server import (
     map_server,
 )
 from src.services.osm_scraper import OsmScraper
-from src.services.overpass_scraper import OverpassScraper
+from src.services.overpass_scraper import OverpassScraper, geocode_world_place
 from src.services.outbox_queue import (
     OutboxQueueManager,
     analyze_spam_risk,
@@ -1879,6 +1879,15 @@ class Findix24Server:
                 return 200, {"ok": True, "geocoded": updated, "state": self._build_map_state()}
             map_server.trigger_background_geocode(limit=int(body.get("limit") or 25))
             return 200, {"ok": True, "started": True}
+
+        if path in ("/api/map/geocode-jump", "/api/geocode-jump"):
+            place = str(body.get("query") or "").strip()
+            if not place:
+                return 400, {"ok": False, "error": "Enter a city, district, or country name."}
+            hit = geocode_world_place(place)
+            if not hit:
+                return 404, {"ok": False, "error": f"Location not found: {place}"}
+            return 200, {"ok": True, **hit}
 
         if path in ("/api/map/search-area", "/api/search-area"):
             query = (body.get("query") or body.get("keyword") or "mimarlık").strip()
