@@ -104,7 +104,7 @@
       label: "SYSTEM",
       items: [
         { id: "integrations", titleKey: "nav_integrations", title: "Integrations", badgeKey: "" },
-        { id: "settings", titleKey: "nav_settings", title: "Settings & .env", badgeKey: "" },
+        { id: "settings", titleKey: "nav_settings", title: "Settings", badgeKey: "" },
       ],
     },
   ];
@@ -737,7 +737,7 @@
               <span class="hub-chevron">&rsaquo;</span>
             </button>`
           ).join("")}
-          <button type="button" id="hubSettingsBtn" class="hub-all-link">Configure .env &amp; API Keys &rarr;</button>
+          <button type="button" id="hubSettingsBtn" class="hub-all-link">${currentLang() === "tr" ? "Ayarlar ve API Bağlantıları →" : "Settings &amp; API Connections &rarr;"}</button>
         </div>
         <div class="hub-detail">
           <div class="hub-detail-head">
@@ -3078,26 +3078,71 @@
     };
   }
 
-  // ── 13b. Integrations Catalog & Webhook Tester ──────────────
+  // ── 13b. Integrations Catalog, Dedicated API Modal & Webhook Tester ──
+  function openIntegrationModal(item) {
+    const isTr = currentLang() === "tr";
+    const dlg = $("integrationDialog");
+    if (!dlg || !item) return;
+    const statuses = (state.bootstrap && state.bootstrap.integration_statuses) || {};
+    const st = statuses[item.id] || {};
+    const fields = item.credential_fields || [];
+    state.activeIntegration = item;
+
+    $("intDialogTitle").textContent = item.name;
+    $("intDialogSub").textContent = `${item.protocol || ""} — ${isTr ? (item.summary_tr || item.summary_en) : item.summary_en}`;
+    $("btnCloseInt").textContent = isTr ? "Kapat" : "Close";
+    $("btnTestInt").textContent = isTr ? "Bağlantıyı Test Et" : "Test Connection";
+    $("btnSaveInt").textContent = isTr ? "Kaydet" : "Save";
+    $("intDialogFeedback").style.display = "none";
+
+    $("intDialogStatusBar").innerHTML = `
+      <span>${isTr ? "Durum:" : "Status:"} <strong>${st.configured ? (isTr ? "Yapılandırıldı" : "Configured") : (isTr ? "Henüz kurulmadı" : "Not configured")}</strong>${st.hint ? ` (${esc(st.hint)})` : ""}</span>
+      <span class="approval-meta">${isTr ? "Bilgiler yalnızca bu bilgisayarda yerel olarak saklanır, GitHub'a gönderilmez." : "Stored locally on this computer only, never pushed to GitHub."}</span>
+    `;
+
+    $("intDialogFields").innerHTML = fields.map((f) => {
+      const label = isTr ? (f.label_tr || f.label_en) : (f.label_en || f.label_tr);
+      const val = f.type === "password" ? "" : (st[f.key] != null && st[f.key] !== "" ? String(st[f.key]) : (f.default || ""));
+      if (f.type === "select") {
+        const opts = (f.options || []).map(([ov, ol]) => `<option value="${esc(ov)}">${esc(ol)}</option>`).join("");
+        return `<label>${esc(label)}<select class="int-cred-inp" data-key="${esc(f.key)}">${opts}</select></label>`;
+      }
+      const ph = f.type === "password" && st.configured ? (isTr ? "Değiştirmek için yeni değer girin" : "Enter new value to replace") : (f.placeholder || "");
+      return `<label>${esc(label)}<input class="int-cred-inp" data-key="${esc(f.key)}" type="${esc(f.type || "text")}" value="${esc(val)}" placeholder="${esc(ph)}" autocomplete="off" /></label>`;
+    }).join("") || `<p class="status-note">${isTr ? "Bu bağlayıcı için ek anahtar gerekmiyor." : "No extra credentials required."}</p>`;
+
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function collectIntegrationFields() {
+    const out = {};
+    document.querySelectorAll(".int-cred-inp").forEach((el) => {
+      out[el.dataset.key] = el.value || "";
+    });
+    return out;
+  }
+
   function renderIntegrations(root) {
     const cat = (state.bootstrap && state.bootstrap.integrations_catalog) || { counts: { total: 0, ready: 0, bridge: 0, enterprise: 0 }, items: [] };
+    const statuses = (state.bootstrap && state.bootstrap.integration_statuses) || {};
     const counts = cat.counts || {};
     const items = (cat.items || []).filter((it) => state.intTier === "all" || it.tier === state.intTier);
     const isTr = currentLang() === "tr";
 
+    const connectedCount = Object.values(statuses).filter((s) => s && s.configured).length;
     const tierClass = (tier) => (tier === "ready" ? "badge-ok" : tier === "bridge" ? "badge-info" : "badge-muted");
     const tierLabel = (tier) => (tier === "ready" ? tr("tier_ready", "Ready") : tier === "bridge" ? tr("tier_bridge", "Webhook / Bridge") : tr("tier_enterprise", "Enterprise / Closed"));
 
     root.innerHTML = `
-      <div class="int-summary-row" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="int-summary-row">
         <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_all", "All"))}</div><div class="kpi-value">${counts.total || 0}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_ready", "Ready"))}</div><div class="kpi-value" style="color:var(--bx-ok)">${counts.ready || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(isTr ? "Bağlı / Kayıtlı" : "Configured")}</div><div class="kpi-value" style="color:var(--bx-ok)">${connectedCount}</div></div>
         <div class="kpi-card"><div class="kpi-label">${esc(tr("int_filter_bridge", "Webhook"))}</div><div class="kpi-value" style="color:#436c9e">${counts.bridge || 0}</div></div>
       </div>
 
       <div class="card">
         <div class="card-head" style="flex-wrap:wrap;gap:10px">
-          <div>
+          <div style="min-width:0">
             <h3 class="card-title">${esc(tr("int_title", "Integrations Catalog"))}</h3>
             <p class="status-note" style="margin:4px 0 0">${esc(tr("int_subtitle", ""))}</p>
           </div>
@@ -3112,26 +3157,28 @@
         </div>
         <div class="int-grid">
           ${items
-            .map(
-              (it) => `<div class="int-card">
+            .map((it) => {
+              const st = statuses[it.id] || {};
+              return `<div class="int-card">
                 <div class="int-card-head">
                   <div>
                     <div class="int-name">${esc(it.name)}</div>
                     <div class="int-proto">${esc(it.protocol || "")}</div>
                   </div>
-                  <span class="badge ${tierClass(it.tier)}">${esc(tierLabel(it.tier))}</span>
+                  <span class="badge ${st.configured ? "badge-ok" : tierClass(it.tier)}">${esc(st.configured ? tr("int_connected", "Connected") : tierLabel(it.tier))}</span>
                 </div>
                 <div class="int-desc">${esc(isTr ? (it.summary_tr || it.summary_en) : it.summary_en)}</div>
                 <div class="int-card-foot">
-                  <span class="approval-meta">${it.open_model ? (isTr ? "Açık / Yerel Uyumlu" : "Open / Local Ready") : esc(it.category || "")}</span>
-                  ${
-                    it.setup_view && it.setup_view !== "integrations"
-                      ? `<button type="button" class="btn btn-secondary btn-sm int-go-btn" data-view="${esc(it.setup_view)}">${esc(tr("int_configure", "Open Setup"))}</button>`
-                      : ""
-                  }
+                  <span class="approval-meta">${st.configured ? esc(st.hint || tr("int_connected", "Connected")) : (it.open_model ? (isTr ? "Açık / Yerel Uyumlu" : "Open / Local Ready") : esc(it.category || ""))}</span>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-primary btn-sm int-cfg-btn" data-id="${esc(it.id)}">${esc(tr("int_configure", "Configure API"))}</button>
+                    ${it.setup_view && it.setup_view !== "integrations" && it.setup_view !== "settings"
+                      ? `<button type="button" class="btn btn-secondary btn-sm int-go-btn" data-view="${esc(it.setup_view)}">${isTr ? "Panele Git" : "Open"}</button>`
+                      : ""}
+                  </div>
                 </div>
-              </div>`
-            )
+              </div>`;
+            })
             .join("")}
         </div>
       </div>
@@ -3143,7 +3190,7 @@
         <p class="status-note" style="margin-bottom:10px">${esc(tr("int_webhook_note", ""))}</p>
         <div class="form-grid">
           <label>Webhook URL<input id="intWebhookUrl" type="url" placeholder="https://hooks.slack.com/services/..." /></label>
-          <label>Message<input id="intWebhookMsg" type="text" value="Findix 24 test alert: CRM &amp; team link verified." /></label>
+          <label>${isTr ? "Test Mesajı" : "Message"}<input id="intWebhookMsg" type="text" value="Findix 24 test alert: CRM &amp; team link verified." /></label>
         </div>
         <div class="toolbar-row" style="margin-top:8px">
           <button id="intWebhookSendBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("int_webhook_btn", "Send Test Ping"))}</button>
@@ -3156,6 +3203,12 @@
       b.onclick = () => {
         state.intTier = b.dataset.tier;
         renderIntegrations(root);
+      };
+    });
+    root.querySelectorAll(".int-cfg-btn").forEach((b) => {
+      b.onclick = () => {
+        const picked = (cat.items || []).find((x) => x.id === b.dataset.id);
+        if (picked) openIntegrationModal(picked);
       };
     });
     root.querySelectorAll(".int-go-btn").forEach((b) => {
@@ -3179,14 +3232,17 @@
     };
   }
 
-  // ── 14. Settings & .env Config ──────────────────────────────
+  // ── 14. Settings & Team Plan Config ─────────────────────────
   function renderSettings(root) {
     const bs = state.bootstrap;
+    const isTr = currentLang() === "tr";
     const comp = bs.active_company;
     const prof = activeProfile();
     const keys = bs.api_keys || {};
     const health = bs.db_health || {};
     const auth = bs.auth || {};
+    const plan = auth.plan || { tier: "free", seat_limit: 5, seats_used: (auth.users || []).filter((u) => u.is_active !== 0).length, free_limit: 5 };
+    const seatPct = Math.min(100, Math.round(((plan.seats_used || 0) / Math.max(1, plan.seat_limit || 5)) * 100));
     const tblCounts = health.tables || {};
     const mailPresets = bs.mail_provider_presets || [];
 
@@ -3197,7 +3253,7 @@
             <h3 class="card-title">${esc(tr("settings_company_smtp", "Company Profile & SMTP"))}</h3>
             <span class="badge badge-info">${esc(comp)}</span>
           </div>
-          <p class="status-note" style="margin-bottom:10px">Defaults load from local <code>.env</code>; runtime edits save to gitignored local override files (<code>profiles.json</code>).</p>
+          <p class="status-note" style="margin-bottom:10px">${isTr ? "Şirket bilgileriniz ve e-posta ayarlarınız yalnızca bu bilgisayarda yerel olarak saklanır." : "Your company profile and mail settings are saved locally on this machine only."}</p>
           <div class="preset-bar">
             <span class="preset-bar-label">${esc(tr("preset_label", "Mail Provider Preset"))} &mdash; <span style="font-weight:500;color:#4b5768">${esc(tr("preset_apply_hint", "Selecting a preset auto-fills SMTP Host, Port, and IMAP Host."))}</span></span>
             ${mailPresets
@@ -3207,31 +3263,36 @@
               .join("")}
           </div>
           <div class="form-grid">
-            <label>Display Name<input id="stName" type="text" value="${esc(prof.display_name || "")}" /></label>
-            <label>Brand Color<input id="stColor" type="text" value="${esc(prof.color || "#0e4a9e")}" /></label>
-            <label>SMTP Email<input id="stMail" type="email" value="${esc(prof.smtp_email || "")}" /></label>
-            <label>SMTP Password (${esc(prof.smtp_password_hint || "unset")})
-              <input id="stPass" type="password" placeholder="Leave blank to keep existing" />
+            <label>${isTr ? "Şirket Görünen Adı" : "Display Name"}<input id="stName" type="text" value="${esc(prof.display_name || "")}" /></label>
+            <label>${isTr ? "Marka Rengi" : "Brand Color"}
+              <div style="display:flex;gap:6px;align-items:center">
+                <input id="stColorPicker" type="color" value="${esc(/^#[0-9a-fA-F]{6}$/.test(prof.color || "") ? prof.color : "#0891b2")}" style="width:42px;padding:2px;height:34px" />
+                <input id="stColor" type="text" value="${esc(prof.color || "#0891b2")}" style="flex:1" />
+              </div>
+            </label>
+            <label>${isTr ? "SMTP E-posta" : "SMTP Email"}<input id="stMail" type="email" value="${esc(prof.smtp_email || "")}" /></label>
+            <label>${isTr ? "SMTP Uygulama Şifresi" : "SMTP Password"} (${esc(prof.smtp_password_hint || (isTr ? "kayıtlı değil" : "unset"))})
+              <input id="stPass" type="password" placeholder="${isTr ? "Değiştirmek için girin" : "Leave blank to keep existing"}" />
             </label>
             <label>SMTP Host<input id="stSmtpHost" type="text" value="${esc(prof.smtp_host || "")}" /></label>
             <label>SMTP Port<input id="stSmtpPort" type="number" value="${esc(prof.smtp_port || 465)}" /></label>
             <label>IMAP Host<input id="stImapHost" type="text" value="${esc(prof.imap_host || "")}" /></label>
-            <label>Phone<input id="stPhone" type="text" value="${esc(prof.phone || "")}" /></label>
-            <label>Website<input id="stWeb" type="text" value="${esc(prof.website || "")}" /></label>
-            <label>Address<input id="stAddr" type="text" value="${esc(prof.address || "")}" /></label>
+            <label>${isTr ? "Telefon" : "Phone"}<input id="stPhone" type="text" value="${esc(prof.phone || "")}" /></label>
+            <label>${isTr ? "Web Sitesi" : "Website"}<input id="stWeb" type="text" value="${esc(prof.website || "")}" /></label>
+            <label>${isTr ? "Adres" : "Address"}<input id="stAddr" type="text" value="${esc(prof.address || "")}" /></label>
           </div>
-          <label class="full-label">Signature Title<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
+          <label class="full-label">${isTr ? "E-posta İmza Başlığı" : "Signature Title"}<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
           <div class="toolbar-row" style="margin-top:12px">
             <button id="stSaveProfBtn" class="btn btn-primary" type="button">${esc(tr("settings_save_profile", "Save Company Profile"))}</button>
             <button id="stSmtpTestBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("settings_test_smtp", "Test SMTP Login"))}</button>
             <button id="stImapTestBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_test_imap", "Test IMAP Login"))}</button>
-            <label class="btn btn-secondary btn-sm" style="cursor:pointer">
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer" tabindex="0">
               ${esc(tr("settings_upload_logo", "Upload Logo"))}
-              <input id="stLogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" style="display:none" />
+              <input id="stLogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" class="sr-only" />
             </label>
           </div>
           <div class="toolbar-row" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
-            <input id="stNewProfileName" type="text" placeholder="New company profile name" style="flex:1;min-width:180px" />
+            <input id="stNewProfileName" type="text" placeholder="${isTr ? "Yeni şirket profili adı" : "New company profile name"}" style="flex:1;min-width:180px" />
             <button id="stCreateProfBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_new_profile", "+ New Profile"))}</button>
           </div>
         </div>
@@ -3239,22 +3300,22 @@
         <div class="card">
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
             <h3 class="card-title">${esc(tr("settings_openrouter", "OpenRouter AI Models"))}</h3>
-            <div class="toolbar-row" style="flex-wrap:nowrap">
+            <div class="toolbar-row">
               <button id="stReplayTourBtn" class="btn btn-secondary btn-sm" type="button" style="white-space:nowrap">${esc(tr("settings_replay_tour", "Replay Guided Tour"))}</button>
-              <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button" style="white-space:nowrap">Clear Maps Cache (${(bs.cache_stats && bs.cache_stats.total) || 0})</button>
+              <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button" style="white-space:nowrap">${isTr ? "Harita Önbelleğini Temizle" : "Clear Maps Cache"} (${(bs.cache_stats && bs.cache_stats.total) || 0})</button>
             </div>
           </div>
-          <p class="status-note" style="margin-bottom:10px">Reads <code>.env</code> defaults with local gitignored overrides (<code>api_config.json</code>).</p>
+          <p class="status-note" style="margin-bottom:10px">${isTr ? "Yapay zeka anahtarlarınız yalnızca bilgisayarınızda tutulur. Entegrasyonlar sekmesinden tek tek de ayarlayabilirsiniz." : "AI keys stay local on this computer. You can also configure each provider from Integrations."}</p>
           ${Object.entries(keys)
             .map(
               ([role, info]) => `<div class="card card-subtle" style="margin-bottom:10px">
                 <div class="card-head" style="margin-bottom:6px">
                   <strong>${esc(role.toUpperCase())}</strong>
-                  <span class="badge ${info.has_key ? "badge-ok" : ""}">${esc(info.key_hint || "Not set")}</span>
+                  <span class="badge ${info.has_key ? "badge-ok" : ""}">${esc(info.key_hint || (isTr ? "Ayarlanmadı" : "Not set"))}</span>
                 </div>
                 <div class="form-grid" style="margin-bottom:0">
                   <label>Model<input class="ak-model" data-role="${esc(role)}" type="text" value="${esc(info.model || "")}" /></label>
-                  <label>API Key<input class="ak-key" data-role="${esc(role)}" type="password" placeholder="Paste new OpenRouter key to update" /></label>
+                  <label>API Key<input class="ak-key" data-role="${esc(role)}" type="password" placeholder="${isTr ? "Yeni API anahtarı..." : "New API key..."}" /></label>
                 </div>
               </div>`
             )
@@ -3273,12 +3334,12 @@
             <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${esc(health.quick_check || "ok").toUpperCase()} (${esc(health.journal_mode || "wal")})</span>
           </div>
           <div class="kv-list" style="margin-bottom:12px">
-            <div class="kv-key">Database File</div><div class="kv-val">${esc(health.db_path || "crm_database.db")} (${health.size_kb || 0} KB)</div>
-            <div class="kv-key">Stored Records</div><div class="kv-val">Leads: ${tblCounts.leads || 0} | Tasks: ${tblCounts.tasks || 0} | Queue: ${tblCounts.mail_queue || 0} | Logs: ${tblCounts.campaign_logs || 0}</div>
+            <div class="kv-key">${isTr ? "Veritabanı Dosyası" : "Database File"}</div><div class="kv-val">${esc(health.db_path || "crm_database.db")} (${health.size_kb || 0} KB)</div>
+            <div class="kv-key">${isTr ? "Kayıtlı Veri" : "Stored Records"}</div><div class="kv-val">${isTr ? "Müşteri" : "Leads"}: ${tblCounts.leads || 0} | ${isTr ? "Görev" : "Tasks"}: ${tblCounts.tasks || 0} | ${isTr ? "Kuyruk" : "Queue"}: ${tblCounts.mail_queue || 0} | Log: ${tblCounts.campaign_logs || 0}</div>
           </div>
           <div class="export-group">
-            <a href="/api/export/database.db" class="btn btn-primary btn-sm">Hot Backup (.db)</a>
-            <a href="/api/export/crm.json" class="btn btn-secondary btn-sm">JSON Snapshot</a>
+            <a href="/api/export/database.db" class="btn btn-primary btn-sm">${isTr ? "Tam Yedek (.db)" : "Hot Backup (.db)"}</a>
+            <a href="/api/export/crm.json" class="btn btn-secondary btn-sm">JSON</a>
             <a href="/api/export/crm.csv" class="btn btn-secondary btn-sm">CRM CSV</a>
             <a href="/api/export/crm.xlsx" class="btn btn-secondary btn-sm">CRM XLSX</a>
             <a href="/api/export/contacts.vcf" class="btn btn-secondary btn-sm">vCard (.vcf)</a>
@@ -3286,35 +3347,60 @@
         </div>
 
         <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">${esc(tr("settings_operators", "Local Operators & Workspace Lock"))}</h3>
-            <span class="badge ${auth.auth_required ? "badge-hot" : "badge-ok"}">${auth.auth_required ? "Login Locked" : "Local Open Mode"}</span>
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <h3 class="card-title">${esc(tr("plan_title", "Team Seats & Plan"))}</h3>
+            <span class="badge ${plan.tier === "pro" ? "badge-ok" : "badge-info"}">${esc(plan.tier === "pro" ? tr("plan_pro_badge", "Pro Plan") : tr("plan_free_badge", "Free (Max 5)"))}</span>
           </div>
-          <p class="status-note">Add local operator accounts with salted PBKDF2-HMAC-SHA256 credentials stored in SQLite. Keep unlocked for fast single-user launch, or enable login lock for shared machines.</p>
+          <div class="seat-meter-wrap">
+            <div class="seat-meter-head">
+              <span>${isTr ? "Aktif Çalışan Koltuğu" : "Active Employee Seats"}</span>
+              <span>${plan.seats_used || 0} / ${plan.seat_limit || 5}</span>
+            </div>
+            <div class="seat-meter-track">
+              <div class="seat-meter-fill ${(plan.seats_used || 0) >= (plan.seat_limit || 5) ? "full" : ""}" style="width:${seatPct}%"></div>
+            </div>
+          </div>
+          <p class="status-note">${isTr ? "Ücretsiz sürümde en fazla 5 aktif çalışan aynı paneli paylaşabilir. 5 üzeri ekip için Pro lisans gereklidir. Çoklu kullanıcı paylaşımından önce Giriş Kilidi'ni açın." : "Free tier allows up to 5 active employees. Upgrade to Pro for larger teams. Enable Login Lock before sharing access."}</p>
           <div class="toolbar-row" style="margin:10px 0">
             <button id="stManageOpsBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("settings_manage_ops", "Sign In / Add Operator"))}</button>
-            <button id="stToggleLockBtn" class="btn ${auth.auth_required ? "btn-secondary" : "btn-teal"} btn-sm" type="button">${esc(auth.auth_required ? tr("settings_toggle_lock_off", "Disable Login Lock") : tr("settings_toggle_lock_on", "Enable Login Lock"))}</button>
+            <button id="stProPlanBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("plan_upgrade_btn", "Upgrade / License"))}</button>
+            <button id="stToggleLockBtn" class="btn btn-secondary btn-sm" type="button">${esc(auth.auth_required ? tr("settings_toggle_lock_off", "Disable Login Lock") : tr("settings_toggle_lock_on", "Enable Login Lock"))}</button>
             ${auth.signed_in_user ? `<button id="stSignOutBtn" class="btn btn-danger btn-sm" type="button">${esc(tr("settings_sign_out", "Sign Out"))} (${esc(auth.signed_in_user.username)})</button>` : ""}
           </div>
-          <div class="chip-list">
-            ${(auth.users || []).map((u) => `<span class="data-chip">${esc(u.username)} (${esc(u.department || "General")}${u.phone ? " | " + esc(u.phone) : ""})</span>`).join("") || `<span class="approval-meta">No operator accounts created yet.</span>`}
-          </div>
+          ${(auth.users || []).length ? `
+            <table class="op-table">
+              <thead><tr><th>${isTr ? "Kullanıcı" : "Operator"}</th><th>${isTr ? "Departman" : "Dept"}</th><th>${isTr ? "Rol" : "Role"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead>
+              <tbody>
+                ${(auth.users || []).map((u) => {
+                  const active = u.is_active !== 0;
+                  return `<tr>
+                    <td><strong>${esc(u.display_name || u.username)}</strong><br/><span class="approval-meta">@${esc(u.username)}</span></td>
+                    <td>${esc(u.department || "General")}</td>
+                    <td><span class="badge ${u.role === "admin" ? "badge-info" : "badge-muted"}">${esc(u.role || "member")}</span></td>
+                    <td><span class="badge ${active ? "badge-ok" : "badge-danger"}">${active ? (isTr ? "Aktif" : "Active") : (isTr ? "Pasif" : "Inactive")}</span></td>
+                    <td>
+                      <button type="button" class="btn btn-secondary btn-sm op-toggle-btn" data-user="${esc(u.username)}" data-next="${active ? "0" : "1"}">${active ? (isTr ? "Pasifleştir" : "Disable") : (isTr ? "Aktifleştir" : "Enable")}</button>
+                    </td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>` : `<div class="empty-box" style="margin-top:8px">${isTr ? "Henüz çalışan hesabı oluşturulmadı. İlk oluşturulan hesap Yönetici (Admin) olur." : "No operators yet. First created account becomes Admin."}</div>`}
           ${
             (auth.users || []).length
               ? `<div class="form-grid" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
-                  <label>Operator Account
+                  <label>${isTr ? "Çalışan Hesabı" : "Operator Account"}
                     <select id="stOpUserSel">
                       ${(auth.users || []).map((u) => `<option value="${esc(u.username)}">${esc(u.display_name || u.username)} (@${esc(u.username)})</option>`).join("")}
                     </select>
                   </label>
-                  <label>WhatsApp Phone
-                    <input id="stOpPhone" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].phone) || "")}" placeholder="+1 555 0140" />
+                  <label>${isTr ? "WhatsApp Telefon" : "WhatsApp Phone"}
+                    <input id="stOpPhone" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].phone) || "")}" placeholder="+90 555 000 0000" />
                   </label>
-                  <label>Department (Auto-Group)
-                    <input id="stOpDept" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].department) || "General")}" placeholder="Sales & Outreach" />
+                  <label>${isTr ? "Departman (Oto-Grup)" : "Department (Auto-Group)"}
+                    <input id="stOpDept" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].department) || "General")}" placeholder="${isTr ? "Satış & Teklif" : "Sales & Outreach"}" />
                   </label>
                   <div style="display:flex;align-items:flex-end">
-                    <button id="stOpSaveBtn" class="btn btn-secondary btn-sm" style="width:100%" type="button">Update Operator &amp; Sync Groups</button>
+                    <button id="stOpSaveBtn" class="btn btn-secondary btn-sm" style="width:100%" type="button">${isTr ? "Güncelle & Grupları Eşitle" : "Update Operator & Sync Groups"}</button>
                   </div>
                 </div>`
               : ""
@@ -3322,6 +3408,35 @@
         </div>
       </div>
     `;
+
+    if ($("stColorPicker") && $("stColor")) {
+      $("stColorPicker").oninput = () => { $("stColor").value = $("stColorPicker").value; };
+      $("stColor").oninput = () => {
+        if (/^#[0-9a-fA-F]{6}$/.test($("stColor").value)) $("stColorPicker").value = $("stColor").value;
+      };
+    }
+    if ($("stProPlanBtn")) {
+      $("stProPlanBtn").onclick = () => {
+        $("proPlanFeedback").style.display = "none";
+        $("proPlanDialog").showModal();
+      };
+    }
+    root.querySelectorAll(".op-toggle-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await apiPost("/api/operators/status", { username: btn.dataset.user, is_active: btn.dataset.next === "1" });
+          state.bootstrap.auth = res.auth;
+          showToast(res.message || "Updated.", "success");
+          updateChrome();
+          renderSettings(root);
+        } catch (err) {
+          showToast(err.message, true);
+          if (err.message && err.message.toLowerCase().includes("seat")) {
+            $("proPlanDialog").showModal();
+          }
+        }
+      };
+    });
 
     root.querySelectorAll(".mail-preset-btn").forEach((btn) => {
       btn.onclick = () => {
@@ -3370,7 +3485,8 @@
           signature_title: $("stSig").value,
         });
         state.bootstrap = res.bootstrap;
-        showToast("Company profile saved to local overrides.", "success");
+        state.logoVersion += 1;
+        showToast(currentLang() === "tr" ? "Şirket profili kaydedildi." : "Company profile saved locally.", "success");
         updateChrome();
         renderSettings(root);
       } catch (e) {
@@ -3434,7 +3550,7 @@
       try {
         const res = await apiPost("/api/api-keys/save", { api_keys: payload });
         state.bootstrap.api_keys = res.api_keys;
-        showToast("OpenRouter models and keys saved to local overrides.", "success");
+        showToast(currentLang() === "tr" ? "Yapay zeka modelleri ve anahtarlar kaydedildi." : "OpenRouter models and keys saved locally.", "success");
         renderSettings(root);
       } catch (e) {
         showToast(e.message, true);
@@ -3713,8 +3829,68 @@
       applyStaticI18n();
     });
     document.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && state.tourActive) finishTour(true);
+      if (ev.key === "Escape") {
+        if (state.tourActive) finishTour(true);
+        else if ($("crmDrawer") && !$("crmDrawer").hidden) closeDrawer();
+      }
     });
+    if ($("btnCloseInt")) $("btnCloseInt").onclick = () => $("integrationDialog").close();
+    if ($("btnTestInt")) {
+      $("btnTestInt").onclick = async () => {
+        if (!state.activeIntegration) return;
+        const fb = $("intDialogFeedback");
+        fb.style.display = "block";
+        fb.textContent = currentLang() === "tr" ? "Bağlantı test ediliyor..." : "Testing connection...";
+        try {
+          const res = await apiPost("/api/integrations/test", { id: state.activeIntegration.id, fields: collectIntegrationFields() });
+          fb.textContent = res.message || "OK";
+          fb.style.color = "var(--bx-ok)";
+          showToast(res.message || "OK", "success");
+        } catch (err) {
+          fb.textContent = err.message;
+          fb.style.color = "var(--bx-danger)";
+          showToast(err.message, true);
+        }
+      };
+    }
+    if ($("intForm")) {
+      $("intForm").onsubmit = async (ev) => {
+        ev.preventDefault();
+        if (!state.activeIntegration) return;
+        try {
+          const res = await apiPost("/api/integrations/save", { id: state.activeIntegration.id, fields: collectIntegrationFields() });
+          if (res.bootstrap) state.bootstrap = res.bootstrap;
+          else state.bootstrap.integration_statuses = res.integration_statuses;
+          $("integrationDialog").close();
+          showToast(currentLang() === "tr" ? "API ayarları yerel olarak kaydedildi." : "Credentials saved locally.", "success");
+          if (state.view === "integrations") renderView();
+        } catch (err) {
+          const fb = $("intDialogFeedback");
+          fb.style.display = "block";
+          fb.style.color = "var(--bx-danger)";
+          fb.textContent = err.message;
+        }
+      };
+    }
+    if ($("btnCloseProPlan")) $("btnCloseProPlan").onclick = () => $("proPlanDialog").close();
+    if ($("proPlanForm")) {
+      $("proPlanForm").onsubmit = async (ev) => {
+        ev.preventDefault();
+        const fb = $("proPlanFeedback");
+        try {
+          const res = await apiPost("/api/plan/activate", { license_key: $("proLicenseInput").value });
+          state.bootstrap.auth = res.auth;
+          $("proPlanDialog").close();
+          showToast(res.message || "Pro plan activated!", "success");
+          updateChrome();
+          renderView();
+        } catch (err) {
+          fb.style.display = "block";
+          fb.style.color = "var(--bx-danger)";
+          fb.textContent = err.message;
+        }
+      };
+    }
     window.addEventListener("resize", () => {
       if (state.tourActive) positionTourStep();
     });
@@ -3765,7 +3941,10 @@
       try {
         const res = await apiPost("/api/profiles/select", { company: e.target.value });
         state.bootstrap = res.bootstrap;
-        showToast(`Switched active company to ${e.target.value}.`);
+        state.selectedLeads = new Set();
+        state.crmGroupFilter = "All";
+        closeDrawer();
+        showToast(currentLang() === "tr" ? `Aktif şirket: ${e.target.value}` : `Switched active company to ${e.target.value}.`);
         updateChrome();
         renderView();
       } catch (err) {

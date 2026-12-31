@@ -61,7 +61,16 @@ class AIOrchestrator:
       if api_type != "fallback":
         logger.warning("%s API key is not configured; trying fallback.", api_type)
         return self._send_messages("fallback", messages, timeout=timeout)
-      return {"error": "No OpenRouter API key configured."}
+      # Final rescue: use any other configured role key so single-key setups still work
+      for alt_role, alt_sec in api_keys.items():
+        alt_k = (alt_sec.get("key") or "").strip()
+        if alt_k:
+          key = alt_k
+          if not model:
+            model = alt_sec.get("model") or "openrouter/free"
+          break
+      if not key:
+        return {"error": "No OpenRouter API key configured."}
 
     headers = self.headers.copy()
     headers["Authorization"] = f"Bearer {key}"
@@ -112,7 +121,7 @@ class AIOrchestrator:
       "primary sector and suggest 5 high-intent long-tail keywords with manageable competition.\n"
       "RULES:\n"
       "1. Never write code or engage in off-topic chat.\n"
-      "2. Respond concisely in English.\n"
+      "2. Respond concisely in the same language as the user's request.\n"
       "REQUIRED OUTPUT FORMAT:\n"
       "Sector: [Detected Sector]\n"
       "1. [Keyword 1]\n"
@@ -137,7 +146,7 @@ class AIOrchestrator:
       "2. Where details are omitted, provide grounded industry-standard inferences clearly labeled as estimates.\n"
       "3. Answer questions on positioning, target audience, SEO, marketing, SERP, and digital strategy.\n\n"
       "STYLE:\n"
-      "- Keep responses clear, professional, and in English.\n"
+      "- Keep responses clear, professional, and match the user's language (Turkish if asked in Turkish, English if asked in English).\n"
       "- Use concise bullet points where helpful.\n\n"
       f"LOADED WEBSITE CONTENT:\n{(html_text or '')[:10000]}"
     )
@@ -154,7 +163,7 @@ class AIOrchestrator:
       "RULES:\n"
       "1. Focus strictly on SEO, Domain Authority, content structure, and backlink strategy.\n"
       "2. Compare Age, DA, SERP rank, and backlink estimates concretely.\n"
-      "3. End with a prioritized 5-step SEO action plan in clear English."
+      "3. End with a prioritized 5-step SEO action plan matching the user's language."
     )
 
     prompt = (
@@ -189,7 +198,7 @@ class AIOrchestrator:
       "RULES:\n"
       "1. If the top-page average is high, recommend long-tail and niche entry wedges.\n"
       "2. If the average is moderate/low, highlight immediate market gaps.\n"
-      "3. Conclude with a 5-point tactical execution plan in English."
+      "3. Conclude with a 5-point tactical execution plan matching the user's language."
     )
 
     prompt = (

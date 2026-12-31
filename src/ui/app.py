@@ -119,7 +119,7 @@ class BusinessCRMApp(
             ("Domain & GEO", self._build_domain_tab),
             ("Compare & Trends", self._build_rankings_tab),
             ("AI Site Chat", self._build_chat_tab),
-            ("Settings & .env", self._build_api_tab),
+            ("Settings", self._build_api_tab),
         ]
         for label, builder in tabs:
             frame = ttk.Frame(self.notebook)

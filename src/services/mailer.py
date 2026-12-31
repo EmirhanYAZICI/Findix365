@@ -335,7 +335,9 @@ class MailerService:
     try:
       code, _ = smtp.noop()
       smtp.quit()
-      return (code == 250), f"SMTP connection and authentication succeeded (Code: {code})."
+      ok = (code == 250)
+      msg = f"SMTP connection and authentication succeeded (Code: {code})." if ok else f"SMTP server returned unexpected NOOP code: {code}."
+      return ok, msg
     except Exception as exc:
       return False, f"SMTP NOOP error: {exc}"
 

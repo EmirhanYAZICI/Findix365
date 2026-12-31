@@ -62,13 +62,13 @@ def detect_imap_host(smtp_email: str, smtp_host: str = "", explicit_imap: str = 
     return "imap.yandex.com"
   if email_domain in ("yahoo.com", "yahoo.com.tr"):
     return "imap.mail.yahoo.com"
-  if email_domain == "zoho.eu" or email_domain.endswith(".zoho.eu") or "zoho.eu" in srv_lower:
+  if email_domain == "zoho.eu" or email_domain.endswith(".zoho.eu") or "zoho.eu" in srv_lower or "zoho_eu" in srv_lower:
     return "imap.zoho.eu"
-  if email_domain == "zoho.in" or email_domain.endswith(".zoho.in") or "zoho.in" in srv_lower:
+  if email_domain == "zoho.in" or email_domain.endswith(".zoho.in") or "zoho.in" in srv_lower or "zoho_in" in srv_lower:
     return "imap.zoho.in"
-  if email_domain == "zoho.com.au" or email_domain.endswith(".zoho.com.au") or "zoho.com.au" in srv_lower:
+  if email_domain == "zoho.com.au" or email_domain.endswith(".zoho.com.au") or "zoho.com.au" in srv_lower or "zoho_au" in srv_lower:
     return "imap.zoho.com.au"
-  if email_domain == "zoho.com" or email_domain.endswith(".zoho.com") or "zoho.com" in srv_lower or srv_lower == "zoho":
+  if email_domain == "zoho.com" or email_domain.endswith(".zoho.com") or "zoho.com" in srv_lower or srv_lower in ("zoho", "zoho_com"):
     return "imap.zoho.com"
   if srv_lower.startswith("smtp."):
     return "imap." + srv_lower[5:]
@@ -190,7 +190,7 @@ class ImapService:
       total_msgs = int(box_data[0].decode("ascii", errors="ignore")) if (typ == "OK" and box_data and box_data[0]) else 0
       _, unseen_data = conn.uid("search", None, "UNSEEN")
       unseen_count = len(unseen_data[0].split()) if (unseen_data and unseen_data[0]) else 0
-      return True, f"IMAP connected ({imap_host}:993, Unread: {unseen_count}).", {
+      return True, f"IMAP connected ({imap_host}:{int(port or 993)}, Unread: {unseen_count}).", {
         "host": imap_host,
         "total_inbox": total_msgs,
         "unseen": unseen_count,
