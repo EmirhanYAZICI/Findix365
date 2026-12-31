@@ -678,7 +678,12 @@
       { id: "erp", label: tr("nav_erp", "ERP Suite") },
       { id: "calendar", label: tr("nav_sub_calendar", "Calendar") },
     ];
-    const html = NAV_GROUPS.map((g) => {
+    const isTr = currentLang() === "tr";
+    const secondaryActive = NAV_GROUPS.slice(3).some((g) => g.items.some((i) => i.id === state.view));
+    const showAll = Boolean(state.navShowAll || secondaryActive);
+    const html = NAV_GROUPS.map((g, gIdx) => {
+      const isSecondary = gIdx >= 3;
+      const hiddenCls = isSecondary && !showAll ? " is-extra-hidden" : "";
       const itemsHtml = g.items
         .map((it) => {
           const isDashActive = it.id === "dashboard" && (state.view === "dashboard");
@@ -690,22 +695,32 @@
           const treeHtml = isDashActive
             ? `<div class="bx-sub-tree">${dashSubLinks.map((sl) => `<button type="button" class="bx-sub-link ${sl.id === "dashboard" ? "active" : ""}" data-subnav="${sl.id}"><span class="bx-sub-dot"></span><span>${esc(sl.label)}</span></button>`).join("")}</div>`
             : "";
-          return `<button type="button" class="bx-nav-item ${active}" data-nav="${it.id}" title="${esc(labelTxt)}">
+          return `<button type="button" class="bx-nav-item ${active}${hiddenCls}" data-nav="${it.id}" data-tip="${esc(labelTxt)}" aria-label="${esc(labelTxt)}">
             <span class="nav-ic">${navSvg(it.id)}</span>
-            <span>${esc(labelTxt)}</span>
+            <span class="nav-lbl">${esc(labelTxt)}</span>
             ${badgeHtml}${chevHtml}
           </button>${treeHtml}`;
         })
         .join("");
       const gLabel = g.labelKey ? tr(g.labelKey, g.label) : g.label;
-      return `<div class="bx-nav-group-label">${esc(gLabel)}</div>${itemsHtml}`;
-    }).join("");
+      return `<div class="bx-nav-group-label${hiddenCls}">${esc(gLabel)}</div>${itemsHtml}`;
+    }).join("") + `<button type="button" id="btnNavShowMore" class="bx-nav-more-btn" aria-expanded="${showAll ? "true" : "false"}">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(${showAll ? "180deg" : "0deg"});transition:transform 160ms ease"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      <span class="nav-lbl">${showAll ? (isTr ? "Daha az göster" : "Show less") : (isTr ? "Tümünü göster" : "Show more")}</span>
+    </button>`;
 
     const nav = $("sidebarNav");
     nav.innerHTML = html;
     nav.querySelectorAll("[data-nav]").forEach((btn) => {
       btn.addEventListener("click", () => navigate(btn.dataset.nav));
     });
+    const moreBtn = $("btnNavShowMore");
+    if (moreBtn) {
+      moreBtn.onclick = () => {
+        state.navShowAll = !state.navShowAll;
+        renderSidebar();
+      };
+    }
     nav.querySelectorAll("[data-subnav]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const sid = btn.dataset.subnav;
@@ -6876,7 +6891,22 @@
   }
 
   function wireGlobalEvents() {
-    $("btnCollapseNav").onclick = () => $("appShell").classList.toggle("nav-collapsed");
+    const syncNavCollapseBtn = () => {
+      const collapsed = $("appShell").classList.contains("nav-collapsed");
+      const cb = $("btnCollapseNav");
+      if (cb) cb.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    };
+    try {
+      if (localStorage.getItem("findix365_nav_collapsed") === "1") {
+        $("appShell").classList.add("nav-collapsed");
+      }
+    } catch (_e) { /* ignore */ }
+    syncNavCollapseBtn();
+    $("btnCollapseNav").onclick = () => {
+      const collapsed = $("appShell").classList.toggle("nav-collapsed");
+      try { localStorage.setItem("findix365_nav_collapsed", collapsed ? "1" : "0"); } catch (_e) { /* ignore */ }
+      syncNavCollapseBtn();
+    };
     $("btnWordmarkHome").onclick = () => navigate("dashboard");
     $("btnOpenHub").onclick = () => navigate("hub");
     $("btnOperator").onclick = () => openAuthModal("login", false);
@@ -6899,14 +6929,21 @@
         if (!el) return;
         const txt = el.getAttribute("data-tip") || "";
         if (!txt) return;
+        const isRail = $("appShell") && $("appShell").classList.contains("nav-collapsed") && el.closest(".bx-sidebar");
+        if (!isRail && el.classList && el.classList.contains("bx-nav-item")) return;
         tipEl.textContent = txt;
         tipEl.hidden = false;
         const rect = el.getBoundingClientRect();
         const tipW = Math.min(300, tipEl.offsetWidth || 260);
-        const top = rect.bottom + 8 + 70 > window.innerHeight ? Math.max(8, rect.top - (tipEl.offsetHeight || 42) - 8) : rect.bottom + 8;
-        const left = Math.max(10, Math.min(window.innerWidth - tipW - 10, rect.left + rect.width / 2 - tipW / 2));
-        tipEl.style.top = `${top}px`;
-        tipEl.style.left = `${left}px`;
+        if (isRail) {
+          tipEl.style.top = `${Math.max(8, Math.round(rect.top + rect.height / 2 - (tipEl.offsetHeight || 30) / 2))}px`;
+          tipEl.style.left = `${Math.round(rect.right + 10)}px`;
+        } else {
+          const top = rect.bottom + 8 + 70 > window.innerHeight ? Math.max(8, rect.top - (tipEl.offsetHeight || 42) - 8) : rect.bottom + 8;
+          const left = Math.max(10, Math.min(window.innerWidth - tipW - 10, rect.left + rect.width / 2 - tipW / 2));
+          tipEl.style.top = `${top}px`;
+          tipEl.style.left = `${left}px`;
+        }
       };
       const hideTip = () => { tipEl.hidden = true; };
       document.addEventListener("mouseover", (ev) => showTip(ev.target));
