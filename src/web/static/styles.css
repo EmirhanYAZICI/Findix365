@@ -2129,7 +2129,7 @@ table.bx-table tr:hover td { background: #f8fbff; }
 }
 @media (max-width: 780px) {
   .bx-sidebar { width: 64px; }
-  .bx-brand-text, .bx-nav-group-label, .bx-nav-item span, .bx-map-shortcut span { display: none; }
+  .bx-brand-text, .bx-nav-group-label, .bx-nav-item span:not(.bx-nav-badge):not(.nav-ic), .bx-map-shortcut span { display: none; }
   .bx-search-wrap { width: 170px; }
   .form-grid { grid-template-columns: 1fr; }
   .sb-sep, #sbQueue, #sbImap { display: none; }

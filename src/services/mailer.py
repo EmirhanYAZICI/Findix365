@@ -11,6 +11,7 @@ import time
 from src.core.config import active_profile
 from src.core.logger import get_logger
 from src.services.templates import (
+  _inject_company,
   apply_spintax,
   build_plain_text_template,
   generate_subject,
@@ -264,11 +265,12 @@ class MailerService:
       sender = prof.get("smtp_email", "")
 
     selected_fmt = mail_format or prof.get("default_mail_format") or "clean_logo"
-    raw_subject = subject_override.strip() if subject_override and subject_override.strip() else generate_subject(profile=prof)
+    raw_subj_base = subject_override.strip() if subject_override and subject_override.strip() else generate_subject(profile=prof)
+    raw_subject = apply_spintax(_inject_company(raw_subj_base, prof))
     tpl_dict = select_sector_template(query)
 
     if custom_plain_text and custom_plain_text.strip():
-      raw_text = custom_plain_text.replace("{business_name}", business_name)
+      raw_text = _inject_company(custom_plain_text.replace("{business_name}", business_name), prof)
       plain_content = apply_spintax(raw_text)
     else:
       plain_content = build_plain_text_template(business_name, tpl_dict, profile=prof)

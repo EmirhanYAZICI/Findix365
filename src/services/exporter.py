@@ -156,7 +156,8 @@ class ExporterService:
         if email_addr:
           lines.append(f"EMAIL;TYPE=PREF,INTERNET:{_escape_vcard_val(email_addr)}")
         if website:
-          lines.append(f"URL:{website}")
+          clean_url = str(website).replace("\r", "").replace("\n", "").strip()
+          lines.append(f"URL:{_escape_vcard_val(clean_url)}")
         if address:
           lines.append(f"ADR;TYPE=WORK:;;{_escape_vcard_val(address)};;;;")
         note_parts = [p for p in (f"Stage: {stage}" if stage else "", notes) if p]
