@@ -305,7 +305,9 @@ def push_trendyol_inventory(db, channel: dict, dry_run: bool = False) -> tuple[b
   built, skipped = build_trendyol_price_inventory_payload(channel_items, skip_unchanged=True)
   clean_api_items = [{k: v for k, v in x.items() if not k.startswith("_")} for x in built]
   base_gw = (channel.get("base_url") or "https://apigw.trendyol.com").strip().rstrip("/")
-  if "trendyol.com" not in base_gw:
+  parsed_gw = urllib.parse.urlparse(base_gw)
+  gw_host = (parsed_gw.hostname or "").lower()
+  if parsed_gw.scheme.lower() != "https" or not (gw_host == "trendyol.com" or gw_host.endswith(".trendyol.com")):
     base_gw = "https://apigw.trendyol.com"
   endpoint = f"{base_gw}/integration/inventory/sellers/{urllib.parse.quote(seller_id or '0')}/products/price-and-inventory"
 

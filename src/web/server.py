@@ -1286,7 +1286,7 @@ class Findix24Server:
                     scraper = GoogleMapsScraper(headless=True)
                 self._active_scraper = scraper
 
-                def _cb(msg):
+                def _cb(msg, color="blue"):
                     with self._lock:
                         self._scrape_state["status"] = str(msg)
 
@@ -1579,8 +1579,19 @@ class Findix24Server:
             enable = bool(body.get("enabled", False))
             if enable and not self.db.list_users():
                 return 400, {"ok": False, "error": "Create at least one operator account before enabling workspace lock."}
+            if not enable and self.db.is_auth_required():
+                if not current_user or current_user.get("role") != "admin":
+                    return 403, {"ok": False, "error": "Only admin operators can disable workspace lock."}
             self.db.set_auth_required(enable)
             return 200, {"ok": True, "auth": self._auth_state(session_token)}
+
+        def _safe_float(raw_v, default: float = 0.0) -> float:
+            try:
+                if raw_v is None or str(raw_v).strip() == "":
+                    return default
+                return float(str(raw_v).strip().replace(",", "."))
+            except (TypeError, ValueError):
+                return default
 
         # --- Leads / CRM ---
         if path == "/api/leads":
@@ -1602,7 +1613,7 @@ class Findix24Server:
                     "phone": (body.get("phone") or "").strip(),
                     "email": (body.get("email") or "").strip(),
                     "website": (body.get("website") or "").strip(),
-                    "rating": float(body.get("rating") or 0),
+                    "rating": _safe_float(body.get("rating"), 0.0),
                     "address": (body.get("address") or "").strip(),
                     "score": score,
                     "group_name": (body.get("group_name") or "Manual Entry").strip(),
@@ -1657,7 +1668,7 @@ class Findix24Server:
                 phone = (body.get("phone") if body.get("phone") is not None else existing.get("phone", "")).strip()
                 website = (body.get("website") if body.get("website") is not None else existing.get("website", "")).strip()
                 address = (body.get("address") if body.get("address") is not None else existing.get("address", "")).strip()
-                rating = float(body.get("rating") if body.get("rating") is not None else existing.get("rating", 0))
+                rating = _safe_float(body.get("rating") if body.get("rating") is not None else existing.get("rating", 0), 0.0)
                 self.db.upsert_lead(
                     {
                         "business_name": bname,
@@ -2177,7 +2188,16 @@ class Findix24Server:
             context_text = site_ctx.get("text") or body.get("context_text") or ""
             if not context_text:
                 return 400, {"error": "Load a target website first before asking questions."}
-            full_history = list(history) + [{"role": "user", "content": question}]
+            safe_history = []
+            if isinstance(history, list):
+                for entry in history[-20:]:
+                    if not isinstance(entry, dict):
+                        continue
+                    role = str(entry.get("role") or "").strip().lower()
+                    content = str(entry.get("content") or "").strip()
+                    if role in ("user", "assistant") and content:
+                        safe_history.append({"role": role, "content": content[:4000]})
+            full_history = safe_history + [{"role": "user", "content": question}]
             res = ai_orchestrator.chat_with_domain(context_text, full_history)
             if res.get("error"):
                 return 400, {"ok": False, "error": res["error"]}
@@ -2408,16 +2428,18 @@ class Findix24Server:
             else:
                 wa_val = None
             existing = self.db.get_team_channel(slug)
+            if existing and not body.get("allow_update") and not raw_slug:
+                return 409, {"error": f"Channel '#{existing.get('name', slug)}' already exists."}
             if existing and not name:
                 name = existing.get("name", slug)
             ch = self.db.upsert_team_channel(
                 slug=slug,
                 name=name or slug.title(),
-                kind=(body.get("kind") or (existing.get("kind") if existing else "custom") or "custom"),
+                kind=(existing.get("kind") if existing else (body.get("kind") or "custom")),
                 description=body.get("description") if "description" in body else (existing.get("description", "") if existing else ""),
                 company=body.get("company") if "company" in body else (existing.get("company", app_config.ACTIVE_COMPANY) if existing else app_config.ACTIVE_COMPANY),
                 department=body.get("department") if "department" in body else (existing.get("department", "General") if existing else "General"),
-                wa_group_link=wa_val,
+                wa_group_link=wa_val if (wa_val is not None and (wa_val != "" or body.get("clear_wa_link"))) else None,
                 members=body.get("members") if isinstance(body.get("members"), list) else None,
                 auto_created=bool(existing.get("auto_created")) if existing else False,
             )

@@ -382,14 +382,15 @@ class ImapService:
     with self._lock:
       if enabled and not self._auto_running:
         self._auto_running = True
-        self._stop_event.clear()
+        stop_ev = threading.Event()
+        self._stop_event = stop_ev
 
-        def _loop() -> None:
-          while not self._stop_event.is_set():
+        def _loop(my_stop: threading.Event) -> None:
+          while not my_stop.is_set():
             self.check_inbox_once()
-            self._stop_event.wait(timeout=interval)
+            my_stop.wait(timeout=interval)
 
-        self._thread = threading.Thread(target=_loop, daemon=True)
+        self._thread = threading.Thread(target=_loop, args=(stop_ev,), daemon=True)
         self._thread.start()
       elif not enabled and self._auto_running:
         self._auto_running = False
