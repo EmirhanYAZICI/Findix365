@@ -304,7 +304,7 @@
         desc: isTr
           ? "Spintax B2B e-postalar hazırlayın, DNS SPF/DMARC sağlığını ölçün ve IMAP yanıt/bounce takibi yapın."
           : "Compose spintax B2B proposals, verify DNS SPF/DMARC health, and monitor IMAP replies and bounces.",
-        color: "#059669",
+        color: "#3f56c9",
         tools: [
           { title: isTr ? "Mail Stüdyosu" : "Mail Studio", desc: isTr ? "Logolu HTML ve sade metin şablonlarını canlı önizleme ve spam testiyle hazırlayın." : "Preview Clean Logo and Plain Text layouts live with built-in spam risk scoring.", view: "mail" },
           { title: isTr ? "Aralıklı Gönderim Kuyruğu & IMAP" : "Drip Outbox Queue & IMAP", desc: isTr ? "Günlük kota, 7 gün koruma, .EML dışa aktarım ve otomatik bounce engelleme." : "Human-paced SMTP drip queue with daily quotas, 7-day cooldown, .EML export, and IMAP sync.", view: "queue" },
@@ -1078,38 +1078,103 @@
     `;
   }
 
+  function dbExtractRegion(lead) {
+    const raw = String(lead.city || lead.address || "").trim();
+    if (!raw) return null;
+    const parts = raw.split(/[,/\-]/).map((p) => p.trim()).filter(Boolean);
+    const candidate = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+    const clean = candidate.replace(/\d+/g, "").trim();
+    return clean.length >= 2 ? clean.slice(0, 22) : null;
+  }
+
+  function dbRenderRegionMapSvg(regionRows, isDark) {
+    // Minimalist monochrome world silhouette (simplified continent paths) — zero glow, zero green
+    const landFill = isDark ? "#2d3540" : "#dde3ec";
+    const ringFill = isDark ? "#5b7cfa" : "#3f56c9";
+    const ringHalo = isDark ? "rgba(91,124,250,0.22)" : "rgba(63,86,201,0.16)";
+    const lineStroke = isDark ? "rgba(143,166,255,0.28)" : "rgba(63,86,201,0.22)";
+    const hubs = [
+      { key: "istanbul", match: /istanbul|i̇stanbul|bursa|turkey|türkiye/i, x: 248, y: 66 },
+      { key: "ankara", match: /ankara|konya|kayseri|eskisehir|eskişehir/i, x: 262, y: 69 },
+      { key: "izmir", match: /izmir|i̇zmir|antalya|muğla|aydin|aydın/i, x: 242, y: 74 },
+      { key: "europe", match: /berlin|münchen|munich|paris|london|londra|amsterdam|milano|rome|madrid|vienna|eu|germany|almanya|france|uk/i, x: 214, y: 55 },
+      { key: "mena", match: /dubai|riyadh|doha|cairo|abu dhabi|uae/i, x: 282, y: 92 },
+      { key: "americas", match: /new york|usa|abd|chicago|miami|toronto|brazil|canada|texas|calif/i, x: 108, y: 68 },
+      { key: "asia", match: /tokyo|singapore|singapur|shanghai|china|seoul|india|mumbai|japan/i, x: 342, y: 80 },
+    ];
+    const activePts = [];
+    regionRows.forEach((r) => {
+      const hit = hubs.find((h) => h.match.test(r.label));
+      if (hit && !activePts.find((p) => p.key === hit.key)) {
+        activePts.push({ ...hit, count: r.count, label: r.label });
+      }
+    });
+    const pts = activePts.length ? activePts : [
+      { key: "istanbul", x: 248, y: 66, count: 0, label: "TR" },
+      { key: "europe", x: 214, y: 55, count: 0, label: "EU" },
+      { key: "mena", x: 282, y: 92, count: 0, label: "MENA" },
+    ];
+    const lines = pts.length > 1
+      ? pts.slice(1).map((p) => `<line x1="${pts[0].x}" y1="${pts[0].y}" x2="${p.x}" y2="${p.y}" stroke="${lineStroke}" stroke-width="1" stroke-dasharray="3 3"/>`).join("")
+      : "";
+    const markers = pts.map((p) => `
+      <circle cx="${p.x}" cy="${p.y}" r="${p.count > 0 ? 11 : 7}" fill="${ringHalo}"/>
+      <circle cx="${p.x}" cy="${p.y}" r="${p.count > 0 ? 4.5 : 3.2}" fill="${ringFill}" stroke="${isDark ? "#22272d" : "#ffffff"}" stroke-width="1.5"><title>${esc(p.label)}${p.count ? `: ${p.count}` : ""}</title></circle>
+    `).join("");
+    return `<svg class="vz-map-svg" viewBox="0 0 420 175" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Region map">
+      <g fill="${landFill}">
+        <path d="M28,36 L82,28 L128,38 L138,58 L118,86 L96,94 L72,82 L54,96 L38,78 L24,58 Z"/>
+        <path d="M104,104 L132,108 L142,130 L128,162 L112,158 L100,132 Z"/>
+        <path d="M192,38 L242,30 L262,48 L248,66 L220,68 L194,60 Z"/>
+        <path d="M196,76 L246,74 L268,94 L258,136 L236,154 L216,134 L204,104 Z"/>
+        <path d="M254,32 L348,28 L384,54 L362,88 L322,96 L286,98 L266,76 L252,58 Z"/>
+        <path d="M336,118 L374,116 L386,142 L362,154 L334,142 Z"/>
+      </g>
+      ${lines}
+      ${markers}
+    </svg>`;
+  }
+
   function renderDashboard(root) {
     const bs = state.bootstrap;
     const isTr = currentLang() === "tr";
+    const isDark = state.theme === "dark";
     const allLeads = filteredLeads();
     const leads = dbFilterByRange(allLeads, state.dashRange);
+    const allTasks = Array.isArray(bs.tasks) ? bs.tasks : [];
     const stages = bs.stages || ["New", "Interested", "In Discussion", "Proposal Sent", "Follow-Up", "Won", "Lost"];
+
+    // Strict ZERO-GREEN, ZERO-ORANGE Velzon Indigo + Cyan + Steel Blue + Violet palette
     const calmStagePalette = {
       New: "#6b7d96",
-      Interested: "#3e6b9c",
-      "In Discussion": "#2a7d8a",
-      "Proposal Sent": "#52628f",
-      "Follow-Up": "#486a87",
-      Won: "#2b7a62",
-      Lost: "#8c5263",
+      Interested: "#4a73ab",
+      "In Discussion": "#38bdf8",
+      "Proposal Sent": "#7c72d8",
+      "Follow-Up": "#6e90c9",
+      Won: "#5b7cfa",
+      Lost: "#a35b6d",
     };
-    const stageColor = (st) => calmStagePalette[st] || "#5a6e85";
+    const hbarPalette = ["#5b7cfa", "#38bdf8", "#6e90c9", "#7c72d8", "#4a6b94", "#8fa6ff", "#a35b6d"];
+    const stageColor = (st) => calmStagePalette[st] || "#6e90c9";
 
     const hotCount = leads.filter((l) => Number(l.score || 0) >= 70).length;
     const activeDeals = leads.filter((l) => (l.stage || "New") !== "Lost");
     const wonLeads = leads.filter((l) => (l.stage || "New") === "Won");
     const pipelineValue = activeDeals.reduce((sum, l) => sum + Number(l.estimated_value || 0), 0);
     const wonValue = wonLeads.reduce((sum, l) => sum + Number(l.estimated_value || 0), 0);
+    const avgScore = leads.length ? Math.round(leads.reduce((s, l) => s + Number(l.score || 0), 0) / leads.length) : 0;
     const totalPct = allLeads.length ? Math.round((leads.length / allLeads.length) * 100) : 0;
     const hotPct = leads.length ? Math.round((hotCount / leads.length) * 100) : 0;
     const winPct = leads.length ? Math.round((wonLeads.length / leads.length) * 100) : 0;
 
-    // Operator avatar dots (real users or active company initials)
+    const plan = (bs.auth && bs.auth.plan) || {};
+    const usedSeats = Number(plan.active_users || (bs.auth && Array.isArray(bs.auth.users) ? bs.auth.users.length : 1) || 1);
+    const maxSeats = Number(plan.free_seat_limit || plan.max_seats || 5);
+
     const users = (bs.auth && Array.isArray(bs.auth.users) && bs.auth.users.length)
       ? bs.auth.users.slice(0, 3)
       : [{ display_name: bs.active_company || "FX", username: "admin" }];
 
-    // Recent Leads (5 latest by id desc)
     const recentLeads = leads.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, 5);
     const recentDeals = leads.slice().sort((a, b) => {
       const va = Number(a.estimated_value || 0);
@@ -1118,81 +1183,110 @@
       return Number(b.score || 0) - Number(a.score || 0);
     }).slice(0, 5);
 
-    // Stage counts for pipeline card
-    const stageCounts = stages.map((st) => ({
+    const stageCounts = stages.map((st, idx) => ({
       stage: st,
       count: leads.filter((l) => (l.stage || "New") === st).length,
-      color: stageColor(st),
+      color: stageColor(st) || hbarPalette[idx % hbarPalette.length],
     }));
     const pipeTotal = Math.max(1, stageCounts.reduce((a, b) => a + b.count, 0));
+    const maxStageCnt = Math.max(1, ...stageCounts.map((s) => s.count));
 
-    // Chart Series (time-series when >= 2 days exist, honest stage sequence otherwise)
-    const series = dbBuildChartSeries(leads, stages, isTr);
-    const maxVal = Math.max(1, ...series.points.map((p) => p.value));
-    const maxTrend = Math.max(1, ...series.points.map((p) => p.trend));
-    const svgW = 640;
-    const svgH = 224;
-    const padL = 34;
-    const padR = 16;
-    const padT = 18;
-    const padB = 34;
-    const plotW = svgW - padL - padR;
-    const plotH = svgH - padT - padB;
-    const stepX = plotW / Math.max(1, series.points.length);
-    const barW = Math.min(34, Math.max(12, stepX * 0.56));
-
-    const tickMax = maxVal <= 4 ? maxVal : (Math.ceil(maxVal / 4) * 4);
-    const yTickVals = maxVal <= 4
-      ? Array.from({ length: maxVal + 1 }, (_, i) => i)
-      : [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(tickMax * t));
-    const gridSvg = yTickVals
-      .map((val) => {
-        const frac = tickMax > 0 ? (val / tickMax) : 0;
-        const y = padT + plotH * (1 - frac);
-        return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${svgW - padR}" y2="${y.toFixed(1)}" stroke="#e9eef4" stroke-dasharray="3 3" />` +
-          `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#64748b">${val}</text>`;
-      })
-      .join("");
-
-    const barsSvg = series.points
-      .map((p, i) => {
-        const cx = padL + stepX * i + stepX / 2;
-        const h = Math.max(p.value > 0 ? 6 : 2, (p.value / Math.max(1, tickMax)) * plotH);
-        const y = padT + plotH - h;
-        const x = cx - barW / 2;
-        const delay = i * 45;
-        const fullLbl = p.fullLabel || p.label;
-        return `<rect class="db-bar" data-idx="${i}" data-lbl="${esc(fullLbl)}" data-val="${p.value}" data-trend="${p.trend}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="5" fill="url(#fxBarGrad)" style="transition-delay:${delay}ms" />` +
-          `<text x="${cx.toFixed(1)}" y="${(svgH - 12).toFixed(1)}" text-anchor="middle" font-size="10.5" fill="#64748b">${esc(p.label)}</text>`;
-      })
-      .join("");
-
-    const trendPts = series.points.map((p, i) => {
-      const cx = padL + stepX * i + stepX / 2;
-      const ty = padT + plotH - (p.trend / maxTrend) * plotH * 0.92;
-      return { cx, ty, p, i };
+    // Region / City breakdown from real SQLite leads
+    const regionMap = new Map();
+    leads.forEach((l) => {
+      const r = dbExtractRegion(l) || (isTr ? "Belirtilmedi" : "Unspecified");
+      regionMap.set(r, (regionMap.get(r) || 0) + 1);
     });
-    const trendD = dbMonotonePath(trendPts);
-    const isDark = state.theme === "dark";
-    const barTopColor = isDark ? "#4ab0aa" : "#1b6f6a";
-    const gridStroke = isDark ? "#1e1e24" : "#e9eef4";
-    const axisText = isDark ? "#7e7e88" : "#64748b";
-    const dotStroke = isDark ? "#d4d4dc" : "#112138";
-    const dotFill = isDark ? "#0d0d10" : "#ffffff";
-    const gridSvgFixed = yTickVals
-      .map((val) => {
-        const frac = tickMax > 0 ? (val / tickMax) : 0;
-        const y = padT + plotH * (1 - frac);
-        return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${svgW - padR}" y2="${y.toFixed(1)}" stroke="${gridStroke}" stroke-dasharray="3 3" />` +
-          `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="${axisText}">${val}</text>`;
-      })
-      .join("");
-    const dotsSvg = trendPts
-      .map((pt) => `<circle class="db-trend-dot" cx="${pt.cx.toFixed(1)}" cy="${pt.ty.toFixed(1)}" r="3.2" fill="${dotFill}" stroke="${dotStroke}" stroke-width="2" style="transition-delay:${250 + pt.i * 55}ms" />`)
-      .join("");
+    const regionRows = Array.from(regionMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([label, count]) => ({ label, count }));
 
-    // Donut Distribution (Stage vs Source)
-    const distPalette = ["#1a365d", "#3e6b9c", "#2a7d8a", "#2f7d68", "#5b6290", "#6b7f96", "#8c5263"];
+    // 12-Month real SQLite Lead + Task comparison bars (Velzon Audiences Metrics look)
+    const monthsTr = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+    const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const mLabels = isTr ? monthsTr : monthsEn;
+    const mLeads = new Array(12).fill(0);
+    const mHot = new Array(12).fill(0);
+    const mTasks = new Array(12).fill(0);
+    allLeads.forEach((l) => {
+      const d = dbParseLeadDate(l);
+      if (d) {
+        const mi = d.getMonth();
+        mLeads[mi] += 1;
+        if (Number(l.score || 0) >= 70) mHot[mi] += 1;
+      }
+    });
+    allTasks.forEach((t) => {
+      const raw = t.due_date || t.created_at || "";
+      const m = String(raw).match(/^(\d{4})-(\d{2})/);
+      if (m) {
+        const mi = Math.max(0, Math.min(11, Number(m[2]) - 1));
+        mTasks[mi] += 1;
+      }
+    });
+    const maxMonth = Math.max(1, ...mLeads.map((v, i) => Math.max(v, mTasks[i])));
+    const mSvgW = 540, mSvgH = 166, mPadL = 28, mPadR = 10, mPadT = 14, mPadB = 28;
+    const mPlotW = mSvgW - mPadL - mPadR, mPlotH = mSvgH - mPadT - mPadB;
+    const mStep = mPlotW / 12;
+    const mBarW = Math.min(18, Math.max(8, mStep * 0.42));
+    const mTrackCol = isDark ? "#303640" : "#e5e9f0";
+    const mActiveCol = isDark ? "#5b7cfa" : "#3f56c9";
+    const mGridCol = isDark ? "#2a3038" : "#eef2f6";
+    const mAxisCol = isDark ? "#848d99" : "#64748b";
+    const mBarsSvg = mLabels.map((lbl, i) => {
+      const cx = mPadL + mStep * i + mStep / 2;
+      const totH = Math.max(mLeads[i] > 0 ? 8 : 3, (mLeads[i] / maxMonth) * mPlotH);
+      const hotVal = Math.max(mHot[i], mTasks[i]);
+      const hotH = Math.max(hotVal > 0 ? 6 : 0, (hotVal / maxMonth) * mPlotH);
+      const yTot = mPadT + mPlotH - totH;
+      const yHot = mPadT + mPlotH - hotH;
+      const tipTxt = `${lbl}: ${mLeads[i]} ${isTr ? "kayıt" : "leads"}, ${mHot[i]} ${isTr ? "sıcak" : "hot"}, ${mTasks[i]} ${isTr ? "görev" : "tasks"}`;
+      return `<rect class="db-bar" data-lbl="${esc(lbl)}" data-val="${mLeads[i]}" data-trend="${hotVal}" x="${(cx - mBarW / 2).toFixed(1)}" y="${yTot.toFixed(1)}" width="${mBarW.toFixed(1)}" height="${totH.toFixed(1)}" rx="2" fill="${mTrackCol}"><title>${esc(tipTxt)}</title></rect>` +
+        (hotH > 0 ? `<rect x="${(cx - mBarW / 2).toFixed(1)}" y="${yHot.toFixed(1)}" width="${mBarW.toFixed(1)}" height="${hotH.toFixed(1)}" rx="2" fill="${mActiveCol}"><title>${esc(tipTxt)}</title></rect>` : "") +
+        `<text x="${cx.toFixed(1)}" y="${mSvgH - 9}" text-anchor="middle" font-size="10" fill="${mAxisCol}">${lbl}</text>`;
+    }).join("");
+    const mGridSvg = [0, 0.5, 1].map((f) => {
+      const y = mPadT + mPlotH * (1 - f);
+      const v = Math.round(maxMonth * f);
+      return `<line x1="${mPadL}" y1="${y.toFixed(1)}" x2="${mSvgW - mPadR}" y2="${y.toFixed(1)}" stroke="${mGridCol}" stroke-dasharray="3 3"/>` +
+        `<text x="${mPadL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="${mAxisCol}">${v}</text>`;
+    }).join("");
+
+    // Real SQLite Day-of-Week x 12-Month Activity Heatmap (ZERO GREEN: slate -> steel indigo -> electric indigo -> cyan)
+    const dowLabels = isTr ? ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const hmMatrix = Array.from({ length: 7 }, () => new Array(12).fill(0));
+    allLeads.forEach((l) => {
+      const d = dbParseLeadDate(l);
+      if (d) {
+        const dow = (d.getDay() + 6) % 7;
+        hmMatrix[dow][d.getMonth()] += 1;
+      }
+    });
+    allTasks.forEach((t) => {
+      const raw = t.due_date || t.created_at || "";
+      const parsed = raw ? new Date(String(raw).replace(" ", "T")) : null;
+      if (parsed && !Number.isNaN(parsed.getTime())) {
+        const dow = (parsed.getDay() + 6) % 7;
+        hmMatrix[dow][parsed.getMonth()] += 1;
+      }
+    });
+    const hmColor = (cnt) => {
+      if (cnt <= 0) return isDark ? "#282e36" : "#eef2f7";
+      if (cnt === 1) return isDark ? "#314269" : "#c7d2fe";
+      if (cnt <= 3) return isDark ? "#4f6ef7" : "#6366f1";
+      return isDark ? "#38bdf8" : "#0284c7";
+    };
+    const hmGridHtml = dowLabels.map((dl, rIdx) => {
+      const cells = hmMatrix[rIdx].map((cnt, cIdx) => {
+        const tt = `${dl} · ${mLabels[cIdx]}: ${cnt} ${isTr ? "aktivite" : "events"}`;
+        return `<div class="vz-hm-cell" style="background:${hmColor(cnt)}" title="${esc(tt)}"></div>`;
+      }).join("");
+      return `<div class="vz-hm-day">${dl}</div>${cells}`;
+    }).join("") + `<div></div>${mLabels.map((l) => `<div class="vz-hm-col-lbl">${l}</div>`).join("")}`;
+
+    // Donut Distribution (Stage vs Source — zero green!)
+    const distPalette = ["#5b7cfa", "#38bdf8", "#6e90c9", "#7c72d8", "#4f6ef7", "#8fa6ff", "#a35b6d"];
     let distItems = [];
     if (state.dashDistMode === "source") {
       const srcMap = new Map();
@@ -1225,11 +1319,12 @@
     const topDistPct = distItems.length ? Math.round((topDist.count / distSum) * 100) : 0;
 
     root.innerHTML = `
-      <div class="db-head">
-        <div class="db-title-group">
-          <h1 class="db-title">${esc(tr("db_title", "CRM Dashboard"))}</h1>
+      <div class="vz-heading-bar">
+        <div>
+          <h1 class="vz-heading-title">${esc(isTr ? "ANALİZ PANELİ" : "ANALYTICS")}</h1>
         </div>
         <div class="db-actions">
+          <span class="vz-breadcrumb">Findix365 &rsaquo; <strong>${esc(isTr ? "Genel Bakış" : "Analytics")}</strong></span>
           <div class="db-op-stack" aria-label="Workspace operators">
             ${users.map((u, idx) => `<span class="db-op-dot ${idx === 1 ? "tone-1" : (idx === 2 ? "tone-2" : "")}" title="${esc(u.display_name || u.username || "")}">${esc(dbInitials(u.display_name || u.username || "FX"))}</span>`).join("")}
             <button type="button" id="dbQuickAddBtn" class="db-op-dot plus" title="${esc(tr("btn_new_lead", "+ New Lead"))}">+</button>
@@ -1253,62 +1348,165 @@
         </div>
       </div>
 
-      <div class="db-kpi-grid">
-        <div class="db-kpi-card">
-          <div class="db-kpi-top">
-            <div>
-              <div class="db-kpi-lbl">${esc(tr("kpi_total_leads", "Total Leads"))}</div>
-              <div class="db-kpi-val">${leads.length}</div>
+      <div class="vz-row-1">
+        <div class="vz-left-col">
+          <div class="vz-plan-banner">
+            <div class="vz-plan-strip">
+              <span>${isTr ? `Çalışma alanı: <strong>${usedSeats} / ${maxSeats}</strong> ücretsiz koltuk` : `Workspace seats: <strong>${usedSeats} / ${maxSeats}</strong> free`}</span>
+              <button type="button" id="vzOpenSettingsBtn" class="vz-plan-link">${isTr ? "Yönet" : "Manage"}</button>
             </div>
-            <span class="db-kpi-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            </span>
+            <div class="vz-plan-body">
+              <div>
+                <p class="vz-plan-copy">${isTr ? "Açık kaynak yerel <strong>Findix365</strong> CRM &amp; ERP çekirdeği aktif. Müşteri keşfine başlayın." : "Open-source local <strong>Findix365</strong> CRM &amp; ERP engine active. Start discovering leads."}</p>
+                <button type="button" id="vzDiscoverBtn" class="vz-plan-btn">${isTr ? "Müşteri Keşfi" : "Discover Leads"}</button>
+              </div>
+              <svg class="vz-plan-graphic" viewBox="0 0 80 60" fill="none" aria-hidden="true">
+                <rect x="6" y="34" width="12" height="20" rx="2" fill="#314269"/>
+                <rect x="24" y="24" width="12" height="30" rx="2" fill="#4f6ef7"/>
+                <rect x="42" y="16" width="12" height="38" rx="2" fill="#5b7cfa"/>
+                <rect x="60" y="8" width="12" height="46" rx="2" fill="#38bdf8"/>
+              </svg>
+            </div>
           </div>
-          <div class="db-kpi-track"><div class="db-kpi-fill" data-target-w="${totalPct}%" style="background:#1a365d"></div></div>
-          <div class="db-kpi-foot"><span class="db-kpi-delta neutral">${totalPct}%</span><span>${esc(tr("db_kpi_of_total", "of total"))} (${allLeads.length})</span></div>
+
+          <div class="vz-kpi-2x2">
+            <div class="vz-kpi-card">
+              <div style="min-width:0">
+                <div class="vz-kpi-lbl">${esc(tr("kpi_total_leads", "Total Leads"))}</div>
+                <div class="vz-kpi-val">${leads.length}</div>
+                <div class="vz-kpi-meta"><span class="vz-delta-pill">${totalPct}%</span><span>${esc(tr("db_kpi_of_total", "of total"))} (${allLeads.length})</span></div>
+              </div>
+              <span class="vz-kpi-circle c-violet" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </span>
+            </div>
+
+            <div class="vz-kpi-card">
+              <div style="min-width:0">
+                <div class="vz-kpi-lbl">${esc(tr("kpi_hot_leads", "Hot Leads (70+)"))}</div>
+                <div class="vz-kpi-val">${hotCount}</div>
+                <div class="vz-kpi-meta"><span class="vz-delta-pill cyan">${hotPct}%</span><span>${esc(tr("db_kpi_in_range", "in period"))}</span></div>
+              </div>
+              <span class="vz-kpi-circle c-cyan" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </span>
+            </div>
+
+            <div class="vz-kpi-card">
+              <div style="min-width:0">
+                <div class="vz-kpi-lbl">${esc(tr("db_kpi_opps", "Pipeline Value"))}</div>
+                <div class="vz-kpi-val">${esc(formatUsd(pipelineValue))}</div>
+                <div class="vz-kpi-meta"><span class="vz-delta-pill violet">${activeDeals.length}</span><span>${esc(tr("db_kpi_active_deals", "active deals"))}</span></div>
+              </div>
+              <span class="vz-kpi-circle c-steel" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+              </span>
+            </div>
+
+            <div class="vz-kpi-card">
+              <div style="min-width:0">
+                <div class="vz-kpi-lbl">${esc(tr("db_kpi_won", "Closed Won"))}</div>
+                <div class="vz-kpi-val">${wonValue > 0 ? esc(formatUsd(wonValue)) : wonLeads.length}</div>
+                <div class="vz-kpi-meta"><span class="vz-delta-pill">${winPct}%</span><span>${esc(tr("db_kpi_win_rate", "win rate"))}</span></div>
+              </div>
+              <span class="vz-kpi-circle c-indigo" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </span>
+            </div>
+          </div>
         </div>
 
-        <div class="db-kpi-card">
-          <div class="db-kpi-top">
-            <div>
-              <div class="db-kpi-lbl">${esc(tr("kpi_hot_leads", "Hot Leads (70+)"))}</div>
-              <div class="db-kpi-val">${hotCount}</div>
-            </div>
-            <span class="db-kpi-icon tone-blue" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
-            </span>
+        <section class="vz-card">
+          <div class="vz-card-head">
+            <h2 class="vz-card-title">${isTr ? "Bölge Dağılımı" : "Leads by Region"}</h2>
+            <button type="button" id="vzOpenMapBtn" class="vz-chip-btn">${isTr ? "3D Harita" : "3D Map"}</button>
           </div>
-          <div class="db-kpi-track"><div class="db-kpi-fill" data-target-w="${hotPct}%" style="background:#3e6b9c"></div></div>
-          <div class="db-kpi-foot"><span class="db-kpi-delta neutral">${hotPct}%</span><span>${esc(tr("db_kpi_in_range", "in period"))}</span></div>
-        </div>
+          <div class="vz-map-box">
+            ${dbRenderRegionMapSvg(regionRows, isDark)}
+          </div>
+          <table class="vz-mini-tbl">
+            <thead><tr><th>${isTr ? "Bölge / Şehir" : "Region / City"}</th><th>${isTr ? "Kayıt" : "Leads"}</th><th>${isTr ? "Pay" : "Share"}</th></tr></thead>
+            <tbody>
+              ${
+                regionRows.length
+                  ? regionRows.map((r) => `<tr><td><strong>${esc(r.label)}</strong></td><td>${r.count}</td><td>${Math.round((r.count / Math.max(1, leads.length)) * 100)}%</td></tr>`).join("")
+                  : `<tr><td colspan="3" style="text-align:center;color:var(--fx-muted)">${isTr ? "Konumlu kayıt bekleniyor" : "No regional leads yet"}</td></tr>`
+              }
+            </tbody>
+          </table>
+        </section>
 
-        <div class="db-kpi-card">
-          <div class="db-kpi-top">
-            <div>
-              <div class="db-kpi-lbl">${esc(tr("db_kpi_opps", "Pipeline Value"))}</div>
-              <div class="db-kpi-val">${esc(formatUsd(pipelineValue))}</div>
-            </div>
-            <span class="db-kpi-icon tone-teal" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
-            </span>
+        <section class="vz-card">
+          <div class="vz-card-head">
+            <h2 class="vz-card-title">${isTr ? "Aşamalara Göre Kayıt" : "Leads by Stage"}</h2>
+            <button type="button" id="vzStageAllBtn" class="vz-chip-btn active">CRM</button>
           </div>
-          <div class="db-kpi-track"><div class="db-kpi-fill" data-target-w="${leads.length ? Math.round((activeDeals.length / leads.length) * 100) : 0}%" style="background:#2a7d8a"></div></div>
-          <div class="db-kpi-foot"><span class="db-kpi-delta neutral">${activeDeals.length}</span><span>${esc(tr("db_kpi_active_deals", "active deals"))}</span></div>
-        </div>
+          <div class="vz-hbar-list">
+            ${stageCounts.map((s) => {
+              const pct = s.count > 0 ? Math.max(8, Math.round((s.count / maxStageCnt) * 100)) : 2;
+              return `<div class="vz-hbar-row">
+                <span class="vz-hbar-lbl" title="${esc(stageLabel(s.stage))}">${esc(stageLabel(s.stage))}</span>
+                <div class="vz-hbar-track"><div class="vz-hbar-fill db-kpi-fill" data-target-w="${pct}%" style="background:${s.color}"></div></div>
+                <span class="vz-hbar-val">${s.count}</span>
+              </div>`;
+            }).join("")}
+          </div>
+        </section>
+      </div>
 
-        <div class="db-kpi-card">
-          <div class="db-kpi-top">
+      <div class="vz-row-2">
+        <section class="vz-card" id="dbLeadsChartCard">
+          <div class="vz-card-head">
             <div>
-              <div class="db-kpi-lbl">${esc(tr("db_kpi_won", "Closed Won"))}</div>
-              <div class="db-kpi-val">${wonValue > 0 ? esc(formatUsd(wonValue)) : wonLeads.length}</div>
+              <h2 class="vz-card-title">${isTr ? "Aylık Müşteri &amp; Görev Metrikleri" : "Lead &amp; Task Metrics"}</h2>
+              <div class="db-card-sub">${isTr ? "Gerçek SQLite kayıt zamanları (12 ay)" : "Real SQLite timestamps (12 months)"}</div>
             </div>
-            <span class="db-kpi-icon tone-sage" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-            </span>
+            <span class="vz-chip-btn active">${allLeads.length}</span>
           </div>
-          <div class="db-kpi-track"><div class="db-kpi-fill" data-target-w="${winPct}%" style="background:#2f7d68"></div></div>
-          <div class="db-kpi-foot"><span class="db-kpi-delta">${winPct}%</span><span>${esc(tr("db_kpi_win_rate", "win rate"))}</span></div>
-        </div>
+          <div class="vz-metrics-strip">
+            <div class="vz-metric-cell">
+              <div class="vz-metric-val">${activeDeals.length}</div>
+              <div class="vz-metric-lbl">${isTr ? "Aktif Fırsat" : "Active Deals"}</div>
+            </div>
+            <div class="vz-metric-cell">
+              <div class="vz-metric-val">${winPct}%</div>
+              <div class="vz-metric-lbl">${isTr ? "Dönüşüm Oranı" : "Win Rate"}</div>
+            </div>
+            <div class="vz-metric-cell">
+              <div class="vz-metric-val">${avgScore}</div>
+              <div class="vz-metric-lbl">${isTr ? "Ort. Skor" : "Avg. Score"}</div>
+            </div>
+          </div>
+          <div class="db-chart-wrap">
+            <div id="dbChartTip" class="db-chart-tip"></div>
+            <svg class="db-chart-svg" viewBox="0 0 ${mSvgW} ${mSvgH}" role="img" aria-label="Monthly lead metrics">
+              ${mGridSvg}
+              ${mBarsSvg}
+            </svg>
+            <div class="db-chart-legend">
+              <span><span class="db-leg-swatch" style="background:${mActiveCol}"></span>${isTr ? "Sıcak / Görev" : "Hot / Tasks"}</span>
+              <span><span class="db-leg-swatch" style="background:${mTrackCol}"></span>${isTr ? "Toplam Kayıt" : "Total Leads"}</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="vz-card">
+          <div class="vz-card-head">
+            <div>
+              <h2 class="vz-card-title">${isTr ? "Aktivite Isı Haritası" : "Activity Heatmap"}</h2>
+              <div class="db-card-sub">${isTr ? "Gün × Ay yoğunluğu (SQLite)" : "Day × Month density (SQLite)"}</div>
+            </div>
+            <div class="vz-heatmap-legend">
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#282e36" : "#eef2f7"}"></i>0</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#314269" : "#c7d2fe"}"></i>1</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#4f6ef7" : "#6366f1"}"></i>2-3</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#38bdf8" : "#0284c7"}"></i>4+</span>
+            </div>
+          </div>
+          <div class="vz-heatmap-grid">
+            ${hmGridHtml}
+          </div>
+        </section>
       </div>
 
       <div class="db-row-5-7">
@@ -1348,31 +1546,37 @@
           </div>
         </section>
 
-        <section class="db-card" id="dbLeadsChartCard">
+        <section class="db-card">
           <div class="db-card-head">
-            <div>
-              <h2 class="db-card-title">${esc(tr("db_leads_gen", "Leads Generated"))}</h2>
-              <div class="db-card-sub">${esc(series.mode === "time" ? tr("db_leads_gen_sub_time", "Records over time (SQLite)") : tr("db_leads_gen_sub_stage", "Distribution by stage (single-day batch)"))}</div>
+            <h2 class="db-card-title">${esc(tr("db_dist_title", "Lead Distribution"))}</h2>
+            <div class="db-mode-toggle" role="group">
+              <button type="button" data-dmode="stage" class="${state.dashDistMode === "stage" ? "active" : ""}">${esc(tr("db_dist_stage", "Stage"))}</button>
+              <button type="button" data-dmode="source" class="${state.dashDistMode === "source" ? "active" : ""}">${esc(tr("db_dist_source", "Source"))}</button>
             </div>
-            <span class="db-count-chip">${leads.length}</span>
           </div>
-          <div class="db-chart-wrap">
-            <div id="dbChartTip" class="db-chart-tip"></div>
-            <svg class="db-chart-svg" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="${esc(tr("db_leads_gen", "Leads Generated"))}">
-              <defs>
-                <linearGradient id="fxBarGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="${barTopColor}" stop-opacity="0.88" />
-                  <stop offset="100%" stop-color="${barTopColor}" stop-opacity="0.14" />
-                </linearGradient>
-              </defs>
-              ${gridSvgFixed}
-              ${barsSvg}
-              ${trendPts.length > 1 ? `<path class="db-trend-line" d="${trendD}" />` : ""}
-              ${dotsSvg}
-            </svg>
-            <div class="db-chart-legend">
-              <span><span class="db-leg-swatch" style="background:${barTopColor}"></span>${esc(tr("db_leg_bars", "Volume"))}</span>
-              <span><span class="db-leg-swatch" style="background:${dotStroke}"></span>${esc(tr("db_leg_trend", "Cumulative Trend"))}</span>
+          <div class="db-donut-layout">
+            <div class="db-donut-box">
+              <svg class="db-donut-svg" viewBox="0 0 180 180" role="img" aria-label="${esc(tr("db_dist_title", "Lead Distribution"))}">
+                <circle cx="90" cy="90" r="${donutR}" fill="none" stroke="${isDark ? "#2d333b" : "#f1f5f9"}" stroke-width="22" />
+                ${donutSlices}
+              </svg>
+              <div class="db-donut-center">
+                <div id="dbDonutPct" class="db-donut-pct">${topDistPct}%</div>
+                <div id="dbDonutLbl" class="db-donut-lbl">${esc(topDist.label)}</div>
+              </div>
+            </div>
+            <div class="db-donut-legend">
+              ${
+                distItems.length
+                  ? distItems.map((it, idx) => {
+                      const pct = Math.round((it.count / distSum) * 100);
+                      return `<div class="db-donut-leg-row" data-didx="${idx}" data-pct="${pct}" data-lbl="${esc(it.label)}">
+                        <span class="db-pipe-left"><span class="db-dot" style="background:${it.color}"></span><span>${esc(it.label)}</span></span>
+                        <strong>${pct}%</strong>
+                      </div>`;
+                    }).join("")
+                  : `<div class="empty-box">${esc(tr("dash_empty_leads", "No leads yet."))}</div>`
+              }
             </div>
           </div>
         </section>
@@ -1431,86 +1635,18 @@
         </section>
       </div>
 
-      <div class="db-row-5-7">
-        <section class="db-card">
-          <div class="db-card-head">
-            <h2 class="db-card-title">${esc(tr("db_dist_title", "Lead Distribution"))}</h2>
-            <div class="db-mode-toggle" role="group">
-              <button type="button" data-dmode="stage" class="${state.dashDistMode === "stage" ? "active" : ""}">${esc(tr("db_dist_stage", "Stage"))}</button>
-              <button type="button" data-dmode="source" class="${state.dashDistMode === "source" ? "active" : ""}">${esc(tr("db_dist_source", "Source"))}</button>
-            </div>
-          </div>
-          <div class="db-donut-layout">
-            <div class="db-donut-box">
-              <svg class="db-donut-svg" viewBox="0 0 180 180" role="img" aria-label="${esc(tr("db_dist_title", "Lead Distribution"))}">
-                <circle cx="90" cy="90" r="${donutR}" fill="none" stroke="#f1f5f9" stroke-width="22" />
-                ${donutSlices}
-              </svg>
-              <div class="db-donut-center">
-                <div id="dbDonutPct" class="db-donut-pct">${topDistPct}%</div>
-                <div id="dbDonutLbl" class="db-donut-lbl">${esc(topDist.label)}</div>
-              </div>
-            </div>
-            <div class="db-donut-legend">
-              ${
-                distItems.length
-                  ? distItems.map((it, idx) => {
-                      const pct = Math.round((it.count / distSum) * 100);
-                      return `<div class="db-donut-leg-row" data-didx="${idx}" data-pct="${pct}" data-lbl="${esc(it.label)}">
-                        <span class="db-pipe-left"><span class="db-dot" style="background:${it.color}"></span><span>${esc(it.label)}</span></span>
-                        <strong>${pct}%</strong>
-                      </div>`;
-                    }).join("")
-                  : `<div class="empty-box">${esc(tr("dash_empty_leads", "No leads yet."))}</div>`
-              }
-            </div>
-          </div>
-        </section>
-
-        <section class="db-card">
-          <div class="db-card-head">
-            <h2 class="db-card-title">${esc(tr("db_recent_contacts", "Recent Contacts"))}</h2>
-            <button id="dashViewAllContacts" type="button" class="db-view-btn">${esc(tr("db_view_all", "View All"))} &rsaquo;</button>
-          </div>
-          <div class="table-wrap">
-            <table class="db-table">
-              <thead>
-                <tr>
-                  <th>${esc(tr("db_col_id", "ID"))}</th>
-                  <th>${esc(tr("db_col_contact", "Contact"))}</th>
-                  <th>${esc(tr("db_col_phone", "Phone / Email"))}</th>
-                  <th>${esc(tr("db_col_status", "Status"))}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${
-                  recentLeads.length
-                    ? recentLeads.map((l, idx) => {
-                        const hasEmail = !!(l.email || "").trim();
-                        const hasPhone = !!(l.phone || "").trim();
-                        const stCls = hasEmail ? "t-won" : (hasPhone ? "t-interested" : "t-lost");
-                        const stTxt = hasEmail ? tr("db_status_verified", "Verified") : (hasPhone ? tr("db_status_active", "Active") : tr("db_status_missing", "No Contact"));
-                        return `<tr class="dash-open-lead" data-bname="${esc(l.business_name)}">
-                          <td class="db-id-cell">#CON${String(l.id || idx + 1).padStart(4, "0")}</td>
-                          <td>
-                            <div class="db-contact-cell">
-                              <span class="db-avatar ${idx % 4 === 1 ? "t1" : (idx % 4 === 2 ? "t2" : (idx % 4 === 3 ? "t3" : ""))}">${esc(dbInitials(l.business_name))}</span>
-                              <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.business_name)}</strong>
-                            </div>
-                          </td>
-                          <td style="font-variant-numeric:tabular-nums">${esc(l.phone || l.email || "-")}</td>
-                          <td><span class="db-tag ${stCls}">${esc(stTxt)}</span></td>
-                        </tr>`;
-                      }).join("")
-                    : `<tr><td colspan="4">${esc(tr("dash_empty_leads", "No leads found yet."))}</td></tr>`
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-      ${dbRenderCalendarHtml(allLeads, bs.tasks || [], isTr)}
+      ${dbRenderCalendarHtml(allLeads, allTasks, isTr)}
     `;
+
+    // Wire Velzon quick buttons
+    const vzSet = $("vzOpenSettingsBtn");
+    if (vzSet) vzSet.onclick = () => navigate("settings");
+    const vzDisc = $("vzDiscoverBtn");
+    if (vzDisc) vzDisc.onclick = () => navigate("scrape");
+    const vzMap = $("vzOpenMapBtn");
+    if (vzMap) vzMap.onclick = () => navigate("map");
+    const vzStg = $("vzStageAllBtn");
+    if (vzStg) vzStg.onclick = () => { state.crmMode = "kanban"; navigate("crm"); };
 
     // Wire calendar evaluation interactions
     const cPrev = $("dbCalPrev");
@@ -1540,7 +1676,6 @@
       el.onclick = () => navigate(el.dataset.calnav);
     });
 
-    // Wire interactions
     const rangeSel = $("dashRangeSelect");
     if (rangeSel) rangeSel.onchange = () => { state.dashRange = rangeSel.value; renderDashboard(root); };
     const quickAdd = $("dbQuickAddBtn");
@@ -1557,7 +1692,6 @@
 
     $("dashViewAllLeads").onclick = () => { state.crmMode = "list"; navigate("crm"); };
     $("dashViewAllDeals").onclick = () => { state.crmMode = "kanban"; navigate("crm"); };
-    $("dashViewAllContacts").onclick = () => { state.crmMode = "list"; navigate("crm"); };
 
     root.querySelectorAll("[data-dmode]").forEach((btn) => {
       btn.onclick = () => { state.dashDistMode = btn.dataset.dmode; renderDashboard(root); };
@@ -1570,7 +1704,6 @@
       el.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openDrawer(el.dataset.bname); } };
     });
 
-    // Bar chart hover tooltip
     const tip = $("dbChartTip");
     const chartCard = $("dbLeadsChartCard");
     if (tip && chartCard) {
@@ -1578,7 +1711,7 @@
         bar.addEventListener("mouseenter", () => {
           const rect = bar.getBoundingClientRect();
           const wrapRect = bar.closest(".db-chart-wrap").getBoundingClientRect();
-          tip.textContent = `${bar.dataset.lbl}: ${bar.dataset.val} (${isTr ? "Kümülatif" : "Cum."} ${bar.dataset.trend})`;
+          tip.textContent = `${bar.dataset.lbl}: ${bar.dataset.val} (${isTr ? "Aktif" : "Active"} ${bar.dataset.trend})`;
           tip.style.left = `${rect.left - wrapRect.left + rect.width / 2}px`;
           tip.style.top = `${Math.max(12, rect.top - wrapRect.top)}px`;
           tip.classList.add("visible");
@@ -1587,7 +1720,6 @@
       });
     }
 
-    // Donut hover updates center figure
     const dPct = $("dbDonutPct");
     const dLbl = $("dbDonutLbl");
     if (dPct && dLbl) {
@@ -1598,7 +1730,6 @@
       });
     }
 
-    // Trigger smooth entrance animations on next paint
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (chartCard) chartCard.classList.add("db-chart-ready");
@@ -5399,7 +5530,18 @@
     stripe: "tone-indigo",
   };
 
+  const REAL_INT_LOGO_IDS = new Set([
+    "chatgpt", "claude", "deepseek", "gemini", "google_gmail",
+    "grok", "hepsiburada", "logo_erp", "meta", "n11",
+    "office365", "perplexity", "shopier", "slack", "stripe",
+    "teams", "trendyol", "whatsapp", "woocommerce", "zoho_mail",
+  ]);
+
   function renderIntLogo(id) {
+    const cleanId = String(id || "").trim().toLowerCase();
+    if (REAL_INT_LOGO_IDS.has(cleanId)) {
+      return `<span class="int-logo-tile img-tile" aria-hidden="true"><img src="/api/integration-logo/${encodeURIComponent(cleanId)}.png?v=60" alt="" width="28" height="28" loading="lazy" decoding="async" /></span>`;
+    }
     const svg = INT_LOGOS[id] || `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"></rect><circle cx="12" cy="12" r="3"></circle></svg>`;
     const tone = INT_LOGO_TONES[id] || "tone-mono";
     return `<span class="int-logo-tile ${tone}" aria-hidden="true">${svg}</span>`;
@@ -5826,7 +5968,7 @@
     const lStats = state.lastLogoStats;
     const pStats = state.lastPerfStats;
     const optRes = state.lastOptimizeRes;
-    const swatches = ["#0891b2", "#0e4a9e", "#06b6d4", "#0f766e", "#10b981", "#1e293b", "#4f46e5"];
+    const swatches = ["#5b7cfa", "#0e4a9e", "#38bdf8", "#3f56c9", "#6e90c9", "#1e293b", "#7c72d8"];
 
     const tabs = [
       { id: "company", label: isTr ? "Şirket & Logo" : "Company & Logo" },
@@ -7360,7 +7502,7 @@
     const svg = $("cfEdgesSvg");
     if (!svg) return;
     const isDark = state.theme === "dark";
-    const strokeMain = isDark ? "#4ab0aa" : "#1b6f6a";
+    const strokeMain = isDark ? "#5b7cfa" : "#3f56c9";
     const strokeBlock = isDark ? "#dfa2b0" : "#8c5263";
     const strokeRel = isDark ? "#7e8ea3" : "#64748b";
 
