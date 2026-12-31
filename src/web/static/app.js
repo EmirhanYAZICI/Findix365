@@ -1088,48 +1088,64 @@
   }
 
   function dbRenderRegionMapSvg(regionRows, isDark) {
-    // Minimalist monochrome world silhouette (simplified continent paths) — zero glow, zero green
-    const landFill = isDark ? "#2d3540" : "#dde3ec";
-    const ringFill = isDark ? "#5b7cfa" : "#3f56c9";
-    const ringHalo = isDark ? "rgba(91,124,250,0.22)" : "rgba(63,86,201,0.16)";
-    const lineStroke = isDark ? "rgba(143,166,255,0.28)" : "rgba(63,86,201,0.22)";
+    const wm = window.FINDIX_WORLD_MAP || { cols: 76, rows: 36, latMax: 82, latMin: -58, dots: [] };
+    const dotFill = isDark ? "#3d4a5c" : "#bdd0ea";
+    const ringFill = isDark ? "#15c0ff" : "#0166f7";
+    const ringHalo = isDark ? "rgba(11,159,255,0.24)" : "rgba(1,102,247,0.18)";
+    const lineStroke = isDark ? "rgba(21,192,255,0.38)" : "rgba(1,102,247,0.28)";
+    const cell = 6;
+    const vw = wm.cols * cell;
+    const vh = wm.rows * cell;
+    const proj = (lon, lat) => {
+      const clampedLat = Math.max(wm.latMin, Math.min(wm.latMax, lat));
+      return [
+        ((lon + 180) / 360) * (vw - cell) + cell / 2,
+        ((wm.latMax - clampedLat) / (wm.latMax - wm.latMin)) * (vh - cell) + cell / 2,
+      ];
+    };
     const hubs = [
-      { key: "istanbul", match: /istanbul|i̇stanbul|bursa|turkey|türkiye/i, x: 248, y: 66 },
-      { key: "ankara", match: /ankara|konya|kayseri|eskisehir|eskişehir/i, x: 262, y: 69 },
-      { key: "izmir", match: /izmir|i̇zmir|antalya|muğla|aydin|aydın/i, x: 242, y: 74 },
-      { key: "europe", match: /berlin|münchen|munich|paris|london|londra|amsterdam|milano|rome|madrid|vienna|eu|germany|almanya|france|uk/i, x: 214, y: 55 },
-      { key: "mena", match: /dubai|riyadh|doha|cairo|abu dhabi|uae/i, x: 282, y: 92 },
-      { key: "americas", match: /new york|usa|abd|chicago|miami|toronto|brazil|canada|texas|calif/i, x: 108, y: 68 },
-      { key: "asia", match: /tokyo|singapore|singapur|shanghai|china|seoul|india|mumbai|japan/i, x: 342, y: 80 },
+      { key: "istanbul", match: /istanbul|i̇stanbul|bursa|turkey|türkiye/i, lon: 29.0, lat: 41.0 },
+      { key: "ankara", match: /ankara|konya|kayseri|eskisehir|eskişehir/i, lon: 32.8, lat: 39.9 },
+      { key: "izmir", match: /izmir|i̇zmir|antalya|muğla|aydin|aydın/i, lon: 27.1, lat: 38.4 },
+      { key: "germany", match: /berlin|münchen|munich|germany|almanya|hamburg|frankfurt/i, lon: 13.4, lat: 52.5 },
+      { key: "uk", match: /london|londra|uk|united kingdom|manchester/i, lon: -0.1, lat: 51.5 },
+      { key: "france", match: /paris|france|fransa|lyon/i, lon: 2.35, lat: 48.85 },
+      { key: "netherlands", match: /amsterdam|rotterdam|netherlands|hollanda/i, lon: 4.9, lat: 52.37 },
+      { key: "italy", match: /milano|milan|rome|roma|italy|italya/i, lon: 9.2, lat: 45.46 },
+      { key: "spain", match: /madrid|barcelona|spain|ispanya/i, lon: -3.7, lat: 40.4 },
+      { key: "mena", match: /dubai|abu dhabi|uae|riyadh|doha|cairo/i, lon: 55.27, lat: 25.2 },
+      { key: "usa", match: /new york|usa|abd|united states|chicago|miami|california|texas/i, lon: -74.0, lat: 40.7 },
+      { key: "canada", match: /toronto|canada|kanada|vancouver/i, lon: -79.4, lat: 43.65 },
+      { key: "japan", match: /tokyo|japan|japonya|osaka/i, lon: 139.7, lat: 35.7 },
+      { key: "singapore", match: /singapore|singapur/i, lon: 103.8, lat: 1.35 },
+      { key: "india", match: /india|mumbai|delhi|hindistan/i, lon: 72.8, lat: 19.1 },
     ];
+    const dotCircles = (wm.dots || []).map(([r, xs]) =>
+      xs.map((c) => `<circle cx="${(c * cell + cell / 2).toFixed(1)}" cy="${(r * cell + cell / 2).toFixed(1)}" r="1.85" fill="${dotFill}"/>`).join("")
+    ).join("");
     const activePts = [];
-    regionRows.forEach((r) => {
+    (regionRows || []).forEach((r) => {
       const hit = hubs.find((h) => h.match.test(r.label));
       if (hit && !activePts.find((p) => p.key === hit.key)) {
-        activePts.push({ ...hit, count: r.count, label: r.label });
+        const [px, py] = proj(hit.lon, hit.lat);
+        activePts.push({ ...hit, x: px, y: py, count: r.count, label: r.label });
       }
     });
     const pts = activePts.length ? activePts : [
-      { key: "istanbul", x: 248, y: 66, count: 0, label: "TR" },
-      { key: "europe", x: 214, y: 55, count: 0, label: "EU" },
-      { key: "mena", x: 282, y: 92, count: 0, label: "MENA" },
+      { key: "tr", x: proj(29.0, 41.0)[0], y: proj(29.0, 41.0)[1], count: 0, label: "TR" },
+      { key: "eu", x: proj(13.4, 52.5)[0], y: proj(13.4, 52.5)[1], count: 0, label: "EU" },
+      { key: "mena", x: proj(55.3, 25.2)[0], y: proj(55.3, 25.2)[1], count: 0, label: "MENA" },
     ];
     const lines = pts.length > 1
-      ? pts.slice(1).map((p) => `<line x1="${pts[0].x}" y1="${pts[0].y}" x2="${p.x}" y2="${p.y}" stroke="${lineStroke}" stroke-width="1" stroke-dasharray="3 3"/>`).join("")
+      ? pts.slice(1).map((p) => `<path d="M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)} Q${((pts[0].x + p.x) / 2).toFixed(1)},${(Math.min(pts[0].y, p.y) - 18).toFixed(1)} ${p.x.toFixed(1)},${p.y.toFixed(1)}" fill="none" stroke="${lineStroke}" stroke-width="1.2" stroke-dasharray="3 3"/>`).join("")
       : "";
-    const markers = pts.map((p) => `
-      <circle cx="${p.x}" cy="${p.y}" r="${p.count > 0 ? 11 : 7}" fill="${ringHalo}"/>
-      <circle cx="${p.x}" cy="${p.y}" r="${p.count > 0 ? 4.5 : 3.2}" fill="${ringFill}" stroke="${isDark ? "#22272d" : "#ffffff"}" stroke-width="1.5"><title>${esc(p.label)}${p.count ? `: ${p.count}` : ""}</title></circle>
-    `).join("");
-    return `<svg class="vz-map-svg" viewBox="0 0 420 175" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Region map">
-      <g fill="${landFill}">
-        <path d="M28,36 L82,28 L128,38 L138,58 L118,86 L96,94 L72,82 L54,96 L38,78 L24,58 Z"/>
-        <path d="M104,104 L132,108 L142,130 L128,162 L112,158 L100,132 Z"/>
-        <path d="M192,38 L242,30 L262,48 L248,66 L220,68 L194,60 Z"/>
-        <path d="M196,76 L246,74 L268,94 L258,136 L236,154 L216,134 L204,104 Z"/>
-        <path d="M254,32 L348,28 L384,54 L362,88 L322,96 L286,98 L266,76 L252,58 Z"/>
-        <path d="M336,118 L374,116 L386,142 L362,154 L334,142 Z"/>
-      </g>
+    const markers = pts.map((p) => {
+      const rad = p.count > 0 ? Math.min(13, 7 + Math.sqrt(p.count) * 2.2) : 6.5;
+      return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${rad.toFixed(1)}" fill="${ringHalo}"/>` +
+        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.count > 0 ? 4.2 : 3}" fill="${ringFill}" stroke="${isDark ? "#181c22" : "#eaf2fd"}" stroke-width="1.4"><title>${esc(p.label)}${p.count ? `: ${p.count}` : ""}</title></circle>`;
+    }).join("");
+    return `<svg class="vz-map-svg" viewBox="0 0 ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World map distribution">
+      <g>${dotCircles}</g>
       ${lines}
       ${markers}
     </svg>`;
@@ -4313,7 +4329,7 @@
   }
 
   // ── 9. SEO, GEO & Connected Own-Website Open-Source SEO Tracker ────
-  function renderSeo(root) {
+  function renderSeoTrackerPanel(root) {
     const isTr = currentLang() === "tr";
     const defUrl = defaultSiteDomain();
     const s = state.lastSeoData;
@@ -4326,7 +4342,7 @@
         if (state.seoSites.length && !state.seoActiveSiteId) {
           state.seoActiveSiteId = state.seoSites[0].id;
         }
-        if (state.view === "seo") renderSeo(root);
+        if (state.view === "seo" && (state.seoTab || "tracker") === "tracker") renderSeoTrackerPanel(root);
       } catch (_e) {
         state.seoSites = [];
       }
@@ -4489,7 +4505,7 @@
         state.seoSites = res.sites || [];
         if (res.site) state.seoActiveSiteId = res.site.id;
         showToast(isTr ? `${res.site ? res.site.domain : u} SEO takibine bağlandı.` : (res.message || "Website connected."), "success");
-        renderSeo(root);
+        renderSeoTrackerPanel(root);
       } catch (err) {
         showToast(err.message, true);
       }
@@ -4504,7 +4520,7 @@
           state.seoActiveSiteId = sid;
           state.seoLastSiteAudit = res.result;
           showToast(res.message || (isTr ? "SEO taraması tamamlandı." : "Audit complete."), "success");
-          renderSeo(root);
+          renderSeoTrackerPanel(root);
         } catch (err) {
           showToast(err.message, true);
         }
@@ -4519,7 +4535,7 @@
           state.seoActiveSiteId = sid;
           state.seoLastSiteAudit = { audit: hist[0] || null, history: hist };
           if (!hist.length) showToast(isTr ? "Bu site için henüz kayıtlı denetim yok; 'Şimdi Denetle' ile başlatın." : "No audits yet; click 'Run Audit' first.");
-          renderSeo(root);
+          renderSeoTrackerPanel(root);
         } catch (err) {
           showToast(err.message, true);
         }
@@ -4532,7 +4548,7 @@
           const res = await apiPost("/api/seo/sites/delete", { id: sid });
           state.seoSites = res.sites || [];
           if (state.seoActiveSiteId === sid) state.seoLastSiteAudit = null;
-          renderSeo(root);
+          renderSeoTrackerPanel(root);
         } catch (err) {
           showToast(err.message, true);
         }
@@ -4549,11 +4565,417 @@
         ]);
         state.lastSeoData = seoRes.data;
         state.lastGeoData = geoRes.data;
-        renderSeo(root);
+        renderSeoTrackerPanel(root);
       } catch (e) {
         showToast(e.message, true);
       }
     };
+  }
+
+  function _buildGscAreaChartSvg(dates, isTr, isDark) {
+    if (!dates || !dates.length) return `<div class="empty-box">${isTr ? "Zaman serisi grafiği için 'Dates.csv' içe aktarın veya GSC API bağlantısı ile veri çekin." : "Import Dates.csv or fetch via GSC API to plot clicks & impressions over time."}</div>`;
+    const W = 720, H = 220, padL = 44, padR = 44, padT = 16, padB = 30;
+    const pW = W - padL - padR, pH = H - padT - padB;
+    const maxClicks = Math.max(1, ...dates.map((d) => Number(d.clicks || 0)));
+    const maxImpr = Math.max(1, ...dates.map((d) => Number(d.impressions || 0)));
+    const step = dates.length > 1 ? pW / (dates.length - 1) : pW;
+    const cPts = dates.map((d, i) => [padL + (dates.length > 1 ? i * step : pW / 2), padT + pH - (Number(d.clicks || 0) / maxClicks) * pH]);
+    const iPts = dates.map((d, i) => [padL + (dates.length > 1 ? i * step : pW / 2), padT + pH - (Number(d.impressions || 0) / maxImpr) * pH]);
+    const cLine = cPts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+    const cArea = `${cLine} L${cPts[cPts.length - 1][0].toFixed(1)},${padT + pH} L${cPts[0][0].toFixed(1)},${padT + pH} Z`;
+    const iLine = iPts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+    const gridCol = isDark ? "rgba(255,255,255,0.06)" : "#e2eaf5";
+    const axisCol = isDark ? "#94a2b4" : "#64748b";
+    const grid = [0, 0.5, 1].map((f) => {
+      const y = padT + pH * (1 - f);
+      return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${gridCol}" stroke-dasharray="3 3"/>` +
+        `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="${axisCol}">${Math.round(maxClicks * f)}</text>` +
+        `<text x="${W - padR + 6}" y="${(y + 3).toFixed(1)}" text-anchor="start" font-size="10" fill="${axisCol}">${Math.round(maxImpr * f)}</text>`;
+    }).join("");
+    const lblStep = Math.max(1, Math.ceil(dates.length / 8));
+    const xLbls = dates.map((d, i) => (i % lblStep === 0 || i === dates.length - 1)
+      ? `<text x="${cPts[i][0].toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="${axisCol}">${esc(String(d.key).slice(5))}</text>` : ""
+    ).join("");
+    const dots = dates.map((d, i) => `<circle cx="${cPts[i][0].toFixed(1)}" cy="${cPts[i][1].toFixed(1)}" r="2.8" fill="#15c0ff"><title>${esc(d.key)} · ${d.clicks} ${isTr ? "tıklama" : "clicks"} · ${d.impressions} ${isTr ? "gösterim" : "impr."} · TO %${d.ctr}</title></circle>`).join("");
+    return `<svg class="gsc-chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Search Console clicks and impressions">
+      <defs>
+        <linearGradient id="gscAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0166f7" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#15c0ff" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      ${grid}
+      <path d="${cArea}" fill="url(#gscAreaGrad)"/>
+      <path d="${iLine}" fill="none" stroke="${isDark ? "#bac6ea" : "#64748b"}" stroke-width="1.6" stroke-dasharray="4 3"/>
+      <path d="${cLine}" fill="none" stroke="#0166f7" stroke-width="2.2"/>
+      ${dots}
+      ${xLbls}
+    </svg>
+    <div class="db-chart-legend" style="margin-top:6px">
+      <span><span class="db-leg-swatch" style="background:#0166f7"></span>${isTr ? "Tıklamalar (Sol Eksen)" : "Clicks (Left Axis)"}</span>
+      <span><span class="db-leg-swatch" style="background:${isDark ? "#bac6ea" : "#64748b"}"></span>${isTr ? "Gösterimler (Sağ Eksen)" : "Impressions (Right Axis)"}</span>
+    </div>`;
+  }
+
+  function _buildTrendLineSvg(series, isTr, isDark) {
+    if (!series || !series.length) return `<div class="empty-box">${isTr ? "Google Trends eğrisi şu an alınamadı (hız sınırı veya yetersiz arama verisi); önerilen anahtar kelimeler aşağıda listelendi." : "Google Trends curve unavailable right now (rate-limit or low volume); live keyword ideas are listed below."}</div>`;
+    const W = 720, H = 190, padL = 34, padR = 32, padT = 16, padB = 28;
+    const pW = W - padL - padR, pH = H - padT - padB;
+    const step = series.length > 1 ? pW / (series.length - 1) : pW;
+    const pts = series.map((p, i) => [padL + (series.length > 1 ? i * step : pW / 2), padT + pH - (Math.max(0, Math.min(100, Number(p.score || 0))) / 100) * pH]);
+    const lineD = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+    const areaD = `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${padT + pH} L${pts[0][0].toFixed(1)},${padT + pH} Z`;
+    const gridCol = isDark ? "rgba(255,255,255,0.06)" : "#e2eaf5";
+    const axisCol = isDark ? "#94a2b4" : "#64748b";
+    const grid = [0, 50, 100].map((v) => {
+      const y = padT + pH * (1 - v / 100);
+      return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${gridCol}" stroke-dasharray="3 3"/>` +
+        `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="${axisCol}">${v}</text>`;
+    }).join("");
+    const xStep = Math.max(1, Math.ceil(series.length / 8));
+    const xLbls = series.map((p, i) => (i % xStep === 0 || i === series.length - 1)
+      ? `<text x="${pts[i][0].toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="${axisCol}">${esc(String(p.date).slice(0, 7))}</text>` : ""
+    ).join("");
+    const dots = series.map((p, i) => `<circle cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="2.8" fill="#15c0ff"><title>${esc(p.date)}: ${p.score}/100</title></circle>`).join("");
+    return `<svg class="kw-trend-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="12-month Google Trends curve">
+      <defs>
+        <linearGradient id="kwAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0b9fff" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#0166f7" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      ${grid}
+      <path d="${areaD}" fill="url(#kwAreaGrad)"/>
+      <path d="${lineD}" fill="none" stroke="#0b9fff" stroke-width="2.2"/>
+      ${dots}
+      ${xLbls}
+    </svg>`;
+  }
+
+  function renderSeoGscPanel(root) {
+    const isTr = currentLang() === "tr";
+    const isDark = state.theme === "dark";
+    const loadGsc = async (propUrl = "") => {
+      try {
+        state.gscData = await apiGet(`/api/gsc/summary${propUrl ? `?property_url=${encodeURIComponent(propUrl)}` : ""}`);
+        if (state.view === "seo" && state.seoTab === "gsc") renderSeoGscPanel(root);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    };
+    if (!state.gscData) {
+      state.gscData = { properties: [], active_property: "", config: {}, summary: { clicks: 0, impressions: 0, avg_ctr: 0, avg_position: 0, last_import: "" }, dates: [], queries: [], pages: [], countries: [], devices: [] };
+      loadGsc();
+    }
+    const g = state.gscData;
+    const cfg = g.config || {};
+    const sm = g.summary || {};
+    const dim = state.gscDim || "queries";
+    const dimMap = {
+      queries: { label: isTr ? "Sorgular" : "Queries", rows: g.queries || [] },
+      pages: { label: isTr ? "Sayfalar" : "Pages", rows: g.pages || [] },
+      countries: { label: isTr ? "Ülkeler" : "Countries", rows: g.countries || [] },
+      devices: { label: isTr ? "Cihazlar" : "Devices", rows: g.devices || [] },
+    };
+    const activeRows = (dimMap[dim] && dimMap[dim].rows) || [];
+    const qFilt = (state.gscSearch || "").trim().toLowerCase();
+    const shownRows = qFilt ? activeRows.filter((r) => String(r.key || "").toLowerCase().includes(qFilt)) : activeRows;
+
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <h3 class="card-title">${isTr ? "Google Search Console Bağlantısı & Veri Aktarımı" : "Google Search Console Connection & Import"}</h3>
+            <p class="status-note" style="margin-top:2px">${isTr ? "OAuth 2.0 Bearer token ile doğrudan GSC API'den tıklama/gösterim verisi çekin veya Search Console'dan indirdiğiniz CSV dosyalarını (TR/EN) doğrudan yükleyin." : "Pull live Search Analytics via OAuth Bearer token or import real Search Console CSV exports (EN/TR)."}</p>
+          </div>
+          ${g.active_property ? `<a class="btn btn-secondary btn-sm" href="/api/gsc/export.csv?property_url=${encodeURIComponent(g.active_property)}">${isTr ? "CSV Dışa Aktar" : "Export CSV"}</a>` : ""}
+        </div>
+        <div class="form-grid">
+          <label>${isTr ? "Search Console Mülkü (Property URL)" : "Property URL"}
+            <input id="gscPropInput" type="text" value="${esc(cfg.property_url || g.active_property || "")}" placeholder="sc-domain:sirketiniz.com veya https://sirketiniz.com/" />
+          </label>
+          <label>${isTr ? "OAuth 2.0 Access Token (webmasters.readonly)" : "OAuth 2.0 Access Token"}
+            <input id="gscTokenInput" type="password" value="" placeholder="${cfg.has_token ? (isTr ? `Kayıtlı (${cfg.token_hint}) — yenilemek için girin` : `Saved (${cfg.token_hint}) — enter to replace`) : "ya29.a0..."}" autocomplete="off" />
+          </label>
+          <label>${isTr ? "Tarih Aralığı" : "Date Range"}
+            <select id="gscDaysSel">
+              <option value="7">7 ${isTr ? "Gün" : "Days"}</option>
+              <option value="28" selected>28 ${isTr ? "Gün" : "Days"}</option>
+              <option value="90">90 ${isTr ? "Gün" : "Days"}</option>
+              <option value="180">180 ${isTr ? "Gün" : "Days"}</option>
+            </select>
+          </label>
+        </div>
+        <div class="toolbar-row" style="margin-top:10px;flex-wrap:wrap">
+          <button id="gscSaveBtn" type="button" class="btn btn-secondary btn-sm">${isTr ? "Ayarları Kaydet" : "Save Config"}</button>
+          <button id="gscFetchBtn" type="button" class="btn btn-primary btn-sm">${isTr ? "API'den Verileri Çek" : "Fetch Live Data"}</button>
+          <label class="btn btn-teal btn-sm" style="cursor:pointer;margin:0">
+            ${isTr ? "GSC CSV Dosyası Yükle" : "Import GSC CSV"}
+            <input id="gscCsvFile" type="file" accept=".csv,.tsv,.txt" hidden />
+          </label>
+          ${g.properties.length > 1 ? `<select id="gscPropSwitch" style="margin-left:auto">${g.properties.map((p) => `<option value="${esc(p)}" ${p === g.active_property ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>` : ""}
+        </div>
+      </div>
+
+      <div class="db-kpi-grid" style="margin-bottom:14px">
+        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Toplam Tıklama" : "Total Clicks"}</div><div class="vz-kpi-val">${Number(sm.clicks || 0).toLocaleString(isTr ? "tr-TR" : "en-US")}</div><div class="vz-kpi-meta">${esc(g.active_property || "-")}</div></div><span class="vz-kpi-circle c-indigo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span></div>
+        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Toplam Gösterim" : "Total Impressions"}</div><div class="vz-kpi-val">${Number(sm.impressions || 0).toLocaleString(isTr ? "tr-TR" : "en-US")}</div><div class="vz-kpi-meta">${sm.row_count || 0} ${isTr ? "kayıt" : "rows"}</div></div><span class="vz-kpi-circle c-cyan"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span></div>
+        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Ortalama TO (CTR)" : "Avg. CTR"}</div><div class="vz-kpi-val">%${Number(sm.avg_ctr || 0).toFixed(2)}</div><div class="vz-kpi-meta">${isTr ? "tıklama oranı" : "click-through"}</div></div><span class="vz-kpi-circle c-violet"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span></div>
+        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Ortalama Konum" : "Avg. Position"}</div><div class="vz-kpi-val">${Number(sm.avg_position || 0).toFixed(1)}</div><div class="vz-kpi-meta">${sm.last_import ? esc(sm.last_import.slice(0, 16)) : "-"}</div></div><span class="vz-kpi-circle c-steel"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><h3 class="card-title">${isTr ? "Tıklamalar & Gösterimler Grafiği" : "Clicks & Impressions Over Time"}</h3></div>
+        ${_buildGscAreaChartSvg(g.dates || [], isTr, isDark)}
+      </div>
+
+      <div class="card">
+        <div class="card-head" style="flex-wrap:wrap;gap:8px">
+          <div class="gsc-dim-tabs">
+            ${Object.entries(dimMap).map(([dk, dv]) => `<button type="button" class="gsc-dim-btn ${dim === dk ? "active" : ""}" data-gscdim="${dk}">${esc(dv.label)} (${dv.rows.length})</button>`).join("")}
+          </div>
+          <input id="gscSearchInp" type="search" value="${esc(state.gscSearch || "")}" placeholder="${isTr ? "Tabloda filtrele..." : "Filter table..."}" style="min-width:190px;max-width:260px" />
+        </div>
+        <div class="table-wrap">
+          <table class="op-table">
+            <thead><tr><th>${esc(dimMap[dim].label)}</th><th>${isTr ? "Tıklama" : "Clicks"}</th><th>${isTr ? "Gösterim" : "Impressions"}</th><th>TO / CTR</th><th>${isTr ? "Konum" : "Position"}</th></tr></thead>
+            <tbody>
+              ${shownRows.length
+                ? shownRows.map((r) => `<tr><td><strong>${esc(r.key)}</strong></td><td style="font-variant-numeric:tabular-nums">${r.clicks}</td><td style="font-variant-numeric:tabular-nums">${r.impressions}</td><td style="font-variant-numeric:tabular-nums">%${Number(r.ctr || 0).toFixed(2)}</td><td style="font-variant-numeric:tabular-nums">${Number(r.position || 0).toFixed(1)}</td></tr>`).join("")
+                : `<tr><td colspan="5">${isTr ? "Henüz veri yok. Yukarıdan Search Console API ile çekin veya CSV yükleyin." : "No data yet. Fetch from Search Console API or import a CSV above."}</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    $("gscSaveBtn").onclick = async () => {
+      try {
+        const res = await apiPost("/api/gsc/config", { property_url: $("gscPropInput").value.trim(), access_token: $("gscTokenInput").value.trim() });
+        state.gscData.config = res.config;
+        showToast(isTr ? "Search Console ayarları yerel olarak kaydedildi." : res.message, "success");
+        renderSeoGscPanel(root);
+      } catch (e) { showToast(e.message, true); }
+    };
+    $("gscFetchBtn").onclick = async () => {
+      const btn = $("gscFetchBtn");
+      btn.disabled = true;
+      try {
+        const res = await apiPost("/api/gsc/fetch", {
+          property_url: $("gscPropInput").value.trim(),
+          access_token: $("gscTokenInput").value.trim(),
+          days: Number($("gscDaysSel").value || 28),
+        });
+        state.gscData = res.summary;
+        showToast(res.message || "OK", "success");
+        renderSeoGscPanel(root);
+      } catch (e) {
+        showToast(e.message, true);
+      } finally { btn.disabled = false; }
+    };
+    $("gscCsvFile").onchange = async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const res = await apiPost("/api/gsc/import-csv", {
+          property_url: $("gscPropInput").value.trim() || "imported-site",
+          filename: file.name,
+          raw_csv: text,
+        });
+        state.gscData = res.summary;
+        showToast(res.message || "CSV imported.", "success");
+        renderSeoGscPanel(root);
+      } catch (e) { showToast(e.message, true); }
+    };
+    if ($("gscPropSwitch")) $("gscPropSwitch").onchange = (ev) => loadGsc(ev.target.value);
+    root.querySelectorAll("[data-gscdim]").forEach((b) => {
+      b.onclick = () => { state.gscDim = b.dataset.gscdim; renderSeoGscPanel(root); };
+    });
+    $("gscSearchInp").oninput = (ev) => {
+      state.gscSearch = ev.target.value;
+      const tbody = root.querySelector(".op-table tbody");
+      const f = state.gscSearch.trim().toLowerCase();
+      const rows = f ? activeRows.filter((r) => String(r.key || "").toLowerCase().includes(f)) : activeRows;
+      if (tbody) tbody.innerHTML = rows.length
+        ? rows.map((r) => `<tr><td><strong>${esc(r.key)}</strong></td><td style="font-variant-numeric:tabular-nums">${r.clicks}</td><td style="font-variant-numeric:tabular-nums">${r.impressions}</td><td style="font-variant-numeric:tabular-nums">%${Number(r.ctr || 0).toFixed(2)}</td><td style="font-variant-numeric:tabular-nums">${Number(r.position || 0).toFixed(1)}</td></tr>`).join("")
+        : `<tr><td colspan="5">${isTr ? "Eşleşen kayıt yok." : "No matching rows."}</td></tr>`;
+    };
+  }
+
+  function renderSeoKeywordPanel(root) {
+    const isTr = currentLang() === "tr";
+    const isDark = state.theme === "dark";
+    const loadPlans = async () => {
+      try {
+        const res = await apiGet("/api/keywords/plans");
+        state.kwPlans = res.plans || [];
+        if (!state.kwActive && state.kwPlans.length) state.kwActive = state.kwPlans[0];
+        if (state.view === "seo" && state.seoTab === "keywords") renderSeoKeywordPanel(root);
+      } catch (_e) { state.kwPlans = []; }
+    };
+    if (!state.kwPlans) {
+      state.kwPlans = [];
+      loadPlans();
+    }
+    const cur = state.kwActive || null;
+    const kws = (cur && cur.keywords) || [];
+    const intentFilt = state.kwIntentFilter || "all";
+    const shownKws = intentFilt === "all" ? kws : kws.filter((k) => k.intent === intentFilt);
+    const cnt = (cur && cur.counts) || { total: 0, transactional: 0, commercial: 0, informational: 0 };
+    const tot = Math.max(1, cnt.total || 0);
+    const trendLbl = {
+      rising: isTr ? "Yükselişte" : "Rising",
+      steady: isTr ? "Durağan" : "Steady",
+      falling: isTr ? "Düşüşte" : "Falling",
+      rate_limited: isTr ? "Trends hız sınırı (429)" : "Trends rate limited (429)",
+      unavailable: isTr ? "Trends geçici kapalı" : "Trends unavailable",
+      no_data: isTr ? "Yeterli trend verisi yok" : "Insufficient trend data",
+    };
+    const intentTr = (it) => it === "transactional" ? (isTr ? "Satın Alma / İşlemsel" : "Transactional") : (it === "commercial" ? (isTr ? "Ticari Kıyas" : "Commercial") : (isTr ? "Bilgi Arama" : "Informational"));
+
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <h3 class="card-title">${isTr ? "Gelişmiş SEO Anahtar Kelime & Trend Planlayıcı" : "Advanced SEO Keyword & Trend Planner"}</h3>
+            <p class="status-note" style="margin-top:2px">${isTr ? "Gerçek Google Autocomplete sorgu genişletme + Google Trends 12 aylık ilgi eğrisi + arama niyeti sınıflandırması (sahte arama hacmi üretilmez)." : "Real Google Suggest expansion + 12-month Google Trends curve + intent classification (no fabricated volumes)."}</p>
+          </div>
+          ${cur && cur.id ? `<a class="btn btn-secondary btn-sm" href="/api/keywords/export.csv?plan_id=${cur.id}">${isTr ? "CSV İndir" : "Export CSV"}</a>` : ""}
+        </div>
+        <div class="toolbar-row" style="flex-wrap:wrap">
+          <input id="kwSeedInp" type="text" value="${esc(cur ? cur.seed : "")}" placeholder="${isTr ? "Örn. endüstriyel havalandırma, cnc işleme..." : "e.g. modular office, industrial hvac..."}" style="flex:1;min-width:240px" />
+          <select id="kwRegionSel">
+            <option value="TR:tr">${isTr ? "Türkiye (TR)" : "Turkey (TR)"}</option>
+            <option value="US:en">United States (EN)</option>
+            <option value="DE:de">Germany (DE)</option>
+            <option value="GB:en">United Kingdom (EN)</option>
+            <option value="FR:fr">France (FR)</option>
+            <option value="AE:en">UAE (EN)</option>
+          </select>
+          <button id="kwRunBtn" type="button" class="btn btn-primary">${isTr ? "Fikir & Trend Ara" : "Find Ideas & Trends"}</button>
+        </div>
+      </div>
+
+      ${cur ? `
+        <div class="grid-2" style="margin-bottom:14px">
+          <div class="card">
+            <div class="card-head">
+              <h4 class="card-title">${isTr ? `12 Aylık Trend Eğrisi: "${esc(cur.seed)}"` : `12-Month Trend Curve: "${esc(cur.seed)}"`}</h4>
+              <span class="badge badge-info">${esc(trendLbl[cur.trend_status] || cur.trend_status || "-")}</span>
+            </div>
+            ${_buildTrendLineSvg(cur.trend_series || [], isTr, isDark)}
+            ${(cur.rising_queries || []).length ? `<div class="chip-list" style="margin-top:8px">${cur.rising_queries.map((rq) => `<span class="data-chip">↑ ${esc(rq.query)} (${esc(rq.growth)})</span>`).join("")}</div>` : ""}
+          </div>
+          <div class="card">
+            <h4 class="card-title">${isTr ? "Arama Niyeti Dağılımı" : "Search Intent Mix"} (${cnt.total || 0})</h4>
+            <div class="kw-intent-bar">
+              <div style="width:${((cnt.transactional || 0) / tot * 100).toFixed(1)}%;background:#0166f7"></div>
+              <div style="width:${((cnt.commercial || 0) / tot * 100).toFixed(1)}%;background:#15c0ff"></div>
+              <div style="width:${((cnt.informational || 0) / tot * 100).toFixed(1)}%;background:#94a3b8"></div>
+            </div>
+            <div class="kv-list">
+              <div class="kv-key">${intentTr("transactional")}</div><div class="kv-val"><strong>${cnt.transactional || 0}</strong></div>
+              <div class="kv-key">${intentTr("commercial")}</div><div class="kv-val"><strong>${cnt.commercial || 0}</strong></div>
+              <div class="kv-key">${intentTr("informational")}</div><div class="kv-val"><strong>${cnt.informational || 0}</strong></div>
+            </div>
+            <div class="approval-meta" style="margin-top:10px">${isTr ? "Not: Google Trends göreli ilgi (0-100) gösterir; kesin aylık hacim yerine gerçek öneri ve yükseliş verisi kullanılır." : "Note: Google Trends reports relative interest (0-100) alongside real Suggest & rising queries."}</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <h4 class="card-title">${isTr ? "Anahtar Kelime Fikirleri & İçerik Planı" : "Keyword Ideas & Content Plan"}</h4>
+            <div class="gsc-dim-tabs">
+              <button type="button" class="gsc-dim-btn ${intentFilt === "all" ? "active" : ""}" data-kwint="all">${isTr ? "Tümü" : "All"} (${cnt.total || 0})</button>
+              <button type="button" class="gsc-dim-btn ${intentFilt === "transactional" ? "active" : ""}" data-kwint="transactional">${intentTr("transactional")}</button>
+              <button type="button" class="gsc-dim-btn ${intentFilt === "commercial" ? "active" : ""}" data-kwint="commercial">${intentTr("commercial")}</button>
+              <button type="button" class="gsc-dim-btn ${intentFilt === "informational" ? "active" : ""}" data-kwint="informational">${intentTr("informational")}</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:380px;overflow:auto">
+            <table class="op-table">
+              <thead><tr><th>${isTr ? "Anahtar Kelime" : "Keyword"}</th><th>${isTr ? "Niyet" : "Intent"}</th><th>${isTr ? "Tür" : "Type"}</th><th>${isTr ? "Kaynak" : "Source"}</th><th>${isTr ? "İçerik Önerisi" : "Content Angle"}</th></tr></thead>
+              <tbody>
+                ${shownKws.map((k) => `<tr><td><strong>${esc(k.keyword)}</strong></td><td><span class="intent-pill ${esc(k.intent)}">${esc(intentTr(k.intent))}</span></td><td>${k.tail === "long" ? (isTr ? "Uzun Kuyruk" : "Long-Tail") : (isTr ? "Kısa" : "Head")}</td><td class="approval-meta">${esc(k.source)}</td><td>${esc(k.content_angle)}</td></tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : `<div class="empty-box" style="margin-bottom:14px">${isTr ? "Yukarıya bir ana kelime yazıp 'Fikir & Trend Ara' butonuna tıklayarak gerçek Google önerileri ve 12 aylık trend eğrisi oluşturun." : "Enter a seed keyword above and click 'Find Ideas & Trends' to generate real suggestions and 12-month trend data."}</div>`}
+
+      ${(state.kwPlans || []).length ? `
+        <div class="card">
+          <h4 class="card-title" style="margin-bottom:8px">${isTr ? "Kayıtlı Kelime Planları" : "Saved Keyword Plans"}</h4>
+          <div class="table-wrap">
+            <table class="op-table">
+              <thead><tr><th>${isTr ? "Ana Kelime" : "Seed"}</th><th>${isTr ? "Bölge" : "Region"}</th><th>${isTr ? "Fikir" : "Ideas"}</th><th>${isTr ? "Trend" : "Trend"}</th><th>${isTr ? "Tarih" : "Created"}</th><th></th></tr></thead>
+              <tbody>
+                ${state.kwPlans.map((p) => `<tr><td><strong>${esc(p.seed)}</strong></td><td>${esc(p.country)}/${esc(p.lang)}</td><td>${(p.counts && p.counts.total) || 0}</td><td>${esc(trendLbl[p.trend_status] || p.trend_status || "-")}</td><td>${esc(p.created_at)}</td><td><button type="button" class="btn btn-secondary btn-sm kw-load-btn" data-id="${p.id}">${isTr ? "Aç" : "Open"}</button> <button type="button" class="btn btn-danger btn-sm kw-del-btn" data-id="${p.id}">${isTr ? "Sil" : "Delete"}</button></td></tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : ""}
+    `;
+
+    $("kwRunBtn").onclick = async () => {
+      const seed = $("kwSeedInp").value.trim();
+      if (!seed) return showToast(isTr ? "Lütfen bir anahtar kelime girin." : "Enter a seed keyword.", true);
+      const [cc, ll] = ($("kwRegionSel").value || "TR:tr").split(":");
+      const btn = $("kwRunBtn");
+      btn.disabled = true;
+      showToast(isTr ? "Google Suggest ve Trends verisi taranıyor..." : "Fetching Google Suggest & Trends...");
+      try {
+        const res = await apiPost("/api/keywords/research", { seed, country: cc, lang: ll, include_trends: true });
+        state.kwActive = { ...res, id: res.plan_id };
+        state.kwPlans = res.plans || state.kwPlans;
+        state.kwIntentFilter = "all";
+        showToast(isTr ? `${res.counts.total} gerçek anahtar kelime fikri bulundu.` : `Found ${res.counts.total} real keyword ideas.`, "success");
+        renderSeoKeywordPanel(root);
+      } catch (e) {
+        showToast(e.message, true);
+      } finally { btn.disabled = false; }
+    };
+    root.querySelectorAll("[data-kwint]").forEach((b) => {
+      b.onclick = () => { state.kwIntentFilter = b.dataset.kwint; renderSeoKeywordPanel(root); };
+    });
+    root.querySelectorAll(".kw-load-btn").forEach((b) => {
+      b.onclick = () => {
+        const p = (state.kwPlans || []).find((x) => String(x.id) === b.dataset.id);
+        if (p) { state.kwActive = p; state.kwIntentFilter = "all"; renderSeoKeywordPanel(root); }
+      };
+    });
+    root.querySelectorAll(".kw-del-btn").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const res = await apiPost("/api/keywords/delete", { id: Number(b.dataset.id) });
+          state.kwPlans = res.plans || [];
+          if (state.kwActive && String(state.kwActive.id) === b.dataset.id) state.kwActive = state.kwPlans[0] || null;
+          renderSeoKeywordPanel(root);
+        } catch (e) { showToast(e.message, true); }
+      };
+    });
+  }
+
+  function renderSeo(root) {
+    const isTr = currentLang() === "tr";
+    const tab = state.seoTab || "tracker";
+    root.innerHTML = `
+      <div class="seo-tabs-bar" role="tablist">
+        <button type="button" class="seo-tab-btn ${tab === "tracker" ? "active" : ""}" data-seotab="tracker">${isTr ? "Site Takibi & GEO" : "Site Tracker & GEO"}</button>
+        <button type="button" class="seo-tab-btn ${tab === "gsc" ? "active" : ""}" data-seotab="gsc">Google Search Console</button>
+        <button type="button" class="seo-tab-btn ${tab === "keywords" ? "active" : ""}" data-seotab="keywords">${isTr ? "Anahtar Kelime Planlayıcı" : "Keyword Planner"}</button>
+      </div>
+      <div id="seoTabPanel"></div>
+    `;
+    root.querySelectorAll("[data-seotab]").forEach((b) => {
+      b.onclick = () => { state.seoTab = b.dataset.seotab; renderSeo(root); };
+    });
+    const host = $("seoTabPanel");
+    if (tab === "gsc") renderSeoGscPanel(host);
+    else if (tab === "keywords") renderSeoKeywordPanel(host);
+    else renderSeoTrackerPanel(host);
   }
 
   // ── 10. Company Compare (Global CRM Pickers + Technical Analysis) ──

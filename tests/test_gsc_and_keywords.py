@@ -1,0 +1,117 @@
+"""Unit & HTTP tests for Google Search Console analytics and SEO Keyword Planner."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+import src.core.paths as paths_mod
+from src.database.db_core import Database
+from src.services.gsc_service import (
+    export_gsc_csv,
+    get_gsc_dashboard_summary,
+    parse_gsc_csv_import,
+    save_gsc_rows,
+)
+from src.services.keyword_planner import (
+    classify_intent,
+    delete_keyword_plan,
+    export_keyword_plan_csv,
+    list_keyword_plans,
+)
+from src.web.server import Findix24Server
+
+
+class TestGscAndKeywords(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self._orig = paths_mod.get_data_path
+        tmp_dir = self._tmp.name
+        paths_mod.get_data_path = lambda rel="": os.path.join(tmp_dir, rel)
+        self.db = Database(os.path.join(tmp_dir, "test_seo.db"))
+        self.srv = Findix24Server(target_db=self.db)
+
+    def tearDown(self) -> None:
+        self.srv.stop()
+        paths_mod.get_data_path = self._orig
+        self._tmp.cleanup()
+
+    def test_gsc_csv_parsing_en_and_tr_and_aggregation(self) -> None:
+        en_csv = "Top queries,Clicks,Impressions,CTR,Position\ncnc machine,120,2400,5.0%,4.2\nmodular office,80,1000,0.08,2.5\n"
+        dim, rows = parse_gsc_csv_import(en_csv, "Queries.csv")
+        self.assertEqual(dim, "query")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["clicks"], 120)
+        self.assertAlmostEqual(rows[1]["ctr"], 8.0, places=1)
+
+        tr_csv = "Tarih;Tıklamalar;Gösterimler;TO;Konum\n2026-12-01;45;900;%5,00;6,4\n2026-12-02;55;1100;%5,00;5,2\n"
+        dim_tr, rows_tr = parse_gsc_csv_import(tr_csv, "Tarih.csv")
+        self.assertEqual(dim_tr, "date")
+        self.assertEqual(rows_tr[1]["clicks"], 55)
+        self.assertAlmostEqual(rows_tr[0]["position"], 6.4, places=1)
+
+        save_gsc_rows(self.db, "sc-domain:acme.example", rows, source="csv")
+        save_gsc_rows(self.db, "sc-domain:acme.example", rows_tr, source="csv")
+        summary = get_gsc_dashboard_summary(self.db, "sc-domain:acme.example")
+        self.assertEqual(summary["summary"]["clicks"], 100)
+        self.assertEqual(summary["summary"]["impressions"], 2000)
+        self.assertEqual(len(summary["queries"]), 2)
+        self.assertEqual(len(summary["dates"]), 2)
+        csv_out = export_gsc_csv(self.db, "sc-domain:acme.example")
+        self.assertIn("cnc machine", csv_out)
+
+    def test_gsc_api_fetch_and_http_import(self) -> None:
+        fake_resp = MagicMock(status_code=200, text="{}")
+        fake_resp.json.return_value = {
+            "rows": [{"keys": ["2026-12-10"], "clicks": 32, "impressions": 640, "ctr": 0.05, "position": 3.8}]
+        }
+        with patch("requests.post", return_value=fake_resp):
+            code, body = self.srv.handle_post("/api/gsc/fetch", {
+                "property_url": "https://acme.example/",
+                "access_token": "ya29.fake-token",
+                "days": 14,
+            })
+            self.assertEqual(code, 200)
+            self.assertTrue(body["ok"])
+            self.assertGreaterEqual(body["saved_rows"], 5)
+
+        fake_401 = MagicMock(status_code=401, text="Unauthorized")
+        with patch("requests.post", return_value=fake_401):
+            ec, eb = self.srv.handle_post("/api/gsc/fetch", {"property_url": "https://acme.example/", "access_token": "bad"})
+            self.assertEqual(ec, 400)
+            self.assertFalse(eb["ok"])
+            self.assertIn("401", eb["error"])
+
+    def test_keyword_planner_research_persistence_and_csv(self) -> None:
+        self.assertEqual(classify_intent("cnc işleme fiyatı", "tr")[0], "transactional")
+        self.assertEqual(classify_intent("en iyi hvac firma", "tr")[0], "commercial")
+        self.assertEqual(classify_intent("what is seo geo", "en")[0], "informational")
+
+        fake_sug = MagicMock(status_code=200)
+        fake_sug.json.return_value = ["cnc", ["cnc işleme nedir", "cnc işleme fiyat", "en iyi cnc firması"]]
+        with patch("requests.get", return_value=fake_sug), \
+             patch("src.services.keyword_planner._fetch_pytrends", return_value=([{"date": "2026-06-01", "score": 60}, {"date": "2026-12-01", "score": 85}], [{"query": "5 eksen cnc", "growth": "+180%"}], "rising")):
+            code, res = self.srv.handle_post("/api/keywords/research", {
+                "seed": "cnc işleme",
+                "country": "TR",
+                "lang": "tr",
+                "include_trends": True,
+            })
+            self.assertEqual(code, 200)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["trend_status"], "rising")
+            self.assertGreaterEqual(res["counts"]["total"], 4)
+            pid = res["plan_id"]
+
+        plans = list_keyword_plans(self.db)
+        self.assertEqual(len(plans), 1)
+        csv_txt = export_keyword_plan_csv(self.db, pid)
+        self.assertIn("5 eksen cnc", csv_txt)
+        self.assertTrue(delete_keyword_plan(self.db, pid))
+        self.assertEqual(len(list_keyword_plans(self.db)), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

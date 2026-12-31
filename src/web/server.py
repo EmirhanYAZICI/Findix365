@@ -68,6 +68,22 @@ from src.services.quote_pdf import generate_quote_pdf
 from src.services.erp_module import ErpModule
 from src.services.ai_assistant import OperationalAIAssistant
 from src.services.seo_tracker import SeoSiteTracker
+from src.services.gsc_service import (
+    export_gsc_csv,
+    fetch_gsc_search_analytics,
+    get_gsc_config,
+    get_gsc_dashboard_summary,
+    parse_gsc_csv_import,
+    save_gsc_config,
+    save_gsc_rows,
+)
+from src.services.keyword_planner import (
+    delete_keyword_plan,
+    expand_keyword_ideas,
+    export_keyword_plan_csv,
+    list_keyword_plans,
+    save_keyword_plan,
+)
 from src.services.scraper import (
     GoogleMapsScraper,
     fetch_html_limited,
@@ -499,6 +515,8 @@ class Findix24Server:
                         self._serve_file(static_dir / "styles.css", "text/css; charset=utf-8", start_t=t0)
                     elif path == "/i18n.js":
                         self._serve_file(static_dir / "i18n.js", "application/javascript; charset=utf-8", start_t=t0)
+                    elif path == "/world_dots.js":
+                        self._serve_file(static_dir / "world_dots.js", "application/javascript; charset=utf-8", start_t=t0)
                     elif path == "/app.js":
                         self._serve_file(static_dir / "app.js", "application/javascript; charset=utf-8", start_t=t0)
                     elif path in (
@@ -602,6 +620,27 @@ class Findix24Server:
                     elif path == "/api/seo/sites/history":
                         sid = app_config._safe_int(query.get("site_id", [0])[0], 0)
                         self._send_json(200, {"history": server_ref.seo_tracker.get_history(sid, limit=25)}, start_t=t0)
+                    elif path == "/api/gsc/summary":
+                        prop_q = query.get("property_url", [""])[0]
+                        self._send_json(200, get_gsc_dashboard_summary(server_ref.db, property_url=prop_q), start_t=t0)
+                    elif path == "/api/gsc/export.csv":
+                        prop_q = query.get("property_url", [""])[0]
+                        raw_csv = export_gsc_csv(server_ref.db, property_url=prop_q).encode("utf-8-sig")
+                        self._send_bytes(
+                            200, "text/csv; charset=utf-8", raw_csv,
+                            {"Content-Disposition": 'attachment; filename="findix365_gsc_report.csv"'},
+                            start_t=t0,
+                        )
+                    elif path == "/api/keywords/plans":
+                        self._send_json(200, {"plans": list_keyword_plans(server_ref.db, limit=30)}, start_t=t0)
+                    elif path == "/api/keywords/export.csv":
+                        pid = app_config._safe_int(query.get("plan_id", [0])[0], 0) or None
+                        raw_csv = export_keyword_plan_csv(server_ref.db, plan_id=pid).encode("utf-8-sig")
+                        self._send_bytes(
+                            200, "text/csv; charset=utf-8", raw_csv,
+                            {"Content-Disposition": 'attachment; filename="findix365_keyword_plan.csv"'},
+                            start_t=t0,
+                        )
                     elif path == "/api/leads/timeline":
                         bname = query.get("business_name", [""])[0]
                         self._send_json(200, {"timeline": server_ref.db.get_timeline(bname)}, start_t=t0)
@@ -4051,6 +4090,73 @@ class Findix24Server:
                 sid = app_config._safe_int(body.get("site_id"), 0) or None
                 ok, msg, res = self.seo_tracker.run_audit(site_id=sid, url=str(body.get("url") or ""), company=app_config.ACTIVE_COMPANY)
                 return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg, "result": res, "sites": self.seo_tracker.list_sites()}
+
+        # --- Google Search Console (GSC) Analytics (/api/gsc/*) ---
+        if path.startswith("/api/gsc/"):
+            if path == "/api/gsc/config":
+                if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                    return 403, {"ok": False, "error": "Admin role required to update Search Console settings."}
+                cfg = save_gsc_config(
+                    property_url=str(body.get("property_url") or ""),
+                    access_token=str(body.get("access_token") or ""),
+                )
+                return 200, {"ok": True, "config": cfg, "message": "Google Search Console settings saved locally."}
+            if path == "/api/gsc/fetch":
+                prop = str(body.get("property_url") or get_gsc_config().get("property_url") or "").strip()
+                tok = str(body.get("access_token") or "").strip()
+                days = app_config._safe_int(body.get("days"), 28)
+                ok, msg, res = fetch_gsc_search_analytics(prop, access_token=tok, days=days)
+                if not ok:
+                    return 400, {"ok": False, "error": msg, "message": msg}
+                saved = save_gsc_rows(
+                    self.db,
+                    property_url=res["property_url"],
+                    rows=res["rows"],
+                    date_start=res["date_start"],
+                    date_end=res["date_end"],
+                    source="api",
+                )
+                return 200, {
+                    "ok": True,
+                    "message": msg,
+                    "saved_rows": saved,
+                    "summary": get_gsc_dashboard_summary(self.db, property_url=res["property_url"]),
+                }
+            if path == "/api/gsc/import-csv":
+                prop = str(body.get("property_url") or get_gsc_config().get("property_url") or "imported-site").strip()
+                raw_csv = str(body.get("raw_csv") or "")
+                fname = str(body.get("filename") or "")
+                dim, rows = parse_gsc_csv_import(raw_csv, filename_hint=fname)
+                if not rows:
+                    return 400, {"ok": False, "error": "No valid Search Console CSV rows found. Export Queries/Dates/Pages CSV from Google Search Console."}
+                saved = save_gsc_rows(self.db, property_url=prop, rows=rows, source="csv")
+                return 200, {
+                    "ok": True,
+                    "dimension": dim,
+                    "saved_rows": saved,
+                    "message": f"Imported {saved} Search Console '{dim}' rows for {prop}.",
+                    "summary": get_gsc_dashboard_summary(self.db, property_url=prop),
+                }
+
+        # --- SEO Keyword Idea & Trend Planner (/api/keywords/*) ---
+        if path.startswith("/api/keywords/"):
+            if path == "/api/keywords/research":
+                seed = str(body.get("seed") or "").strip()
+                cc = str(body.get("country") or "TR").strip().upper()
+                ll = str(body.get("lang") or "tr").strip().lower()
+                with_trends = bool(body.get("include_trends", True))
+                res = expand_keyword_ideas(seed=seed, country=cc, lang=ll, include_trends=with_trends)
+                if not res.get("ok"):
+                    return 400, res
+                pid = save_keyword_plan(self.db, res)
+                res["plan_id"] = pid
+                res["plans"] = list_keyword_plans(self.db, limit=30)
+                return 200, res
+            if path == "/api/keywords/delete":
+                pid = app_config._safe_int(body.get("id"), 0)
+                if not pid or not delete_keyword_plan(self.db, pid):
+                    return 404, {"ok": False, "error": "Keyword plan not found."}
+                return 200, {"ok": True, "plans": list_keyword_plans(self.db, limit=30)}
 
         return 404, {"error": f"Unknown POST endpoint: {path}"}
 
