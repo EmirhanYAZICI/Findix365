@@ -71,6 +71,51 @@ class WhatsAppService:
     """Build a pre-filled WhatsApp Web compose URL ready to pick a team group."""
     return f"https://api.whatsapp.com/send?text={urllib.parse.quote(message)}"
 
+  def build_task_announcement(self, task: dict, company_name: str = "", lang: str = "tr") -> str:
+    """Format a structured emoji-free WhatsApp message for a detailed calendar task/event."""
+    comp = (company_name or task.get("company") or active_profile().get("display_name") or "Findix365").strip()
+    is_tr = str(lang or "tr").lower().startswith("tr")
+    type_labels = (
+      {"task": "Görev", "call": "Arama", "meeting": "Toplantı", "email": "E-posta", "visit": "Saha Ziyareti", "whatsapp": "WhatsApp"}
+      if is_tr
+      else {"task": "Task", "call": "Call", "meeting": "Meeting", "email": "Email", "visit": "Site Visit", "whatsapp": "WhatsApp"}
+    )
+    a_type = type_labels.get(str(task.get("activity_type") or "task"), "Plan")
+    lines = [f"[{comp} | {a_type}] {task.get('title', '').strip()}"]
+    dt_line = str(task.get("due_date") or "").strip()
+    st = str(task.get("start_time") or "").strip()
+    et = str(task.get("end_time") or "").strip()
+    if st and et:
+      dt_line = f"{dt_line} ({st} - {et})".strip()
+    elif st:
+      dt_line = f"{dt_line} ({st})".strip()
+    if dt_line:
+      lines.append(f"{'Tarih' if is_tr else 'Date'}: {dt_line}")
+    if task.get("priority"):
+      lines.append(f"{'Öncelik' if is_tr else 'Priority'}: {task.get('priority')}")
+    if task.get("owner_user"):
+      lines.append(f"{'Sorumlu' if is_tr else 'Owner'}: @{str(task.get('owner_user')).lstrip('@')}")
+    if task.get("group_name"):
+      lines.append(f"{'Ekip / Grup' if is_tr else 'Group'}: #{task.get('group_name')}")
+    if task.get("lead_name"):
+      lines.append(f"{'Müşteri' if is_tr else 'Lead'}: {task.get('lead_name')}")
+    if task.get("participants"):
+      lines.append(f"{'Katılımcılar' if is_tr else 'Participants'}: {task.get('participants')}")
+    if task.get("location"):
+      lines.append(f"{'Konum' if is_tr else 'Location'}: {task.get('location')}")
+    if task.get("meeting_url"):
+      lines.append(f"{'Toplantı Linki' if is_tr else 'Meeting URL'}: {task.get('meeting_url')}")
+    rem = int(task.get("reminder_minutes") or 0)
+    if rem > 0:
+      lines.append(f"{'Hatırlatıcı' if is_tr else 'Reminder'}: {rem} {'dk önce' if is_tr else 'min before'}")
+    rec = str(task.get("recurrence") or "none")
+    if rec != "none":
+      lines.append(f"{'Tekrar' if is_tr else 'Repeat'}: {rec}")
+    if task.get("note"):
+      lines.append("")
+      lines.append(str(task.get("note")).strip())
+    return "\n".join(lines).strip()
+
   def build_group_announcement(
     self,
     channel_name: str,
