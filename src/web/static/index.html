@@ -242,8 +242,29 @@
       </div>
       <div id="authSeatBanner" class="int-status-strip" style="display:none"></div>
       <div class="segmented" style="margin-bottom:12px">
-        <button type="button" id="authTabLogin" class="active" data-i18n="dlg_auth_tab_login">Giriş Yap</button>
+        <button type="button" id="authTabOtp" data-i18n="dlg_auth_tab_otp">E-posta Doğrulama</button>
+        <button type="button" id="authTabLogin" class="active" data-i18n="dlg_auth_tab_login">Şifreli Giriş</button>
         <button type="button" id="authTabRegister" data-i18n="dlg_auth_tab_reg">Yeni Kullanıcı</button>
+      </div>
+      <div id="authOtpWrap" class="auth-otp-panel" style="display:none">
+        <label class="full-label">
+          <span data-i18n="dlg_otp_email_lbl">Yetkili İş E-postanız *</span>
+          <div style="display:flex;gap:6px">
+            <input id="auOtpEmail" type="email" autocomplete="email" data-i18n-placeholder="dlg_otp_email_ph" placeholder="isim@sirketiniz.com" style="flex:1" />
+            <button id="btnOtpSendCode" class="btn btn-teal btn-sm" type="button" data-i18n="dlg_otp_send">Kod Gönder</button>
+          </div>
+        </label>
+        <p id="auOtpStatus" class="status-note" style="display:none;margin:6px 0"></p>
+        <div class="form-grid" style="margin-top:8px">
+          <label>
+            <span data-i18n="dlg_otp_code_lbl">6 Haneli Doğrulama Kodu *</span>
+            <input id="auOtpCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" class="otp-code-input" />
+          </label>
+          <label>
+            <span data-i18n="dlg_otp_pw_lbl">Şifre Belirle (İsteğe Bağlı)</span>
+            <input id="auOtpNewPass" type="password" minlength="6" autocomplete="new-password" data-i18n-placeholder="dlg_auth_pass_ph" placeholder="En az 6 karakter" />
+          </label>
+        </div>
       </div>
       <div id="authFields" class="form-grid">
         <label>
