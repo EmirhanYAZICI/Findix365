@@ -205,65 +205,40 @@
     },
   ];
 
+  const WORKSPACE_TABS = [
+    { id: "dashboard", labelKey: "sub_summary", label: "Executive Summary", target: "dashboard" },
+    { id: "assistant", labelKey: "sub_assistant", label: "AI Copilot", target: "assistant" },
+    { id: "team", labelKey: "sub_team", label: "Team Chat", target: "team" },
+    { id: "crm", labelKey: "sub_crm", label: "CRM Pipeline", target: "crm" },
+    { id: "tasks", labelKey: "sub_tasks", label: "Follow-Up Tasks", target: "tasks" },
+  ];
+  const OUTREACH_TABS = [
+    { id: "mail", labelKey: "sub_composer", label: "Campaign Studio", target: "mail" },
+    { id: "queue", labelKey: "sub_drip", label: "Drip Queue & IMAP", target: "queue" },
+  ];
+  const INTEL_TABS = [
+    { id: "seo", labelKey: "sub_seo", label: "SEO & Site Tracker", target: "seo" },
+    { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
+    { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
+    { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
+    { id: "chat", labelKey: "sub_chat", label: "AI Site Chat", target: "chat" },
+  ];
   const VIEW_SUBTABS = {
-    dashboard: [
-      { id: "overview", labelKey: "sub_summary", label: "Executive Summary", target: "dashboard" },
-      { id: "assistant", labelKey: "sub_assistant", label: "AI Copilot", target: "assistant" },
-      { id: "team", labelKey: "sub_team", label: "Team Chat", target: "team" },
-      { id: "crm", labelKey: "sub_crm", label: "CRM Pipeline", target: "crm" },
-      { id: "tasks", labelKey: "sub_tasks", label: "Follow-Up Tasks", target: "tasks" },
-    ],
-    assistant: [
-      { id: "assistant", labelKey: "sub_assistant", label: "AI Copilot", target: "assistant" },
-      { id: "overview", labelKey: "sub_summary", label: "Executive Summary", target: "dashboard" },
-      { id: "tasks", labelKey: "sub_tasks", label: "Follow-Up Tasks", target: "tasks" },
-      { id: "crm", labelKey: "sub_crm", label: "CRM Pipeline", target: "crm" },
-    ],
-    team: [
-      { id: "team", labelKey: "sub_channels_dispatch", label: "Channels & Dispatch", target: "team" },
-      { id: "tasks", labelKey: "sub_tasks", label: "Follow-Up Tasks", target: "tasks" },
-      { id: "crm", labelKey: "sub_crm", label: "CRM Pipeline", target: "crm" },
-    ],
-    inventory: [
-      { id: "stock", labelKey: "sub_inv_stock", label: "Stock & Custom Fields", action: () => setInvTab("stock") },
-      { id: "channels", labelKey: "sub_inv_channels", label: "Websites & Marketplaces", action: () => setInvTab("channels") },
-      { id: "logo", labelKey: "sub_inv_logo", label: "Logo ERP Bridge", action: () => setInvTab("logo") },
-      { id: "ledger", labelKey: "sub_inv_ledger", label: "Movement Ledger", action: () => setInvTab("ledger") },
-    ],
-    crm: [
-      { id: "kanban", labelKey: "sub_kanban", label: "Kanban Board", action: () => setCrmMode("kanban") },
-      { id: "table", labelKey: "sub_list", label: "List View", action: () => setCrmMode("table") },
-      { id: "queue", labelKey: "sub_queue", label: "Outbox Queue", target: "queue" },
-    ],
-    mail: [
-      { id: "composer", labelKey: "sub_composer", label: "Campaign Studio", target: "mail" },
-      { id: "queue", labelKey: "sub_drip", label: "Drip Queue & IMAP", target: "queue" },
-    ],
-    seo: [
-      { id: "seo", labelKey: "sub_seo", label: "SEO & Site Tracker", target: "seo" },
-      { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
-      { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
-      { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
-      { id: "chat", labelKey: "sub_chat", label: "AI Site Chat", target: "chat" },
-    ],
-    compare: [
-      { id: "seo", labelKey: "sub_seo", label: "SEO & Site Tracker", target: "seo" },
-      { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
-      { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
-      { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
-    ],
-    domain: [
-      { id: "seo", labelKey: "sub_seo", label: "SEO & Site Tracker", target: "seo" },
-      { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
-      { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
-      { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
-    ],
-    competitors: [
-      { id: "seo", labelKey: "sub_seo", label: "SEO & Site Tracker", target: "seo" },
-      { id: "compare", labelKey: "sub_compare", label: "Company Compare", target: "compare" },
-      { id: "domain", labelKey: "sub_domain", label: "Domain & Traffic", target: "domain" },
-      { id: "competitors", labelKey: "sub_competitors", label: "Regional Competitors", target: "competitors" },
-    ],
+    dashboard: WORKSPACE_TABS,
+    assistant: WORKSPACE_TABS,
+    team: WORKSPACE_TABS,
+    crm: WORKSPACE_TABS,
+    tasks: WORKSPACE_TABS,
+    quotes: WORKSPACE_TABS,
+    erp: WORKSPACE_TABS,
+    inventory: WORKSPACE_TABS,
+    mail: OUTREACH_TABS,
+    queue: OUTREACH_TABS,
+    seo: INTEL_TABS,
+    compare: INTEL_TABS,
+    domain: INTEL_TABS,
+    competitors: INTEL_TABS,
+    chat: INTEL_TABS,
   };
 
   function getHubCategories() {
@@ -787,8 +762,6 @@
     tabsBox.innerHTML = tabs
       .map((t, idx) => {
         const isActive =
-          (state.view === "crm" && t.id === state.crmMode) ||
-          (state.view === "inventory" && t.id === state.invTab) ||
           (t.target && t.target === state.view) ||
           (!t.target && !t.action && idx === 0);
         const tabLabel = t.labelKey ? tr(t.labelKey, t.label) : t.label;
@@ -1807,7 +1780,7 @@
         <div class="hub-cats">
           ${cats.map(
             (cat) => `<button type="button" class="hub-cat-pill ${cat.id === activeCat.id ? "active" : ""}" data-hubcat="${cat.id}">
-              <span class="hub-icon-plain" style="color:${cat.id === activeCat.id ? "#ffffff" : cat.color}">${hubSvg(cat.id, 19)}</span>
+              <span class="hub-icon-plain">${hubSvg(cat.id, 19)}</span>
               <span class="hub-cat-title"><strong>${esc(cat.title)}</strong></span>
               <span class="hub-chevron">&rsaquo;</span>
             </button>`
@@ -1816,7 +1789,7 @@
         </div>
         <div class="hub-detail">
           <div class="hub-detail-head">
-            <span class="hub-icon-plain hub-detail-icon" style="color:${activeCat.color}">${hubSvg(activeCat.id, 24)}</span>
+            <span class="hub-icon-plain hub-detail-icon">${hubSvg(activeCat.id, 24)}</span>
             <h2 class="hub-detail-title">${esc(activeCat.title)}</h2>
           </div>
           <p class="hub-detail-sub">${esc(activeCat.desc)}</p>
@@ -7359,6 +7332,30 @@
     const overlay = $("tourOverlay");
     if (!overlay || !state.tourActive || !steps.length) return;
     const step = steps[state.tourIndex] || steps[0];
+    const sh = $("appShell");
+
+    // Ensure target view & collapsed sidebar groups are visible before measuring rect
+    if (step.target === "#dbCalendarCard" && state.view !== "dashboard") {
+      navigate("dashboard");
+      requestAnimationFrame(() => positionTourStep());
+      return;
+    }
+    if (step.target === "#fxSubNavTabs" && !(VIEW_SUBTABS[state.view] || []).length) {
+      navigate("dashboard");
+      requestAnimationFrame(() => positionTourStep());
+      return;
+    }
+    if (sh && (step.target.startsWith("[data-nav=") || step.target === "#companySwitch" || step.target === "#btnNavOpenMap")) {
+      if (sh.classList.contains("nav-collapsed")) {
+        sh.classList.remove("nav-collapsed");
+        renderSidebar();
+      }
+      if (!state.navShowAll && /seo|compare|domain|competitors|chat|integrations|settings/.test(step.target)) {
+        state.navShowAll = true;
+        renderSidebar();
+      }
+    }
+
     const target = document.querySelector(step.target);
     const hl = $("tourHighlight");
     const pop = $("tourPopover");
@@ -7373,43 +7370,47 @@
       .join("");
 
     if (target) {
-      target.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+      target.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
       const rect = target.getBoundingClientRect();
-      const pad = 6;
-      hl.style.display = "block";
-      hl.style.top = `${Math.max(4, rect.top - pad)}px`;
-      hl.style.left = `${Math.max(4, rect.left - pad)}px`;
-      hl.style.width = `${Math.min(window.innerWidth - 8, rect.width + pad * 2)}px`;
-      hl.style.height = `${Math.min(window.innerHeight - 8, rect.height + pad * 2)}px`;
+      if (rect.width > 0 && rect.height > 0) {
+        const pad = 6;
+        hl.style.display = "block";
+        hl.style.top = `${Math.max(4, Math.round(rect.top - pad))}px`;
+        hl.style.left = `${Math.max(4, Math.round(rect.left - pad))}px`;
+        hl.style.width = `${Math.min(window.innerWidth - 8, Math.round(rect.width + pad * 2))}px`;
+        hl.style.height = `${Math.min(window.innerHeight - 8, Math.round(rect.height + pad * 2))}px`;
 
-      const popW = Math.min(340, window.innerWidth - 28);
-      const popH = 205;
-      let top = rect.bottom + 16;
-      let left = rect.left;
-      if (top + popH > window.innerHeight - 16) {
-        top = Math.max(16, rect.top - popH - 16);
+        const popW = Math.min(350, window.innerWidth - 28);
+        const popH = Math.max(185, pop.offsetHeight || 195);
+        let top = rect.bottom + 14;
+        let left = rect.left;
+        const inSidebar = Boolean(target.closest && target.closest(".bx-sidebar"));
+        if (inSidebar && rect.right + popW + 24 < window.innerWidth) {
+          left = rect.right + 16;
+          top = Math.max(16, Math.min(window.innerHeight - popH - 16, rect.top - 10));
+        } else if (top + popH > window.innerHeight - 16) {
+          top = Math.max(16, rect.top - popH - 14);
+        }
+        left = Math.max(14, Math.min(window.innerWidth - popW - 14, Math.round(left)));
+        top = Math.max(14, Math.min(window.innerHeight - popH - 14, Math.round(top)));
+        pop.style.top = `${top}px`;
+        pop.style.left = `${left}px`;
+        return;
       }
-      if (rect.right + popW + 24 < window.innerWidth && rect.left < 240 && rect.top > 90) {
-        left = rect.right + 14;
-        top = Math.max(16, Math.min(window.innerHeight - popH - 16, rect.top));
-      }
-      left = Math.max(14, Math.min(window.innerWidth - popW - 14, left));
-      pop.style.top = `${top}px`;
-      pop.style.left = `${left}px`;
-    } else {
-      hl.style.display = "none";
-      pop.style.top = "50%";
-      pop.style.left = "calc(50% - 170px)";
     }
+    hl.style.display = "none";
+    pop.style.top = "50%";
+    pop.style.left = "calc(50% - 170px)";
   }
 
   function startTour(idx) {
     const steps = getTourSteps();
     if (!steps.length) return;
+    if (state.view !== "dashboard") navigate("dashboard");
     state.tourIndex = Math.max(0, Math.min(idx || 0, steps.length - 1));
     state.tourActive = true;
     $("tourOverlay").hidden = false;
-    positionTourStep();
+    requestAnimationFrame(() => positionTourStep());
   }
 
   async function finishTour(markCompleted) {
