@@ -3564,26 +3564,35 @@
             <button id="stManageOpsBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("settings_manage_ops", "Sign In / Add Operator"))}</button>
             <button id="stProPlanBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("plan_upgrade_btn", "Upgrade / License"))}</button>
             <button id="stToggleLockBtn" class="btn btn-secondary btn-sm" type="button">${esc(auth.auth_required ? tr("settings_toggle_lock_off", "Disable Login Lock") : tr("settings_toggle_lock_on", "Enable Login Lock"))}</button>
+            <button id="stRegModeBtn" class="btn btn-secondary btn-sm" type="button">${auth.registration_mode === "admin_only" ? (isTr ? "Kayıt: Sadece Admin" : "Signup: Admin Only") : (isTr ? "Kayıt: Açık" : "Signup: Open")}</button>
             ${auth.signed_in_user ? `<button id="stSignOutBtn" class="btn btn-danger btn-sm" type="button">${esc(tr("settings_sign_out", "Sign Out"))} (${esc(auth.signed_in_user.username)})</button>` : ""}
           </div>
           ${(auth.users || []).length ? `
+            <div class="table-wrap">
             <table class="op-table">
-              <thead><tr><th>${isTr ? "Kullanıcı" : "Operator"}</th><th>${isTr ? "Departman" : "Dept"}</th><th>${isTr ? "Rol" : "Role"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead>
+              <thead><tr><th>${isTr ? "Kullanıcı" : "Operator"}</th><th>${isTr ? "Departman" : "Dept"}</th><th>${isTr ? "Rol" : "Role"}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "Yönetim" : "Admin Actions"}</th></tr></thead>
               <tbody>
                 ${(auth.users || []).map((u) => {
                   const active = u.is_active !== 0;
+                  const isAdm = u.role === "admin";
                   return `<tr>
                     <td><strong>${esc(u.display_name || u.username)}</strong><br/><span class="approval-meta">@${esc(u.username)}</span></td>
                     <td>${esc(u.department || "General")}</td>
-                    <td><span class="badge ${u.role === "admin" ? "badge-info" : "badge-muted"}">${esc(u.role || "member")}</span></td>
+                    <td><span class="badge ${isAdm ? "badge-info" : "badge-muted"}">${isAdm ? (isTr ? "Yönetici" : "Admin") : (isTr ? "Çalışan" : "Member")}</span></td>
                     <td><span class="badge ${active ? "badge-ok" : "badge-danger"}">${active ? (isTr ? "Aktif" : "Active") : (isTr ? "Pasif" : "Inactive")}</span></td>
                     <td>
-                      <button type="button" class="btn btn-secondary btn-sm op-toggle-btn" data-user="${esc(u.username)}" data-next="${active ? "0" : "1"}">${active ? (isTr ? "Pasifleştir" : "Disable") : (isTr ? "Aktifleştir" : "Enable")}</button>
+                      <div style="display:flex;gap:4px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-secondary btn-sm op-role-btn" data-user="${esc(u.username)}" data-next="${isAdm ? "member" : "admin"}">${isAdm ? (isTr ? "Üye Yap" : "Demote") : (isTr ? "Admin Yap" : "Make Admin")}</button>
+                        <button type="button" class="btn btn-secondary btn-sm op-reset-btn" data-user="${esc(u.username)}">${isTr ? "Şifre" : "Reset PW"}</button>
+                        <button type="button" class="btn btn-secondary btn-sm op-toggle-btn" data-user="${esc(u.username)}" data-next="${active ? "0" : "1"}">${active ? (isTr ? "Pasifleştir" : "Disable") : (isTr ? "Aktifleştir" : "Enable")}</button>
+                        <button type="button" class="btn btn-danger btn-sm op-del-btn" data-user="${esc(u.username)}">${isTr ? "Sil" : "Del"}</button>
+                      </div>
                     </td>
                   </tr>`;
                 }).join("")}
               </tbody>
-            </table>` : `<div class="empty-box" style="margin-top:8px">${isTr ? "Henüz çalışan hesabı oluşturulmadı. İlk oluşturulan hesap Yönetici (Admin) olur." : "No operators yet. First created account becomes Admin."}</div>`}
+            </table>
+            </div>` : `<div class="empty-box" style="margin-top:8px">${isTr ? "Henüz çalışan hesabı oluşturulmadı. İlk oluşturulan hesap Yönetici (Admin) olur." : "No operators yet. First created account becomes Admin."}</div>`}
           ${
             (auth.users || []).length
               ? `<div class="form-grid" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
@@ -3620,6 +3629,56 @@
         $("proPlanDialog").showModal();
       };
     }
+    if ($("stRegModeBtn")) {
+      $("stRegModeBtn").onclick = async () => {
+        const nextMode = auth.registration_mode === "admin_only" ? "open" : "admin_only";
+        try {
+          const res = await apiPost("/api/auth/registration-mode", { mode: nextMode });
+          state.bootstrap.auth = res.auth;
+          showToast(nextMode === "admin_only" ? (isTr ? "Kayıt modu: Sadece Yönetici ekleyebilir." : "Signup restricted to admins.") : (isTr ? "Kayıt modu: Açık kayıt." : "Open signup enabled."), "success");
+          renderSettings(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    }
+    root.querySelectorAll(".op-role-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await apiPost("/api/operators/role", { username: btn.dataset.user, role: btn.dataset.next });
+          state.bootstrap.auth = res.auth;
+          showToast(res.message || "Rol güncellendi.", "success");
+          updateChrome();
+          renderSettings(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    });
+    root.querySelectorAll(".op-reset-btn").forEach((btn) => {
+      btn.onclick = () => {
+        state.resetPwTarget = btn.dataset.user;
+        $("resetPwTitle").textContent = isTr ? `Şifre Sıfırla: @${btn.dataset.user}` : `Reset Password: @${btn.dataset.user}`;
+        $("resetPwInput").value = "";
+        $("resetPwFeedback").style.display = "none";
+        $("resetPwDialog").showModal();
+      };
+    });
+    root.querySelectorAll(".op-del-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const u = btn.dataset.user;
+        if (!window.confirm(isTr ? `@${u} hesabını kalıcı olarak silmek istiyor musunuz?` : `Delete operator @${u} permanently?`)) return;
+        try {
+          const res = await apiPost("/api/operators/delete", { username: u });
+          state.bootstrap.auth = res.auth;
+          showToast(res.message || "Kullanıcı silindi.", "success");
+          updateChrome();
+          renderSettings(root);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    });
     root.querySelectorAll(".op-toggle-btn").forEach((btn) => {
       btn.onclick = async () => {
         try {
@@ -3978,15 +4037,23 @@
   }
 
   function openAuthModal(mode, locked) {
+    const isTr = currentLang() === "tr";
     state.authMode = mode === "register" ? "register" : "login";
     const isReg = state.authMode === "register";
+    const auth = (state.bootstrap && state.bootstrap.auth) || {};
+    const plan = auth.plan || { seats_used: 0, seat_limit: 5, tier: "free" };
     $("authTabLogin").classList.toggle("active", !isReg);
     $("authTabRegister").classList.toggle("active", isReg);
     $("auDispWrap").style.display = isReg ? "flex" : "none";
     $("auMailWrap").style.display = isReg ? "flex" : "none";
     if ($("auPhoneWrap")) $("auPhoneWrap").style.display = isReg ? "flex" : "none";
     if ($("auDeptWrap")) $("auDeptWrap").style.display = isReg ? "flex" : "none";
-    $("authSubmitBtn").textContent = isReg ? "Create Operator" : "Sign In";
+    if ($("auRoleWrap")) $("auRoleWrap").style.display = isReg ? "flex" : "none";
+    if ($("authSeatBanner")) {
+      $("authSeatBanner").style.display = isReg ? "flex" : "none";
+      $("authSeatBanner").innerHTML = `<span>${isTr ? "Koltuk Durumu:" : "Seats:"} <strong>${plan.seats_used || 0} / ${plan.seat_limit || 5}</strong></span><span>${plan.tier === "pro" ? "Pro" : (isTr ? "Ücretsiz (Maks 5)" : "Free (Max 5)")}</span>`;
+    }
+    $("authSubmitBtn").textContent = isReg ? (isTr ? "Kullanıcı Oluştur" : "Create Operator") : (isTr ? "Giriş Yap" : "Sign In");
     $("btnCloseAuth").style.display = locked ? "none" : "inline-flex";
     $("authErrorMsg").style.display = "none";
     if (!$("authDialog").open) {
@@ -4113,6 +4180,22 @@
     $("btnCloseDrawer").onclick = closeDrawer;
     $("drawerBackdrop").onclick = closeDrawer;
 
+    if ($("btnCloseResetPw")) $("btnCloseResetPw").onclick = () => $("resetPwDialog").close();
+    if ($("resetPwForm")) {
+      $("resetPwForm").onsubmit = async (ev) => {
+        ev.preventDefault();
+        const fb = $("resetPwFeedback");
+        try {
+          const res = await apiPost("/api/operators/reset-password", { username: state.resetPwTarget, new_password: $("resetPwInput").value });
+          $("resetPwDialog").close();
+          showToast(res.message || "Şifre sıfırlandı.", "success");
+        } catch (err) {
+          fb.style.display = "block";
+          fb.style.color = "var(--bx-danger)";
+          fb.textContent = err.message;
+        }
+      };
+    }
     $("authTabLogin").onclick = () => openAuthModal("login", $("btnCloseAuth").style.display === "none");
     $("authTabRegister").onclick = () => openAuthModal("register", $("btnCloseAuth").style.display === "none");
     $("btnCloseAuth").onclick = () => $("authDialog").close();
@@ -4129,6 +4212,7 @@
           email: $("auEmail").value,
           phone: $("auPhone") ? $("auPhone").value : "",
           department: $("auDepartment") ? $("auDepartment").value : "General",
+          role: $("auRole") ? $("auRole").value : "member",
         });
         state.bootstrap = res.bootstrap;
         $("authForm").reset();

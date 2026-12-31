@@ -1008,6 +1008,53 @@ class WebWorkstationTests(unittest.TestCase):
         self.assertTrue(res_de["ok"])
         self.assertAlmostEqual(res_de["lat"], 48.14, delta=0.2)
 
+    def test_admin_roles_delete_registration_mode_and_bruteforce_guard(self):
+        import urllib.error
+
+        ok_a, _, adm = self.db.create_user("rootadm", "AdminPass1!", role="admin")
+        self.assertTrue(ok_a)
+        ok_m, _, mem = self.db.create_user("worker1", "WorkPass1!", role="member")
+        self.assertTrue(ok_m)
+
+        # Last active admin cannot be demoted or deleted
+        ok_dem, _, _ = self.db.set_user_role("rootadm", "member")
+        self.assertFalse(ok_dem)
+        ok_del, _ = self.db.delete_user("rootadm")
+        self.assertFalse(ok_del)
+
+        # Promote worker1 -> admin, then demote & delete cleanly
+        res_role = self._post_json("/api/operators/role", {"username": "worker1", "role": "admin"})
+        self.assertEqual(res_role["user"]["role"], "admin")
+        res_del = self._post_json("/api/operators/delete", {"username": "worker1"})
+        self.assertTrue(res_del["ok"])
+
+        # Switch registration_mode -> admin_only blocks unauthenticated registration with 403
+        res_rm = self._post_json("/api/auth/registration-mode", {"mode": "admin_only"})
+        self.assertEqual(res_rm["registration_mode"], "admin_only")
+        req_unauth = urllib.request.Request(
+            self.base + "/api/auth/register",
+            data=json.dumps({"username": "intruder", "password": "BadPassword1!"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req_unauth, timeout=5)
+        self.assertEqual(ctx.exception.code, 403)
+        ctx.exception.close()
+
+        # Brute-force guard returns 429 after 5 failed login attempts
+        for expected_code in (401, 401, 401, 401, 401, 429):
+            req_bad = urllib.request.Request(
+                self.base + "/api/auth/login",
+                data=json.dumps({"username": "rootadm", "password": "WrongPassword!"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as lctx:
+                urllib.request.urlopen(req_bad, timeout=5)
+            self.assertEqual(lctx.exception.code, expected_code)
+            lctx.exception.close()
+
 
 if __name__ == "__main__":
     unittest.main()
