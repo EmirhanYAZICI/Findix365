@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import base64
+import gc
+import hashlib
 import html as html_lib
+import io
 import json
 import mimetypes
 import os
@@ -12,6 +15,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from collections import OrderedDict
 from datetime import datetime
 from http import cookies
 from http.server import BaseHTTPRequestHandler
@@ -23,6 +27,7 @@ from src.web.http_perf import (
     TTLCache,
     accepts_gzip,
     etag_matches,
+    get_process_memory_mb,
     maybe_gzip,
 )
 
@@ -152,6 +157,75 @@ def _svg_monogram_logo(company_name: str, color: str = "#0f4fb8") -> bytes:
     return svg.encode("utf-8")
 
 
+def _optimize_logo_bytes(img_bytes: bytes, ext: str, max_px: int = 384) -> tuple[bytes, str, dict]:
+    """Strip metadata, resize raster logos to <=384px, and compress cleanly to keep RAM/disk tiny."""
+    orig_bytes = len(img_bytes)
+    if ext == ".svg":
+        txt = img_bytes.decode("utf-8", errors="ignore")
+        if re.search(
+            r"<\s*script\b|javascript\s*:|on[a-z]+\s*=|<\s*foreignObject\b|<\s*iframe\b",
+            txt,
+            flags=re.IGNORECASE,
+        ):
+            raise ValueError("SVG logo contains disallowed active script or event attributes.")
+        # Compact SVG comments & redundant whitespace safely
+        txt = re.sub(r"<!--.*?-->", "", txt, flags=re.DOTALL)
+        txt = re.sub(r">\s+<", "><", txt).strip()
+        out = txt.encode("utf-8")
+        return out, ".svg", {
+            "orig_bytes": orig_bytes,
+            "saved_bytes": len(out),
+            "width": 0,
+            "height": 0,
+            "format": "SVG",
+            "saved_pct": round(max(0.0, (1.0 - len(out) / max(1, orig_bytes)) * 100.0), 1),
+        }
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(img_bytes)) as im:
+            im = ImageOps.exif_transpose(im)
+            has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
+            if has_alpha:
+                im = im.convert("RGBA")
+            else:
+                im = im.convert("RGB")
+            im.thumbnail((max_px, max_px), Image.Resampling.LANCZOS)
+            w, h = im.size
+            buf = io.BytesIO()
+            if has_alpha or ext == ".png":
+                im.save(buf, format="PNG", optimize=True, compress_level=9)
+                out_ext = ".png"
+                fmt = "PNG"
+            elif ext == ".webp":
+                im.save(buf, format="WEBP", quality=86, method=6)
+                out_ext = ".webp"
+                fmt = "WEBP"
+            else:
+                im.save(buf, format="JPEG", quality=86, optimize=True, progressive=True)
+                out_ext = ".jpg"
+                fmt = "JPEG"
+            out = buf.getvalue()
+            if len(out) > orig_bytes and max(w, h) <= max_px and ext == out_ext:
+                out = img_bytes
+            return out, out_ext, {
+                "orig_bytes": orig_bytes,
+                "saved_bytes": len(out),
+                "width": w,
+                "height": h,
+                "format": fmt,
+                "saved_pct": round(max(0.0, (1.0 - len(out) / max(1, orig_bytes)) * 100.0), 1),
+            }
+    except Exception:
+        return img_bytes, ext, {
+            "orig_bytes": orig_bytes,
+            "saved_bytes": orig_bytes,
+            "width": 0,
+            "height": 0,
+            "format": ext.lstrip(".").upper(),
+            "saved_pct": 0.0,
+        }
+
+
 def _mask_secret(value: str) -> str:
     """Return a non-reversible hint for UI display without leaking secret values."""
     val = (value or "").strip()
@@ -179,9 +253,18 @@ class Findix24Server:
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._active_scraper = None
-        self._static_cache = StaticAssetCache()
-        self._ttl_cache = TTLCache()
+        self._static_cache = StaticAssetCache(max_entries=48)
+        self._ttl_cache = TTLCache(max_entries=128)
+        self._logo_cache: OrderedDict[str, tuple[bytes, str, str]] = OrderedDict()
+        self._logo_cache_lock = threading.Lock()
         self._auto_groups_ready = False
+        try:
+            auto_opt = (self.db.get_setting("perf_auto_optimize_on_start", "false") or "false").strip().lower()
+            if auto_opt in ("1", "true", "yes", "on"):
+                self.db.optimize_memory(vacuum=False)
+                gc.collect()
+        except Exception:
+            pass
         self._presets_json_bytes = json.dumps(
             {"presets": list(MAIL_PROVIDER_PRESETS.values())}, ensure_ascii=False
         ).encode("utf-8")
@@ -375,12 +458,23 @@ class Findix24Server:
                         self._send_json(200, server_ref.get_bootstrap(token=sess_tok), start_t=t0)
                     elif path in ("/api/company-logo", "/favicon.ico"):
                         comp = query.get("company", [None])[0]
-                        data, ctype = server_ref.get_company_logo_bytes(comp)
+                        data, ctype, etag = server_ref.get_company_logo_entry(comp)
+                        csp_hdrs = {
+                            "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+                            "ETag": etag,
+                        }
+                        if etag_matches(self.headers.get("If-None-Match", ""), etag):
+                            self.send_response(304)
+                            self.send_header("ETag", etag)
+                            self.send_header("Cache-Control", "private, max-age=300")
+                            self.end_headers()
+                            return
                         self._send_bytes(
                             200,
                             ctype,
                             data,
-                            {"Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"},
+                            csp_hdrs,
+                            cache_control="private, max-age=300",
                             start_t=t0,
                         )
                     elif path.startswith("/api/") and auth_info["auth_required"] and not auth_info["signed_in_user"]:
@@ -527,6 +621,8 @@ class Findix24Server:
                             )
                     elif path == "/api/cache/stats":
                         self._send_json(200, maps_cache.stats(), start_t=t0)
+                    elif path == "/api/system/performance":
+                        self._send_json(200, server_ref.get_performance_stats(), start_t=t0)
                     elif path == "/api/ui/prefs":
                         self._send_json(200, server_ref._ui_prefs(), start_t=t0)
                     elif path == "/api/mail/presets":
@@ -1087,10 +1183,75 @@ class Findix24Server:
         if lang not in ("tr", "en"):
             lang = "tr"
         tour_raw = (self.db.get_setting("ui_tour_completed", "false") or "false").strip().lower()
+        def _flag(key: str, default: bool = False) -> bool:
+            raw = (self.db.get_setting(key, "true" if default else "false") or "").strip().lower()
+            return raw in ("1", "true", "yes", "on")
         return {
             "lang": lang,
             "tour_completed": tour_raw in ("1", "true", "yes", "on"),
+            "perf_prefs": {
+                "low_memory_mode": _flag("perf_low_memory_mode", False),
+                "compact_tables": _flag("perf_compact_tables", False),
+                "disable_animations": _flag("perf_disable_animations", False),
+                "auto_optimize_on_start": _flag("perf_auto_optimize_on_start", False),
+            },
         }
+
+    def get_performance_stats(self) -> dict:
+        """Collect real process RAM, Python GC, SQLite health, cache, and logo storage metrics."""
+        mem = get_process_memory_mb()
+        db_h = self._get_db_health_cached(force=True)
+        static_s = self._static_cache.stats()
+        ttl_s = self._ttl_cache.stats()
+        maps_s = maps_cache.stats()
+        with self._logo_cache_lock:
+            logo_mem_b = sum(len(v[0]) for v in self._logo_cache.values())
+            logo_mem_n = len(self._logo_cache)
+        logos_dir = Path(get_data_path("logos"))
+        logo_disk_b = 0
+        logo_files = 0
+        if logos_dir.is_dir():
+            for f in logos_dir.iterdir():
+                if f.is_file():
+                    logo_files += 1
+                    logo_disk_b += f.stat().st_size
+        return {
+            "memory": {
+                "rss_mb": mem["rss_mb"],
+                "peak_mb": mem["peak_mb"],
+                "gc_objects": len(gc.get_objects()),
+                "gc_counts": list(gc.get_count()),
+            },
+            "db": {
+                "size_kb": db_h.get("size_kb", 0),
+                "wal_kb": db_h.get("wal_kb", 0),
+                "freelist_count": db_h.get("freelist_count", 0),
+                "page_count": db_h.get("page_count", 0),
+                "page_size": db_h.get("page_size", 4096),
+                "journal_mode": db_h.get("journal_mode", "wal"),
+                "pool_idle": db_h.get("pool_idle", 0),
+                "pool_max": db_h.get("pool_max", 4),
+            },
+            "caches": {
+                "static": static_s,
+                "ttl": ttl_s,
+                "maps": maps_s,
+                "logos": {
+                    "mem_entries": logo_mem_n,
+                    "mem_kb": round(logo_mem_b / 1024.0, 1),
+                    "disk_files": logo_files,
+                    "disk_kb": round(logo_disk_b / 1024.0, 1),
+                },
+            },
+            "perf_prefs": self._ui_prefs()["perf_prefs"],
+        }
+
+    def _invalidate_logo_cache(self, company: str | None = None) -> None:
+        with self._logo_cache_lock:
+            if company:
+                self._logo_cache.pop(company, None)
+            else:
+                self._logo_cache.clear()
 
     def get_bootstrap(self, token: str = "") -> dict:
         """Build initial state payload for the browser SPA; strips sensitive records when locked."""
@@ -1152,20 +1313,46 @@ class Findix24Server:
             },
         }
 
-    def get_company_logo_bytes(self, company: str | None = None) -> tuple[bytes, str]:
-        """Return safe image bytes and MIME type for a company profile logo."""
+    def get_company_logo_entry(self, company: str | None = None) -> tuple[bytes, str, str]:
+        """Return cached (bytes, mime, etag) for a company profile logo."""
+        key = (company or app_config.ACTIVE_COMPANY or "").strip()
+        with self._logo_cache_lock:
+            hit = self._logo_cache.get(key)
+            if hit is not None:
+                self._logo_cache.move_to_end(key)
+                return hit
+
         prof = app_config.COMPANY_PROFILES.get(company or "") or app_config.active_profile()
         logo_local = (prof.get("logo_local") or "").strip()
+        data: bytes | None = None
+        mime = "image/png"
         if logo_local:
             candidate = Path(logo_local)
             if not candidate.is_absolute():
                 candidate = Path(get_data_path(logo_local))
             if candidate.is_file() and candidate.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
-                mime, _ = mimetypes.guess_type(str(candidate))
-                return candidate.read_bytes(), mime or "image/png"
+                guessed, _ = mimetypes.guess_type(str(candidate))
+                mime = guessed or "image/png"
+                data = candidate.read_bytes()
 
-        comp_name = prof.get("display_name") or company or app_config.ACTIVE_COMPANY
-        return _svg_monogram_logo(comp_name, prof.get("color", "#0f4fb8")), "image/svg+xml"
+        if data is None:
+            comp_name = prof.get("display_name") or company or app_config.ACTIVE_COMPANY
+            data = _svg_monogram_logo(comp_name, prof.get("color", "#0f4fb8"))
+            mime = "image/svg+xml"
+
+        etag = f'"{hashlib.sha1(data).hexdigest()[:20]}"'
+        entry = (data, mime, etag)
+        with self._logo_cache_lock:
+            self._logo_cache[key] = entry
+            self._logo_cache.move_to_end(key)
+            while len(self._logo_cache) > 16:
+                self._logo_cache.popitem(last=False)
+        return entry
+
+    def get_company_logo_bytes(self, company: str | None = None) -> tuple[bytes, str]:
+        """Return safe image bytes and MIME type for a company profile logo."""
+        data, mime, _ = self.get_company_logo_entry(company)
+        return data, mime
 
     def _preview_logo_data_uri(self, profile: dict) -> str:
         comp_name = profile.get("display_name") or app_config.ACTIVE_COMPANY
@@ -2082,6 +2269,15 @@ class Findix24Server:
             if "tour_completed" in body:
                 done = bool(body.get("tour_completed"))
                 self.db.set_setting("ui_tour_completed", "true" if done else "false")
+            perf = body.get("perf_prefs") if isinstance(body.get("perf_prefs"), dict) else body
+            for field, key in (
+                ("low_memory_mode", "perf_low_memory_mode"),
+                ("compact_tables", "perf_compact_tables"),
+                ("disable_animations", "perf_disable_animations"),
+                ("auto_optimize_on_start", "perf_auto_optimize_on_start"),
+            ):
+                if field in perf:
+                    self.db.set_setting(key, "true" if bool(perf.get(field)) else "false")
             return 200, {"ok": True, "ui_prefs": self._ui_prefs()}
 
         if path == "/api/integrations/webhook-test":
@@ -2590,6 +2786,7 @@ class Findix24Server:
             if app_config.ACTIVE_COMPANY == cname:
                 app_config.set_active_company(next(iter(app_config.COMPANY_PROFILES.keys())))
             app_config.save_profiles()
+            self._invalidate_logo_cache(cname)
             return 200, {"ok": True, "bootstrap": self.get_bootstrap(token=session_token)}
 
         if path == "/api/profiles/save":
@@ -2607,13 +2804,22 @@ class Findix24Server:
                 if fld in body and body[fld] is not None:
                     target[fld] = str(body[fld]).strip()
             if body.get("logo_reset"):
+                old_logo = (target.get("logo_local") or "").strip()
                 target["logo_local"] = ""
+                if old_logo:
+                    try:
+                        old_p = Path(old_logo)
+                        if old_p.is_file() and str(get_data_path("logos")).lower() in str(old_p.resolve()).lower():
+                            old_p.unlink()
+                    except OSError:
+                        pass
             if "smtp_port" in body and body["smtp_port"] is not None:
                 target["smtp_port"] = app_config._safe_int(body["smtp_port"], target.get("smtp_port", 465))
             new_pw = (body.get("smtp_password") or "").strip()
             if new_pw and not new_pw.startswith("••••") and not new_pw.startswith("configured"):
                 target["smtp_password"] = new_pw
             app_config.save_profiles()
+            self._invalidate_logo_cache(cname)
             return 200, {"ok": True, "bootstrap": self.get_bootstrap(token=session_token)}
 
         if path == "/api/profiles/upload-logo":
@@ -2633,24 +2839,32 @@ class Findix24Server:
                 img_bytes = base64.b64decode(raw_b64, validate=True)
             except Exception:
                 return 400, {"error": "Invalid base64 image payload."}
-            if len(img_bytes) > 2 * 1024 * 1024:
-                return 400, {"error": "Logo image exceeds 2 MB limit."}
-            if ext == ".svg":
-                svg_txt = img_bytes.decode("utf-8", errors="ignore")
-                if re.search(
-                    r"<\s*script\b|javascript\s*:|on[a-z]+\s*=|<\s*foreignObject\b|<\s*iframe\b",
-                    svg_txt,
-                    flags=re.IGNORECASE,
-                ):
-                    return 400, {"error": "SVG logo contains disallowed active script or event attributes."}
+            if len(img_bytes) > 4 * 1024 * 1024:
+                return 400, {"error": "Logo image exceeds 4 MB limit."}
+            try:
+                opt_bytes, out_ext, logo_stats = _optimize_logo_bytes(img_bytes, ext, max_px=384)
+            except ValueError as ve:
+                return 400, {"error": str(ve)}
             logos_dir = Path(get_data_path("logos"))
             logos_dir.mkdir(parents=True, exist_ok=True)
             safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", cname).strip("_").lower() or "company"
-            out_file = logos_dir / f"{safe_slug}{ext}"
-            out_file.write_bytes(img_bytes)
+            # Remove stale older logo variants for this profile slug
+            for prev_f in logos_dir.glob(f"{safe_slug}.*"):
+                if prev_f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+                    try:
+                        prev_f.unlink()
+                    except OSError:
+                        pass
+            out_file = logos_dir / f"{safe_slug}{out_ext}"
+            out_file.write_bytes(opt_bytes)
             app_config.COMPANY_PROFILES[cname]["logo_local"] = str(out_file)
             app_config.save_profiles()
-            return 200, {"ok": True, "bootstrap": self.get_bootstrap(token=session_token)}
+            self._invalidate_logo_cache(cname)
+            return 200, {
+                "ok": True,
+                "logo_stats": logo_stats,
+                "bootstrap": self.get_bootstrap(token=session_token),
+            }
 
         if path == "/api/api-keys/save":
             updates = body.get("api_keys") or body
@@ -2687,9 +2901,46 @@ class Findix24Server:
         if path == "/api/cache/clear":
             try:
                 maps_cache.clear()
+                self._static_cache.clear()
+                self._ttl_cache.clear()
+                self._invalidate_logo_cache()
             except Exception as exc:
                 return 500, {"error": str(exc)}
             return 200, {"ok": True, "stats": maps_cache.stats()}
+
+        if path == "/api/system/optimize":
+            t0 = time.perf_counter()
+            before_mem = get_process_memory_mb()["rss_mb"]
+            do_vacuum = bool(body.get("vacuum", False))
+            clear_caches = bool(body.get("clear_caches", True))
+            clear_maps = bool(body.get("clear_maps", False))
+            cleared = {"static": 0, "ttl": 0, "logos": 0, "maps_pruned": 0}
+            if clear_caches:
+                cleared["static"] = self._static_cache.clear()
+                cleared["ttl"] = self._ttl_cache.clear()
+                with self._logo_cache_lock:
+                    cleared["logos"] = len(self._logo_cache)
+                    self._logo_cache.clear()
+            if clear_maps:
+                maps_cache.clear()
+            else:
+                cleared["maps_pruned"] = maps_cache.prune_expired()
+            db_res = self.db.optimize_memory(vacuum=do_vacuum)
+            gc_freed = gc.collect()
+            self._ttl_cache.invalidate("db_health")
+            after_stats = self.get_performance_stats()
+            after_mem = after_stats["memory"]["rss_mb"]
+            return 200, {
+                "ok": True,
+                "before_rss_mb": before_mem,
+                "after_rss_mb": after_mem,
+                "freed_rss_mb": round(max(0.0, before_mem - after_mem), 2),
+                "gc_collected": gc_freed,
+                "cleared": cleared,
+                "db": db_res,
+                "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                "stats": after_stats,
+            }
 
         # --- Tasks ---
         if path == "/api/tasks":
