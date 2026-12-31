@@ -3229,7 +3229,7 @@ class Findix24Server:
                 return 404, {"error": f"Profile '{cname}' not found."}
             target = app_config.COMPANY_PROFILES[cname]
             editable = [
-                "display_name", "smtp_email", "smtp_host", "imap_host", "webmail_url",
+                "display_name", "smtp_email", "smtp_username", "smtp_host", "imap_host", "webmail_url",
                 "phone", "website", "address", "logo_url", "instagram",
                 "color", "signature_title", "default_mail_format", "signature_text",
                 "store_type", "tax_office", "tax_id", "mersis_no", "iban",
