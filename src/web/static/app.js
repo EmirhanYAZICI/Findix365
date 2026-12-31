@@ -40,6 +40,10 @@
     intTier: "all",
     tourIndex: 0,
     tourActive: false,
+    settingsTab: "company",
+    lastLogoStats: null,
+    lastPerfStats: null,
+    lastOptimizeRes: null,
   };
 
   function tr(key, fallback) {
@@ -255,6 +259,7 @@
       dashboard: '<rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect>',
       hub: '<circle cx="12" cy="12" r="3"></circle><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"></path>',
       crm: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
+      quotes: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line>',
       tasks: '<polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>',
       scrape: '<circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>',
       map: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>',
@@ -417,8 +422,18 @@
     if ($("tourSkipBtn")) $("tourSkipBtn").textContent = tr("tour_skip", "Skip Tour");
   }
 
+  function applyPerfPrefs() {
+    const prefs = (state.bootstrap && state.bootstrap.ui_prefs && state.bootstrap.ui_prefs.perf_prefs) || {};
+    document.body.classList.toggle("fx-compact", Boolean(prefs.compact_tables));
+    document.body.classList.toggle("fx-no-anim", Boolean(prefs.disable_animations || prefs.low_memory_mode));
+    if (prefs.low_memory_mode && state.chatHistory.length > 20) {
+      state.chatHistory = state.chatHistory.slice(-20);
+    }
+  }
+
   function updateChrome() {
     applyStaticI18n();
+    applyPerfPrefs();
     const bs = state.bootstrap;
     if (!bs) return;
     const auth = bs.auth || {};
@@ -3653,7 +3668,7 @@
     };
   }
 
-  // ── 14. Settings & Team Plan Config ─────────────────────────
+  // ── 14. Advanced Settings, Brand Logo Studio & Performance Hub ──
   function renderSettings(root) {
     const bs = state.bootstrap;
     const isTr = currentLang() === "tr";
@@ -3662,27 +3677,108 @@
     const keys = bs.api_keys || {};
     const health = bs.db_health || {};
     const auth = bs.auth || {};
+    const perfPrefs = (bs.ui_prefs && bs.ui_prefs.perf_prefs) || {};
     const plan = auth.plan || { tier: "free", seat_limit: 5, seats_used: (auth.users || []).filter((u) => u.is_active !== 0).length, free_limit: 5 };
     const seatPct = Math.min(100, Math.round(((plan.seats_used || 0) / Math.max(1, plan.seat_limit || 5)) * 100));
     const tblCounts = health.tables || {};
     const mailPresets = bs.mail_provider_presets || [];
+    const tab = state.settingsTab || "company";
+    const logoUrl = `/api/company-logo?company=${encodeURIComponent(comp)}&v=${state.logoVersion}`;
+    const hasCustomLogo = Boolean(prof.logo_local);
+    const lStats = state.lastLogoStats;
+    const pStats = state.lastPerfStats;
+    const optRes = state.lastOptimizeRes;
+    const swatches = ["#0891b2", "#0e4a9e", "#06b6d4", "#0f766e", "#10b981", "#1e293b", "#4f46e5"];
 
-    root.innerHTML = `
-      <div class="grid-2">
+    const tabs = [
+      { id: "company", label: isTr ? "Şirket & Logo" : "Company & Logo" },
+      { id: "mail", label: isTr ? "E-posta & Şablon" : "Mail & Templates" },
+      { id: "performance", label: isTr ? "Performans & Bellek" : "Performance & Memory" },
+      { id: "ai", label: isTr ? "Yapay Zeka" : "AI Models" },
+      { id: "team", label: isTr ? "Ekip & Güvenlik" : "Team & Security" },
+      { id: "database", label: isTr ? "Veritabanı & Yedek" : "Database & Backup" },
+    ];
+
+    const uploadLogoFile = (file, targetCompany) => {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const res = await apiPost("/api/profiles/upload-logo", {
+            company: targetCompany || comp,
+            filename: file.name,
+            data_url: reader.result,
+          });
+          state.bootstrap = res.bootstrap;
+          state.logoVersion += 1;
+          state.lastLogoStats = res.logo_stats || null;
+          const ls = res.logo_stats;
+          const msg = ls && ls.orig_bytes
+            ? (isTr
+                ? `Logo yüklendi ve sıkıştırıldı: ${(ls.orig_bytes / 1024).toFixed(0)} KB -> ${(ls.saved_bytes / 1024).toFixed(1)} KB (${ls.width ? `${ls.width}x${ls.height} ` : ""}${ls.format})`
+                : `Logo uploaded & compressed: ${(ls.orig_bytes / 1024).toFixed(0)} KB -> ${(ls.saved_bytes / 1024).toFixed(1)} KB`)
+            : (isTr ? "Şirket logosu güncellendi." : "Company logo updated.");
+          showToast(msg, "success");
+          updateChrome();
+          renderSettings(root);
+        } catch (e) {
+          showToast(e.message, true);
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+
+    const loadPerfStats = async (silent) => {
+      try {
+        state.lastPerfStats = await apiGet("/api/system/performance");
+        if (state.settingsTab === "performance" && !silent) renderSettings(root);
+      } catch (e) {
+        if (!silent) showToast(e.message, true);
+      }
+    };
+
+    let bodyHtml = "";
+
+    if (tab === "company") {
+      bodyHtml = `
         <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">${esc(tr("settings_company_smtp", "Company Profile & SMTP"))}</h3>
-            <span class="badge badge-info">${esc(comp)}</span>
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <h3 class="card-title">${isTr ? "Marka Logosu & Görsel Kimlik" : "Brand Logo & Visual Identity"}</h3>
+              <p class="status-note" style="margin-top:2px">${isTr ? "Yüklenen logolar otomatik olarak en fazla 384x384 boyutuna küçültülür, EXIF verisi temizlenir ve düşük bellek için sıkıştırılır." : "Uploaded logos are auto-resized to max 384x384, stripped of metadata, and compressed for low memory."}</p>
+            </div>
+            <span class="badge ${hasCustomLogo ? "badge-ok" : "badge-info"}">${hasCustomLogo ? (isTr ? "Özel Logo Aktif" : "Custom Logo") : (isTr ? "Monogram Aktif" : "Monogram Fallback")}</span>
           </div>
-          <p class="status-note" style="margin-bottom:10px">${isTr ? "Şirket bilgileriniz ve e-posta ayarlarınız yalnızca bu bilgisayarda yerel olarak saklanır." : "Your company profile and mail settings are saved locally on this machine only."}</p>
-          <div class="preset-bar">
-            <span class="preset-bar-label">${esc(tr("preset_label", "Mail Provider Preset"))} &mdash; <span style="font-weight:500;color:#4b5768">${esc(tr("preset_apply_hint", "Selecting a preset auto-fills SMTP Host, Port, and IMAP Host."))}</span></span>
-            ${mailPresets
-              .map(
-                (p) => `<button type="button" class="preset-chip mail-preset-btn" data-preset="${esc(p.id)}" title="${esc(p.note || "")}">${esc(p.label)}</button>`
-              )
-              .join("")}
+
+          <div class="logo-studio">
+            <label id="stLogoDropzone" class="logo-dropzone" tabindex="0">
+              <div class="logo-dropzone-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              </div>
+              <div class="logo-dropzone-title">${isTr ? "Logo Sürükle & Bırak veya Dosya Seç" : "Drag & Drop Logo or Click to Browse"}</div>
+              <div class="logo-dropzone-sub">PNG, JPG, WEBP, SVG &middot; ${isTr ? "Maks 4 MB, otomatik sıkıştırma" : "Max 4 MB, auto-compressed"}</div>
+              <input id="stLogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" class="sr-only" />
+              ${lStats ? `<div class="logo-stats-pill">${isTr ? "Son optimizasyon" : "Last optimized"}: ${(lStats.orig_bytes / 1024).toFixed(0)} KB &rarr; ${(lStats.saved_bytes / 1024).toFixed(1)} KB (-${lStats.saved_pct}%)</div>` : ""}
+            </label>
+
+            <div>
+              <div class="logo-previews">
+                <div class="logo-preview-tile light">
+                  <img src="${logoUrl}" alt="${isTr ? "Açık Zemin Önizleme" : "Light preview"}" />
+                  <span class="logo-preview-label">${isTr ? "Açık Zemin / PDF" : "Light / PDF"}</span>
+                </div>
+                <div class="logo-preview-tile dark">
+                  <img src="${logoUrl}" alt="${isTr ? "Koyu Zemin Önizleme" : "Dark preview"}" />
+                  <span class="logo-preview-label">${isTr ? "Koyu Menü" : "Dark Sidebar"}</span>
+                </div>
+              </div>
+              <div class="toolbar-row" style="margin-top:10px;justify-content:space-between">
+                <button id="stLogoResetBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Monograma Sıfırla" : "Reset to Monogram"}</button>
+                <span class="approval-meta">${esc(prof.display_name || comp)}</span>
+              </div>
+            </div>
           </div>
+
           <div class="form-grid">
             <label>${isTr ? "Şirket Görünen Adı" : "Display Name"}<input id="stName" type="text" value="${esc(prof.display_name || "")}" /></label>
             <label>${isTr ? "Marka Rengi" : "Brand Color"}
@@ -3690,52 +3786,55 @@
                 <input id="stColorPicker" type="color" value="${esc(/^#[0-9a-fA-F]{6}$/.test(prof.color || "") ? prof.color : "#0891b2")}" style="width:42px;padding:2px;height:34px" />
                 <input id="stColor" type="text" value="${esc(prof.color || "#0891b2")}" style="flex:1" />
               </div>
+              <div class="logo-swatch-row">
+                ${swatches.map((hex) => `<button type="button" class="logo-swatch" data-hex="${hex}" style="background:${hex}" title="${hex}" aria-label="${hex}"></button>`).join("")}
+              </div>
             </label>
-            <label>${isTr ? "SMTP E-posta" : "SMTP Email"}<input id="stMail" type="email" value="${esc(prof.smtp_email || "")}" /></label>
-            <label>${isTr ? "SMTP Uygulama Şifresi" : "SMTP Password"} (${esc(prof.smtp_password_hint || (isTr ? "kayıtlı değil" : "unset"))})
-              <input id="stPass" type="password" placeholder="${isTr ? "Değiştirmek için girin" : "Leave blank to keep existing"}" />
-            </label>
-            <label>SMTP Host<input id="stSmtpHost" type="text" value="${esc(prof.smtp_host || "")}" /></label>
-            <label>SMTP Port<input id="stSmtpPort" type="number" value="${esc(prof.smtp_port || 465)}" /></label>
-            <label>IMAP Host<input id="stImapHost" type="text" value="${esc(prof.imap_host || "")}" /></label>
-            <label>${isTr ? "Telefon" : "Phone"}<input id="stPhone" type="text" value="${esc(prof.phone || "")}" /></label>
-            <label>${isTr ? "Web Sitesi" : "Website"}<input id="stWeb" type="text" value="${esc(prof.website || "")}" /></label>
-            <label>${isTr ? "Adres" : "Address"}<input id="stAddr" type="text" value="${esc(prof.address || "")}" /></label>
             <label>${isTr ? "Şube / Dükkan Türü" : "Store / Branch Type"}
               <select id="stStoreType">
                 ${["Merkez", "Şube", "Mağaza / Dükkan", "Depo", "E-Ticaret"].map((st) => `<option value="${st}" ${(prof.store_type || "Merkez") === st ? "selected" : ""}>${st}</option>`).join("")}
               </select>
             </label>
+            <label>${isTr ? "Logo URL (E-posta Yedek)" : "Public Logo URL (Email Fallback)"}<input id="stLogoUrl" type="url" value="${esc(prof.logo_url || "")}" placeholder="https://example.com/logo.png" /></label>
+            <label>${isTr ? "Telefon" : "Phone"}<input id="stPhone" type="text" value="${esc(prof.phone || "")}" /></label>
+            <label>${isTr ? "Web Sitesi" : "Website"}<input id="stWeb" type="text" value="${esc(prof.website || "")}" /></label>
             <label>${isTr ? "Vergi Dairesi" : "Tax Office"}<input id="stTaxOffice" type="text" value="${esc(prof.tax_office || "")}" placeholder="${isTr ? "Örn. Beşiktaş VD" : "Tax office"}" /></label>
             <label>${isTr ? "Vergi No / VKN" : "Tax ID / VKN"}<input id="stTaxId" type="text" value="${esc(prof.tax_id || "")}" placeholder="1234567890" /></label>
             <label>${isTr ? "MERSİS / Sicil No" : "Registration / MERSİS"}<input id="stMersis" type="text" value="${esc(prof.mersis_no || "")}" /></label>
+            <label>${isTr ? "Adres" : "Address"}<input id="stAddr" type="text" value="${esc(prof.address || "")}" /></label>
           </div>
           <label class="full-label">${isTr ? "Banka / IBAN (PDF Teklifte görünür)" : "Bank / IBAN"}<input id="stIban" type="text" value="${esc(prof.iban || "")}" placeholder="TR00 0000 0000 0000 0000 0000 00" /></label>
-          <label class="full-label">${isTr ? "E-posta İmza Başlığı" : "Signature Title"}<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
-          <div class="toolbar-row" style="margin-top:12px;align-items:center">
-            <img id="stLogoPreview" src="/api/company-logo?company=${encodeURIComponent(comp)}&v=${state.logoVersion}" alt="Marka Logosu" style="width:46px;height:46px;border-radius:10px;object-fit:contain;border:1px solid #d9e1eb;background:#f8fafc" />
+
+          <div class="toolbar-row" style="margin-top:12px">
             <button id="stSaveProfBtn" class="btn btn-primary" type="button">${esc(tr("settings_save_profile", "Save Company Profile"))}</button>
-            <button id="stSmtpTestBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("settings_test_smtp", "Test SMTP Login"))}</button>
-            <button id="stImapTestBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_test_imap", "Test IMAP Login"))}</button>
-            <label class="btn btn-secondary btn-sm" style="cursor:pointer" tabindex="0">
-              ${esc(tr("settings_upload_logo", "Upload Logo"))}
-              <input id="stLogoFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" class="sr-only" />
-            </label>
-            <button id="stLogoResetBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Logoyu Sıfırla" : "Reset Logo"}</button>
+            <span class="approval-meta">${isTr ? "Verileriniz yalnızca bu bilgisayarda yerel olarak saklanır." : "Stored locally on this machine only."}</span>
           </div>
-          <div class="toolbar-row" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
-            <input id="stNewProfileName" type="text" placeholder="${isTr ? "Yeni şirket / şube / dükkan adı" : "New company / store name"}" style="flex:1;min-width:180px" />
-            <button id="stCreateProfBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_new_profile", "+ New Profile"))}</button>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <h3 class="card-title">${isTr ? "Kayıtlı Şirket, Şube & Dükkanlar" : "Saved Companies, Branches & Stores"}</h3>
+            <span class="badge badge-info">${Object.keys(bs.profiles || {}).length}</span>
           </div>
-          <div class="table-wrap" style="margin-top:10px">
+          <div class="toolbar-row" style="margin-bottom:10px">
+            <input id="stNewProfileName" type="text" placeholder="${isTr ? "Yeni şirket / şube / dükkan adı" : "New company / store name"}" style="flex:1;min-width:200px" />
+            <button id="stCreateProfBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("settings_new_profile", "+ New Profile"))}</button>
+          </div>
+          <div class="table-wrap">
             <table class="op-table">
-              <thead><tr><th>${isTr ? "Şirket / Dükkan" : "Company / Store"}</th><th>${isTr ? "Tür" : "Type"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead>
+              <thead><tr><th>Logo</th><th>${isTr ? "Şirket / Dükkan" : "Company / Store"}</th><th>${isTr ? "Tür" : "Type"}</th><th>${isTr ? "VKN" : "Tax ID"}</th><th>${isTr ? "İşlem" : "Action"}</th></tr></thead>
               <tbody>
                 ${Object.entries(bs.profiles || {}).map(([pn, pv]) => `<tr>
+                  <td style="width:48px"><img src="/api/company-logo?company=${encodeURIComponent(pn)}&v=${state.logoVersion}" alt="" style="width:32px;height:32px;border-radius:8px;object-fit:contain;border:1px solid #e2e8f0;background:#fff" /></td>
                   <td><strong>${esc(pv.display_name || pn)}</strong>${pn === comp ? ` <span class="badge badge-ok">${isTr ? "Aktif" : "Active"}</span>` : ""}</td>
                   <td>${esc(pv.store_type || "Merkez")}</td>
+                  <td>${esc(pv.tax_id || "-")}</td>
                   <td>
-                    <div style="display:flex;gap:4px">
+                    <div style="display:flex;gap:4px;flex-wrap:wrap">
+                      <label class="btn btn-secondary btn-sm" style="cursor:pointer">
+                        ${isTr ? "Logo" : "Logo"}
+                        <input type="file" class="sr-only prof-logo-file" data-comp="${esc(pn)}" accept=".png,.jpg,.jpeg,.webp,.svg" />
+                      </label>
                       ${pn !== comp ? `<button type="button" class="btn btn-secondary btn-sm prof-sel-btn" data-comp="${esc(pn)}">${isTr ? "Seç" : "Use"}</button>` : ""}
                       ${Object.keys(bs.profiles || {}).length > 1 ? `<button type="button" class="btn btn-danger btn-sm prof-del-btn" data-comp="${esc(pn)}">${isTr ? "Sil" : "Del"}</button>` : ""}
                     </div>
@@ -3745,56 +3844,149 @@
             </table>
           </div>
         </div>
+      `;
+    } else if (tab === "mail") {
+      bodyHtml = `
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">${isTr ? "E-posta Sunucu & İmza Ayarları" : "Mail Server & Signature Settings"}</h3>
+            <span class="badge badge-info">${esc(comp)}</span>
+          </div>
+          <div class="preset-bar">
+            <span class="preset-bar-label">${esc(tr("preset_label", "Mail Provider Preset"))} &mdash; <span style="font-weight:500;color:#4b5768">${esc(tr("preset_apply_hint", "Selecting a preset auto-fills SMTP Host, Port, and IMAP Host."))}</span></span>
+            ${mailPresets.map((p) => `<button type="button" class="preset-chip mail-preset-btn" data-preset="${esc(p.id)}" title="${esc(p.note || "")}">${esc(p.label)}</button>`).join("")}
+          </div>
+          <div class="form-grid">
+            <label>${isTr ? "SMTP E-posta" : "SMTP Email"}<input id="stMail" type="email" value="${esc(prof.smtp_email || "")}" /></label>
+            <label>${isTr ? "SMTP Uygulama Şifresi" : "SMTP Password"} (${esc(prof.smtp_password_hint || (isTr ? "kayıtlı değil" : "unset"))})
+              <input id="stPass" type="password" placeholder="${isTr ? "Değiştirmek için girin" : "Leave blank to keep existing"}" />
+            </label>
+            <label>SMTP Host<input id="stSmtpHost" type="text" value="${esc(prof.smtp_host || "")}" /></label>
+            <label>SMTP Port<input id="stSmtpPort" type="number" value="${esc(prof.smtp_port || 465)}" /></label>
+            <label>IMAP Host<input id="stImapHost" type="text" value="${esc(prof.imap_host || "")}" /></label>
+            <label>${isTr ? "Varsayılan Mail Formatı" : "Default Mail Format"}
+              <select id="stMailFmt">
+                <option value="clean_logo" ${(prof.default_mail_format || "clean_logo") === "clean_logo" ? "selected" : ""}>${isTr ? "Logolu Kurumsal" : "Clean Logo HTML"}</option>
+                <option value="minimal" ${prof.default_mail_format === "minimal" ? "selected" : ""}>${isTr ? "Sade Metin" : "Minimal Plain"}</option>
+              </select>
+            </label>
+          </div>
+          <label class="full-label">${isTr ? "E-posta İmza Başlığı" : "Signature Title"}<input id="stSig" type="text" value="${esc(prof.signature_title || "")}" /></label>
+          <label class="full-label">${isTr ? "E-posta İmza Metni" : "Signature Body"}<textarea id="stSigText" rows="3">${esc(prof.signature_text || "")}</textarea></label>
+          <div class="toolbar-row" style="margin-top:12px">
+            <button id="stSaveMailBtn" class="btn btn-primary" type="button">${isTr ? "E-posta Ayarlarını Kaydet" : "Save Mail Settings"}</button>
+            <button id="stSmtpTestBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("settings_test_smtp", "Test SMTP Login"))}</button>
+            <button id="stImapTestBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_test_imap", "Test IMAP Login"))}</button>
+          </div>
+        </div>
+      `;
+    } else if (tab === "performance") {
+      const mem = (pStats && pStats.memory) || {};
+      const dbS = (pStats && pStats.db) || {};
+      const cS = (pStats && pStats.caches) || {};
+      const staticS = cS.static || {};
+      const mapsS = cS.maps || {};
+      const logosS = cS.logos || {};
+      bodyHtml = `
+        <div class="card">
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <h3 class="card-title">${isTr ? "Performans & Bellek Optimizasyonu" : "Performance & Memory Optimization"}</h3>
+              <p class="status-note" style="margin-top:2px">${isTr ? "Uygulama RAM kullanımı, SQLite WAL havuzu ve önbellekleri canlı izleyin; tek tıkla belleği boşaltıp hızlandırın." : "Monitor live RSS memory, SQLite WAL pool, and bounded caches; reclaim memory in one click."}</p>
+            </div>
+            <button id="stPerfRefreshBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Ölçümü Yenile" : "Refresh Metrics"}</button>
+          </div>
 
+          <div class="perf-kpi-grid">
+            <div class="perf-kpi-card">
+              <div class="perf-kpi-label">${isTr ? "Aktif Bellek (RAM)" : "Process RAM (RSS)"}</div>
+              <div class="perf-kpi-val">${mem.rss_mb != null ? `${mem.rss_mb} MB` : "..."}</div>
+              <div class="perf-kpi-sub">${isTr ? "Tepe" : "Peak"}: ${mem.peak_mb != null ? `${mem.peak_mb} MB` : "-"}</div>
+            </div>
+            <div class="perf-kpi-card">
+              <div class="perf-kpi-label">${isTr ? "SQLite DB & WAL" : "SQLite DB & WAL"}</div>
+              <div class="perf-kpi-val">${dbS.size_kb != null ? `${dbS.size_kb} KB` : `${health.size_kb || 0} KB`}</div>
+              <div class="perf-kpi-sub">WAL: ${dbS.wal_kb || 0} KB &middot; ${isTr ? "Havuz" : "Pool"}: ${dbS.pool_idle || 0}/${dbS.pool_max || 4}</div>
+            </div>
+            <div class="perf-kpi-card">
+              <div class="perf-kpi-label">${isTr ? "Statik & Logo Önbellek" : "Static & Logo Cache"}</div>
+              <div class="perf-kpi-val">${((staticS.total_kb || 0) + (logosS.mem_kb || 0)).toFixed(1)} KB</div>
+              <div class="perf-kpi-sub">${isTr ? "Dosya" : "Assets"}: ${staticS.entries || 0} &middot; Logo: ${logosS.mem_entries || 0} (${logosS.disk_kb || 0} KB disk)</div>
+            </div>
+            <div class="perf-kpi-card">
+              <div class="perf-kpi-label">${isTr ? "Harita Önbelleği" : "Maps Cache"}</div>
+              <div class="perf-kpi-val">${mapsS.size_kb != null ? `${mapsS.size_kb} KB` : "0 KB"}</div>
+              <div class="perf-kpi-sub">${mapsS.valid != null ? mapsS.valid : ((bs.cache_stats && bs.cache_stats.valid) || 0)} / ${mapsS.max_entries || 500} ${isTr ? "kayıt" : "entries"}</div>
+            </div>
+          </div>
+
+          <div class="toolbar-row" style="flex-wrap:wrap">
+            <button id="stOptQuickBtn" class="btn btn-primary" type="button">${isTr ? "Hızlı Bellek Temizle & Hızlandır" : "Quick Optimize & Free RAM"}</button>
+            <button id="stOptVacuumBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "SQLite VACUUM & Sıkıştır" : "SQLite VACUUM & Compact"}</button>
+            <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Tüm Önbellekleri Temizle" : "Clear All Caches"}</button>
+          </div>
+
+          ${optRes ? `<div class="card card-subtle" style="margin-top:12px;border-color:#a7f3d0;background:#ecfdf5">
+            <strong style="color:#065f46">${isTr ? "Optimizasyon tamamlandı" : "Optimization complete"} (${optRes.elapsed_ms} ms)</strong>
+            <div class="approval-meta" style="color:#065f46;margin-top:2px">
+              RAM: ${optRes.before_rss_mb} MB &rarr; ${optRes.after_rss_mb} MB &middot;
+              GC: ${optRes.gc_collected} &middot;
+              DB+WAL: ${(((optRes.db && optRes.db.before_kb) || 0) + ((optRes.db && optRes.db.wal_before_kb) || 0)).toFixed(1)} KB &rarr; ${(((optRes.db && optRes.db.after_kb) || 0) + ((optRes.db && optRes.db.wal_after_kb) || 0)).toFixed(1)} KB
+              (WAL: ${(optRes.db && optRes.db.wal_after_kb) || 0} KB)
+              ${(optRes.db && optRes.db.vacuumed) ? " (VACUUM)" : ""}
+            </div>
+          </div>` : ""}
+
+          <div class="perf-toggle-list">
+            <label class="perf-toggle-item">
+              <div><strong>${isTr ? "Hafif Bellek Modu" : "Low Memory Mode"}</strong><span>${isTr ? "Sohbet geçmişini ve animasyonları sınırlar, düşük RAM cihazlarda akıcı çalışır." : "Caps history & disables heavy effects for minimal RAM."}</span></div>
+              <input id="pfLowMem" type="checkbox" ${perfPrefs.low_memory_mode ? "checked" : ""} />
+            </label>
+            <label class="perf-toggle-item">
+              <div><strong>${isTr ? "Kompakt Tablolar" : "Compact Tables"}</strong><span>${isTr ? "Daha dar boşluklarla ekranda aynı anda daha fazla kayıt gösterir." : "Tighter cell padding to display more rows at once."}</span></div>
+              <input id="pfCompact" type="checkbox" ${perfPrefs.compact_tables ? "checked" : ""} />
+            </label>
+            <label class="perf-toggle-item">
+              <div><strong>${isTr ? "Animasyonları Kapat" : "Disable UI Animations"}</strong><span>${isTr ? "Geçiş efektlerini kapatarak anlık tepki süresi sağlar." : "Removes transitions for instant UI responsiveness."}</span></div>
+              <input id="pfNoAnim" type="checkbox" ${perfPrefs.disable_animations ? "checked" : ""} />
+            </label>
+            <label class="perf-toggle-item">
+              <div><strong>${isTr ? "Açılışta Otomatik Optimize Et" : "Auto-Optimize on Startup"}</strong><span>${isTr ? "Program her açıldığında WAL temizliği ve bellek küçültme uygular." : "Runs WAL checkpoint and memory shrink at startup."}</span></div>
+              <input id="pfAutoOpt" type="checkbox" ${perfPrefs.auto_optimize_on_start ? "checked" : ""} />
+            </label>
+          </div>
+          <div class="toolbar-row" style="margin-top:12px">
+            <button id="stSavePerfPrefsBtn" class="btn btn-primary btn-sm" type="button">${isTr ? "Performans Tercihlerini Kaydet" : "Save Performance Preferences"}</button>
+          </div>
+        </div>
+      `;
+    } else if (tab === "ai") {
+      bodyHtml = `
         <div class="card">
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
             <h3 class="card-title">${esc(tr("settings_openrouter", "OpenRouter AI Models"))}</h3>
-            <div class="toolbar-row">
-              <button id="stReplayTourBtn" class="btn btn-secondary btn-sm" type="button" style="white-space:nowrap">${esc(tr("settings_replay_tour", "Replay Guided Tour"))}</button>
-              <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button" style="white-space:nowrap">${isTr ? "Harita Önbelleğini Temizle" : "Clear Maps Cache"} (${(bs.cache_stats && bs.cache_stats.total) || 0})</button>
-            </div>
+            <button id="stGoIntBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Entegrasyon Merkezini Aç" : "Open Integrations"}</button>
           </div>
           <p class="status-note" style="margin-bottom:10px">${isTr ? "Yapay zeka anahtarlarınız yalnızca bilgisayarınızda tutulur. Entegrasyonlar sekmesinden tek tek de ayarlayabilirsiniz." : "AI keys stay local on this computer. You can also configure each provider from Integrations."}</p>
           ${Object.entries(keys)
-            .map(
-              ([role, info]) => `<div class="card card-subtle" style="margin-bottom:10px">
-                <div class="card-head" style="margin-bottom:6px">
-                  <strong>${esc(role.toUpperCase())}</strong>
-                  <span class="badge ${info.has_key ? "badge-ok" : ""}">${esc(info.key_hint || (isTr ? "Ayarlanmadı" : "Not set"))}</span>
-                </div>
-                <div class="form-grid" style="margin-bottom:0">
-                  <label>Model<input class="ak-model" data-role="${esc(role)}" type="text" value="${esc(info.model || "")}" /></label>
-                  <label>API Key<input class="ak-key" data-role="${esc(role)}" type="password" placeholder="${isTr ? "Yeni API anahtarı..." : "New API key..."}" /></label>
-                </div>
-              </div>`
-            )
-            .join("")}
+            .map(([role, info]) => `<div class="card card-subtle" style="margin-bottom:10px">
+              <div class="card-head" style="margin-bottom:6px">
+                <strong>${esc(role.toUpperCase())}</strong>
+                <span class="badge ${info.has_key ? "badge-ok" : ""}">${esc(info.key_hint || (isTr ? "Ayarlanmadı" : "Not set"))}</span>
+              </div>
+              <div class="form-grid" style="margin-bottom:0">
+                <label>Model<input class="ak-model" data-role="${esc(role)}" type="text" value="${esc(info.model || "")}" /></label>
+                <label>API Key<input class="ak-key" data-role="${esc(role)}" type="password" placeholder="${isTr ? "Yeni API anahtarı..." : "New API key..."}" /></label>
+              </div>
+            </div>`).join("")}
           <div class="toolbar-row" style="margin-top:10px">
             <button id="stSaveKeysBtn" class="btn btn-primary" type="button">${esc(tr("settings_save_keys", "Save AI Models & Keys"))}</button>
             <button id="stTestKeyBtn" class="btn btn-teal" type="button">${esc(tr("settings_verify_seo", "Verify SEO Key"))}</button>
           </div>
         </div>
-      </div>
-
-      <div class="grid-2" style="margin-top:16px">
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">${esc(tr("settings_db_health", "SQLite WAL Health & Portable Exports"))}</h3>
-            <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${esc(health.quick_check || "ok").toUpperCase()} (${esc(health.journal_mode || "wal")})</span>
-          </div>
-          <div class="kv-list" style="margin-bottom:12px">
-            <div class="kv-key">${isTr ? "Veritabanı Dosyası" : "Database File"}</div><div class="kv-val">${esc(health.db_path || "crm_database.db")} (${health.size_kb || 0} KB)</div>
-            <div class="kv-key">${isTr ? "Kayıtlı Veri" : "Stored Records"}</div><div class="kv-val">${isTr ? "Müşteri" : "Leads"}: ${tblCounts.leads || 0} | ${isTr ? "Görev" : "Tasks"}: ${tblCounts.tasks || 0} | ${isTr ? "Kuyruk" : "Queue"}: ${tblCounts.mail_queue || 0} | Log: ${tblCounts.campaign_logs || 0}</div>
-          </div>
-          <div class="export-group">
-            <a href="/api/export/database.db" class="btn btn-primary btn-sm">${isTr ? "Tam Yedek (.db)" : "Hot Backup (.db)"}</a>
-            <a href="/api/export/crm.json" class="btn btn-secondary btn-sm">JSON</a>
-            <a href="/api/export/crm.csv" class="btn btn-secondary btn-sm">CRM CSV</a>
-            <a href="/api/export/crm.xlsx" class="btn btn-secondary btn-sm">CRM XLSX</a>
-            <a href="/api/export/contacts.vcf" class="btn btn-secondary btn-sm">vCard (.vcf)</a>
-          </div>
-        </div>
-
+      `;
+    } else if (tab === "team") {
+      bodyHtml = `
         <div class="card">
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
             <h3 class="card-title">${esc(tr("plan_title", "Team Seats & Plan"))}</h3>
@@ -3843,356 +4035,399 @@
               </tbody>
             </table>
             </div>` : `<div class="empty-box" style="margin-top:8px">${isTr ? "Henüz çalışan hesabı oluşturulmadı. İlk oluşturulan hesap Yönetici (Admin) olur." : "No operators yet. First created account becomes Admin."}</div>`}
-          ${
-            (auth.users || []).length
-              ? `<div class="form-grid" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
-                  <label>${isTr ? "Çalışan Hesabı" : "Operator Account"}
-                    <select id="stOpUserSel">
-                      ${(auth.users || []).map((u) => `<option value="${esc(u.username)}">${esc(u.display_name || u.username)} (@${esc(u.username)})</option>`).join("")}
-                    </select>
-                  </label>
-                  <label>${isTr ? "WhatsApp Telefon" : "WhatsApp Phone"}
-                    <input id="stOpPhone" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].phone) || "")}" placeholder="+90 555 000 0000" />
-                  </label>
-                  <label>${isTr ? "Departman (Oto-Grup)" : "Department (Auto-Group)"}
-                    <input id="stOpDept" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].department) || "General")}" placeholder="${isTr ? "Satış & Teklif" : "Sales & Outreach"}" />
-                  </label>
-                  <div style="display:flex;align-items:flex-end">
-                    <button id="stOpSaveBtn" class="btn btn-secondary btn-sm" style="width:100%" type="button">${isTr ? "Güncelle & Grupları Eşitle" : "Update Operator & Sync Groups"}</button>
-                  </div>
-                </div>`
-              : ""
-          }
+          ${(auth.users || []).length ? `<div class="form-grid" style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
+              <label>${isTr ? "Çalışan Hesabı" : "Operator Account"}
+                <select id="stOpUserSel">
+                  ${(auth.users || []).map((u) => `<option value="${esc(u.username)}">${esc(u.display_name || u.username)} (@${esc(u.username)})</option>`).join("")}
+                </select>
+              </label>
+              <label>${isTr ? "WhatsApp Telefon" : "WhatsApp Phone"}
+                <input id="stOpPhone" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].phone) || "")}" placeholder="+90 555 000 0000" />
+              </label>
+              <label>${isTr ? "Departman (Oto-Grup)" : "Department (Auto-Group)"}
+                <input id="stOpDept" type="text" value="${esc(((auth.users || [])[0] && (auth.users || [])[0].department) || "General")}" placeholder="${isTr ? "Satış & Teklif" : "Sales & Outreach"}" />
+              </label>
+              <div style="display:flex;align-items:flex-end">
+                <button id="stOpSaveBtn" class="btn btn-secondary btn-sm" style="width:100%" type="button">${isTr ? "Güncelle & Grupları Eşitle" : "Update Operator & Sync Groups"}</button>
+              </div>
+            </div>` : ""}
         </div>
+      `;
+    } else if (tab === "database") {
+      bodyHtml = `
+        <div class="card">
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
+            <h3 class="card-title">${esc(tr("settings_db_health", "SQLite WAL Health & Portable Exports"))}</h3>
+            <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${esc(health.quick_check || "ok").toUpperCase()} (${esc(health.journal_mode || "wal")})</span>
+          </div>
+          <div class="kv-list" style="margin-bottom:12px">
+            <div class="kv-key">${isTr ? "Veritabanı Dosyası" : "Database File"}</div><div class="kv-val">${esc(health.db_path || "crm_database.db")} (${health.size_kb || 0} KB &middot; WAL ${health.wal_kb || 0} KB)</div>
+            <div class="kv-key">${isTr ? "Sayfa / Boşluk" : "Pages / Freelist"}</div><div class="kv-val">${health.page_count || 0} ${isTr ? "sayfa" : "pages"} &middot; ${health.freelist_count || 0} ${isTr ? "boş" : "free"} &middot; ${isTr ? "Havuz" : "Pool"} ${health.pool_idle || 0}/${health.pool_max || 4}</div>
+            <div class="kv-key">${isTr ? "Kayıtlı Veri" : "Stored Records"}</div><div class="kv-val">${isTr ? "Müşteri" : "Leads"}: ${tblCounts.leads || 0} | ${isTr ? "Teklif" : "Quotes"}: ${tblCounts.quotes || 0} | ${isTr ? "Görev" : "Tasks"}: ${tblCounts.tasks || 0} | ${isTr ? "Kuyruk" : "Queue"}: ${tblCounts.mail_queue || 0} | Log: ${tblCounts.campaign_logs || 0}</div>
+          </div>
+          <div class="export-group">
+            <a href="/api/export/database.db" class="btn btn-primary btn-sm">${isTr ? "Tam Yedek (.db)" : "Hot Backup (.db)"}</a>
+            <a href="/api/export/crm.json" class="btn btn-secondary btn-sm">JSON</a>
+            <a href="/api/export/crm.csv" class="btn btn-secondary btn-sm">CRM CSV</a>
+            <a href="/api/export/crm.xlsx" class="btn btn-secondary btn-sm">CRM XLSX</a>
+            <a href="/api/export/contacts.vcf" class="btn btn-secondary btn-sm">vCard (.vcf)</a>
+          </div>
+          <div class="toolbar-row" style="margin-top:14px;padding-top:12px;border-top:1px solid #edf1f6">
+            <button id="stReplayTourBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("settings_replay_tour", "Replay Guided Tour"))}</button>
+          </div>
+        </div>
+      `;
+    }
+
+    root.innerHTML = `
+      <div class="st-tabs" role="tablist" aria-label="${isTr ? "Ayarlar Bölümleri" : "Settings Sections"}">
+        ${tabs.map((t) => `<button type="button" role="tab" aria-selected="${tab === t.id}" class="st-tab ${tab === t.id ? "active" : ""}" data-st-tab="${t.id}">${esc(t.label)}</button>`).join("")}
       </div>
+      <div class="st-panel">${bodyHtml}</div>
     `;
 
-    if ($("stColorPicker") && $("stColor")) {
-      $("stColorPicker").oninput = () => { $("stColor").value = $("stColorPicker").value; };
-      $("stColor").oninput = () => {
-        if (/^#[0-9a-fA-F]{6}$/.test($("stColor").value)) $("stColorPicker").value = $("stColor").value;
-      };
-    }
-    if ($("stProPlanBtn")) {
-      $("stProPlanBtn").onclick = () => {
-        $("proPlanFeedback").style.display = "none";
-        $("proPlanDialog").showModal();
-      };
-    }
-    if ($("stRegModeBtn")) {
-      $("stRegModeBtn").onclick = async () => {
-        const nextMode = auth.registration_mode === "admin_only" ? "open" : "admin_only";
-        try {
-          const res = await apiPost("/api/auth/registration-mode", { mode: nextMode });
-          state.bootstrap.auth = res.auth;
-          showToast(nextMode === "admin_only" ? (isTr ? "Kayıt modu: Sadece Yönetici ekleyebilir." : "Signup restricted to admins.") : (isTr ? "Kayıt modu: Açık kayıt." : "Open signup enabled."), "success");
-          renderSettings(root);
-        } catch (err) {
-          showToast(err.message, true);
-        }
-      };
-    }
-    root.querySelectorAll(".op-role-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await apiPost("/api/operators/role", { username: btn.dataset.user, role: btn.dataset.next });
-          state.bootstrap.auth = res.auth;
-          showToast(res.message || "Rol güncellendi.", "success");
-          updateChrome();
-          renderSettings(root);
-        } catch (err) {
-          showToast(err.message, true);
-        }
-      };
-    });
-    root.querySelectorAll(".op-reset-btn").forEach((btn) => {
+    root.querySelectorAll("[data-st-tab]").forEach((btn) => {
       btn.onclick = () => {
-        state.resetPwTarget = btn.dataset.user;
-        $("resetPwTitle").textContent = isTr ? `Şifre Sıfırla: @${btn.dataset.user}` : `Reset Password: @${btn.dataset.user}`;
-        $("resetPwInput").value = "";
-        $("resetPwFeedback").style.display = "none";
-        $("resetPwDialog").showModal();
-      };
-    });
-    root.querySelectorAll(".op-del-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        const u = btn.dataset.user;
-        if (!window.confirm(isTr ? `@${u} hesabını kalıcı olarak silmek istiyor musunuz?` : `Delete operator @${u} permanently?`)) return;
-        try {
-          const res = await apiPost("/api/operators/delete", { username: u });
-          state.bootstrap.auth = res.auth;
-          showToast(res.message || "Kullanıcı silindi.", "success");
-          updateChrome();
-          renderSettings(root);
-        } catch (err) {
-          showToast(err.message, true);
-        }
-      };
-    });
-    root.querySelectorAll(".op-toggle-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await apiPost("/api/operators/status", { username: btn.dataset.user, is_active: btn.dataset.next === "1" });
-          state.bootstrap.auth = res.auth;
-          showToast(res.message || "Updated.", "success");
-          updateChrome();
-          renderSettings(root);
-        } catch (err) {
-          showToast(err.message, true);
-          if (err.message && err.message.toLowerCase().includes("seat")) {
-            $("proPlanDialog").showModal();
-          }
-        }
-      };
-    });
-
-    root.querySelectorAll(".mail-preset-btn").forEach((btn) => {
-      btn.onclick = () => {
-        const picked = mailPresets.find((p) => p.id === btn.dataset.preset);
-        if (!picked) return;
-        $("stSmtpHost").value = picked.smtp_host || "";
-        $("stSmtpPort").value = picked.smtp_port || 465;
-        $("stImapHost").value = picked.imap_host || "";
-        showToast(`${picked.label}: ${picked.note || "Preset applied."}`, "info");
-      };
-    });
-
-    $("stImapTestBtn").onclick = async () => {
-      try {
-        showToast(currentLang() === "tr" ? "IMAP bağlantısı test ediliyor..." : "Testing IMAP connection...");
-        const res = await apiPost("/api/imap/test", {
-          email: $("stMail").value,
-          password: $("stPass").value || undefined,
-          host: $("stImapHost").value || undefined,
-          port: 993,
-        });
-        showToast(res.message || "IMAP connection passed.", "success");
-      } catch (e) {
-        showToast(e.message, true);
-      }
-    };
-
-    if ($("stReplayTourBtn")) {
-      $("stReplayTourBtn").onclick = () => startTour(0);
-    }
-
-    $("stSaveProfBtn").onclick = async () => {
-      try {
-        const res = await apiPost("/api/profiles/save", {
-          company: comp,
-          display_name: $("stName").value,
-          color: $("stColor").value,
-          smtp_email: $("stMail").value,
-          smtp_password: $("stPass").value,
-          smtp_host: $("stSmtpHost").value,
-          smtp_port: Number($("stSmtpPort").value || 465),
-          imap_host: $("stImapHost").value,
-          phone: $("stPhone").value,
-          website: $("stWeb").value,
-          address: $("stAddr").value,
-          store_type: $("stStoreType") ? $("stStoreType").value : "Merkez",
-          tax_office: $("stTaxOffice") ? $("stTaxOffice").value : "",
-          tax_id: $("stTaxId") ? $("stTaxId").value : "",
-          mersis_no: $("stMersis") ? $("stMersis").value : "",
-          iban: $("stIban") ? $("stIban").value : "",
-          signature_title: $("stSig").value,
-        });
-        state.bootstrap = res.bootstrap;
-        state.logoVersion += 1;
-        showToast(currentLang() === "tr" ? "Şirket / şube profili kaydedildi." : "Company profile saved locally.", "success");
-        updateChrome();
+        state.settingsTab = btn.dataset.stTab;
         renderSettings(root);
-      } catch (e) {
-        showToast(e.message, true);
-      }
-    };
-
-    if ($("stLogoResetBtn")) {
-      $("stLogoResetBtn").onclick = async () => {
-        try {
-          const res = await apiPost("/api/profiles/save", { company: comp, logo_reset: true });
-          state.bootstrap = res.bootstrap;
-          state.logoVersion += 1;
-          showToast(isTr ? "Logo varsayılan monograma sıfırlandı." : "Logo reset.", "success");
-          updateChrome();
-          renderSettings(root);
-        } catch (e) {
-          showToast(e.message, true);
-        }
-      };
-    }
-    root.querySelectorAll(".prof-sel-btn").forEach((b) => {
-      b.onclick = async () => {
-        try {
-          const res = await apiPost("/api/profiles/select", { company: b.dataset.comp });
-          state.bootstrap = res.bootstrap;
-          state.logoVersion += 1;
-          updateChrome();
-          renderSettings(root);
-        } catch (e) { showToast(e.message, true); }
-      };
-    });
-    root.querySelectorAll(".prof-del-btn").forEach((b) => {
-      b.onclick = async () => {
-        const pn = b.dataset.comp;
-        if (!window.confirm(isTr ? `'${pn}' profilini silmek istiyor musunuz?` : `Delete profile '${pn}'?`)) return;
-        try {
-          const res = await apiPost("/api/profiles/delete", { company: pn });
-          state.bootstrap = res.bootstrap;
-          state.logoVersion += 1;
-          showToast(isTr ? "Şirket / dükkan profili silindi." : "Profile deleted.", "success");
-          updateChrome();
-          renderSettings(root);
-        } catch (e) { showToast(e.message, true); }
       };
     });
 
-    $("stCreateProfBtn").onclick = async () => {
-      const newName = ($("stNewProfileName").value || "").trim();
-      if (!newName) {
-        showToast("Enter a profile name to create.", true);
-        return;
+    if (tab === "company") {
+      if ($("stColorPicker") && $("stColor")) {
+        $("stColorPicker").oninput = () => { $("stColor").value = $("stColorPicker").value; };
+        $("stColor").oninput = () => {
+          if (/^#[0-9a-fA-F]{6}$/.test($("stColor").value)) $("stColorPicker").value = $("stColor").value;
+        };
       }
-      try {
-        const res = await apiPost("/api/profiles/create", { company: newName, display_name: newName });
-        state.bootstrap = res.bootstrap;
-        state.logoVersion += 1;
-        showToast(`Created and activated profile '${newName}'.`, "success");
-        updateChrome();
-        renderSettings(root);
-      } catch (e) {
-        showToast(e.message, true);
+      root.querySelectorAll(".logo-swatch").forEach((btn) => {
+        btn.onclick = () => {
+          const hex = btn.dataset.hex;
+          if ($("stColor")) $("stColor").value = hex;
+          if ($("stColorPicker")) $("stColorPicker").value = hex;
+        };
+      });
+      const dz = $("stLogoDropzone");
+      const fi = $("stLogoFile");
+      if (fi) fi.onchange = (ev) => uploadLogoFile(ev.target.files && ev.target.files[0], comp);
+      if (dz) {
+        ["dragenter", "dragover"].forEach((evName) => {
+          dz.addEventListener(evName, (ev) => { ev.preventDefault(); dz.classList.add("dragover"); });
+        });
+        ["dragleave", "drop"].forEach((evName) => {
+          dz.addEventListener(evName, (ev) => { ev.preventDefault(); dz.classList.remove("dragover"); });
+        });
+        dz.addEventListener("drop", (ev) => {
+          const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+          if (f) uploadLogoFile(f, comp);
+        });
       }
-    };
-
-    $("stLogoFile").onchange = (ev) => {
-      const f = ev.target.files && ev.target.files[0];
-      if (!f) return;
-      const reader = new FileReader();
-      reader.onload = async () => {
+      root.querySelectorAll(".prof-logo-file").forEach((inp) => {
+        inp.onchange = (ev) => uploadLogoFile(ev.target.files && ev.target.files[0], inp.dataset.comp);
+      });
+      $("stSaveProfBtn").onclick = async () => {
         try {
-          const res = await apiPost("/api/profiles/upload-logo", {
+          const res = await apiPost("/api/profiles/save", {
             company: comp,
-            filename: f.name,
-            data_url: reader.result,
+            display_name: $("stName").value,
+            color: $("stColor").value,
+            logo_url: $("stLogoUrl") ? $("stLogoUrl").value : "",
+            phone: $("stPhone").value,
+            website: $("stWeb").value,
+            address: $("stAddr").value,
+            store_type: $("stStoreType") ? $("stStoreType").value : "Merkez",
+            tax_office: $("stTaxOffice") ? $("stTaxOffice").value : "",
+            tax_id: $("stTaxId") ? $("stTaxId").value : "",
+            mersis_no: $("stMersis") ? $("stMersis").value : "",
+            iban: $("stIban") ? $("stIban").value : "",
           });
           state.bootstrap = res.bootstrap;
           state.logoVersion += 1;
-          showToast("Company logo updated.");
+          showToast(isTr ? "Şirket / şube profili kaydedildi." : "Company profile saved locally.", "success");
           updateChrome();
           renderSettings(root);
-        } catch (e) {
-          showToast(e.message, true);
-        }
+        } catch (e) { showToast(e.message, true); }
       };
-      reader.readAsDataURL(f);
-    };
-
-    $("stSaveKeysBtn").onclick = async () => {
-      const payload = {};
-      root.querySelectorAll(".ak-model").forEach((el) => {
-        const role = el.dataset.role;
-        payload[role] = payload[role] || {};
-        payload[role].model = el.value;
+      if ($("stLogoResetBtn")) {
+        $("stLogoResetBtn").onclick = async () => {
+          try {
+            const res = await apiPost("/api/profiles/save", { company: comp, logo_reset: true });
+            state.bootstrap = res.bootstrap;
+            state.logoVersion += 1;
+            state.lastLogoStats = null;
+            showToast(isTr ? "Logo varsayılan monograma sıfırlandı." : "Logo reset.", "success");
+            updateChrome();
+            renderSettings(root);
+          } catch (e) { showToast(e.message, true); }
+        };
+      }
+      root.querySelectorAll(".prof-sel-btn").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const res = await apiPost("/api/profiles/select", { company: b.dataset.comp });
+            state.bootstrap = res.bootstrap;
+            state.logoVersion += 1;
+            state.lastLogoStats = null;
+            updateChrome();
+            renderSettings(root);
+          } catch (e) { showToast(e.message, true); }
+        };
       });
-      root.querySelectorAll(".ak-key").forEach((el) => {
-        const role = el.dataset.role;
-        payload[role] = payload[role] || {};
-        if (el.value.trim()) payload[role].key = el.value.trim();
+      root.querySelectorAll(".prof-del-btn").forEach((b) => {
+        b.onclick = async () => {
+          const pn = b.dataset.comp;
+          if (!window.confirm(isTr ? `'${pn}' profilini silmek istiyor musunuz?` : `Delete profile '${pn}'?`)) return;
+          try {
+            const res = await apiPost("/api/profiles/delete", { company: pn });
+            state.bootstrap = res.bootstrap;
+            state.logoVersion += 1;
+            showToast(isTr ? "Şirket / dükkan profili silindi." : "Profile deleted.", "success");
+            updateChrome();
+            renderSettings(root);
+          } catch (e) { showToast(e.message, true); }
+        };
       });
-      try {
-        const res = await apiPost("/api/api-keys/save", { api_keys: payload });
-        state.bootstrap.api_keys = res.api_keys;
-        showToast(currentLang() === "tr" ? "Yapay zeka modelleri ve anahtarlar kaydedildi." : "OpenRouter models and keys saved locally.", "success");
-        renderSettings(root);
-      } catch (e) {
-        showToast(e.message, true);
-      }
-    };
-
-    $("stTestKeyBtn").onclick = async () => {
-      try {
-        const res = await apiPost("/api/api-keys/test", { role: "seo" });
-        showToast(res.message || "Key verified.");
-      } catch (e) {
-        showToast(e.message, true);
-      }
-    };
-
-    $("stSmtpTestBtn").onclick = async () => {
-      try {
-        showToast("Testing SMTP connection...");
-        const res = await apiPost("/api/mail/test-connection", {
-          smtp_email: $("stMail").value,
-          smtp_password: $("stPass").value,
-          smtp_host: $("stSmtpHost").value,
-          smtp_port: Number($("stSmtpPort").value || 465),
-        });
-        showToast(res.message || "SMTP connection passed.", "success");
-      } catch (e) {
-        showToast(e.message, true);
-      }
-    };
-
-    $("stManageOpsBtn").onclick = () => openAuthModal("login", false);
-
-    if ($("stOpUserSel") && $("stOpSaveBtn")) {
-      $("stOpUserSel").onchange = () => {
-        const picked = (auth.users || []).find((u) => u.username === $("stOpUserSel").value);
-        if (picked) {
-          $("stOpPhone").value = picked.phone || "";
-          $("stOpDept").value = picked.department || "General";
-        }
-      };
-      $("stOpSaveBtn").onclick = async () => {
+      $("stCreateProfBtn").onclick = async () => {
+        const newName = ($("stNewProfileName").value || "").trim();
+        if (!newName) { showToast(isTr ? "Yeni profil adı girin." : "Enter a profile name.", true); return; }
         try {
-          const res = await apiPost("/api/team/operators/update", {
-            username: $("stOpUserSel").value,
-            phone: $("stOpPhone").value,
-            department: $("stOpDept").value,
-          });
-          state.bootstrap.auth = res.auth;
-          state.bootstrap.team = res.team;
-          showToast(res.message || "Operator updated and groups synchronized.", "success");
+          const res = await apiPost("/api/profiles/create", { company: newName, display_name: newName });
+          state.bootstrap = res.bootstrap;
+          state.logoVersion += 1;
+          state.lastLogoStats = null;
+          showToast(isTr ? `'${newName}' profili oluşturuldu.` : `Created '${newName}'.`, "success");
+          updateChrome();
           renderSettings(root);
-        } catch (e) {
-          showToast(e.message, true);
-        }
+        } catch (e) { showToast(e.message, true); }
       };
-    }
-
-    $("stToggleLockBtn").onclick = async () => {
-      try {
-        const res = await apiPost("/api/auth/lock", { enabled: !auth.auth_required });
-        state.bootstrap.auth = res.auth;
-        showToast(res.auth.auth_required ? "Workspace login lock enabled." : "Workspace returned to local open mode.", "success");
-        updateChrome();
-        renderSettings(root);
-      } catch (e) {
-        showToast(e.message, true);
-      }
-    };
-
-    if ($("stSignOutBtn")) {
-      $("stSignOutBtn").onclick = async () => {
-        const res = await apiPost("/api/auth/logout", {});
-        state.bootstrap = res.bootstrap;
-        showToast("Signed out.");
-        updateChrome();
-        renderView();
+    } else if (tab === "mail") {
+      root.querySelectorAll(".mail-preset-btn").forEach((btn) => {
+        btn.onclick = () => {
+          const picked = mailPresets.find((p) => p.id === btn.dataset.preset);
+          if (!picked) return;
+          $("stSmtpHost").value = picked.smtp_host || "";
+          $("stSmtpPort").value = picked.smtp_port || 465;
+          $("stImapHost").value = picked.imap_host || "";
+          showToast(`${picked.label}: ${picked.note || "Preset applied."}`, "info");
+        };
+      });
+      $("stSaveMailBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/profiles/save", {
+            company: comp,
+            smtp_email: $("stMail").value,
+            smtp_password: $("stPass").value,
+            smtp_host: $("stSmtpHost").value,
+            smtp_port: Number($("stSmtpPort").value || 465),
+            imap_host: $("stImapHost").value,
+            default_mail_format: $("stMailFmt").value,
+            signature_title: $("stSig").value,
+            signature_text: $("stSigText").value,
+          });
+          state.bootstrap = res.bootstrap;
+          showToast(isTr ? "E-posta ve imza ayarları kaydedildi." : "Mail settings saved.", "success");
+          renderSettings(root);
+        } catch (e) { showToast(e.message, true); }
       };
-    }
-
-    $("stClearCacheBtn").onclick = async () => {
-      try {
-        const res = await apiPost("/api/cache/clear", {});
-        state.bootstrap.cache_stats = res.stats;
-        showToast("Maps cache cleared.", "success");
-        renderSettings(root);
-      } catch (e) {
-        showToast(e.message, true);
+      $("stSmtpTestBtn").onclick = async () => {
+        try {
+          showToast(isTr ? "SMTP bağlantısı test ediliyor..." : "Testing SMTP connection...");
+          const res = await apiPost("/api/mail/test-connection", {
+            smtp_email: $("stMail").value,
+            smtp_password: $("stPass").value,
+            smtp_host: $("stSmtpHost").value,
+            smtp_port: Number($("stSmtpPort").value || 465),
+          });
+          showToast(res.message || "SMTP connection passed.", "success");
+        } catch (e) { showToast(e.message, true); }
+      };
+      $("stImapTestBtn").onclick = async () => {
+        try {
+          showToast(isTr ? "IMAP bağlantısı test ediliyor..." : "Testing IMAP connection...");
+          const res = await apiPost("/api/imap/test", {
+            email: $("stMail").value,
+            password: $("stPass").value || undefined,
+            host: $("stImapHost").value || undefined,
+            port: 993,
+          });
+          showToast(res.message || "IMAP connection passed.", "success");
+        } catch (e) { showToast(e.message, true); }
+      };
+    } else if (tab === "performance") {
+      if (!pStats) loadPerfStats(false);
+      $("stPerfRefreshBtn").onclick = () => loadPerfStats(false);
+      const runOpt = async (vacuum, clearMaps) => {
+        try {
+          showToast(isTr ? "Bellek ve veritabanı optimize ediliyor..." : "Optimizing memory & database...");
+          const res = await apiPost("/api/system/optimize", {
+            vacuum,
+            clear_caches: true,
+            clear_maps: clearMaps,
+          });
+          state.lastOptimizeRes = res;
+          state.lastPerfStats = res.stats;
+          if (res.stats && res.stats.caches && res.stats.caches.maps) {
+            state.bootstrap.cache_stats = res.stats.caches.maps;
+          }
+          showToast(isTr ? `Optimizasyon tamam (${res.elapsed_ms} ms).` : `Optimized (${res.elapsed_ms} ms).`, "success");
+          renderSettings(root);
+        } catch (e) { showToast(e.message, true); }
+      };
+      $("stOptQuickBtn").onclick = () => runOpt(false, false);
+      $("stOptVacuumBtn").onclick = () => runOpt(true, false);
+      $("stClearCacheBtn").onclick = () => runOpt(false, true);
+      $("stSavePerfPrefsBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/ui/prefs", {
+            perf_prefs: {
+              low_memory_mode: $("pfLowMem").checked,
+              compact_tables: $("pfCompact").checked,
+              disable_animations: $("pfNoAnim").checked,
+              auto_optimize_on_start: $("pfAutoOpt").checked,
+            },
+          });
+          state.bootstrap.ui_prefs = res.ui_prefs;
+          applyPerfPrefs();
+          showToast(isTr ? "Performans tercihleri uygulandı ve kaydedildi." : "Performance preferences saved.", "success");
+          renderSettings(root);
+        } catch (e) { showToast(e.message, true); }
+      };
+    } else if (tab === "ai") {
+      if ($("stGoIntBtn")) $("stGoIntBtn").onclick = () => setView("integrations");
+      $("stSaveKeysBtn").onclick = async () => {
+        const payload = {};
+        root.querySelectorAll(".ak-model").forEach((el) => {
+          const role = el.dataset.role;
+          payload[role] = payload[role] || {};
+          payload[role].model = el.value;
+        });
+        root.querySelectorAll(".ak-key").forEach((el) => {
+          const role = el.dataset.role;
+          payload[role] = payload[role] || {};
+          if (el.value.trim()) payload[role].key = el.value.trim();
+        });
+        try {
+          const res = await apiPost("/api/api-keys/save", { api_keys: payload });
+          state.bootstrap.api_keys = res.api_keys;
+          showToast(isTr ? "Yapay zeka modelleri ve anahtarlar kaydedildi." : "OpenRouter models and keys saved locally.", "success");
+          renderSettings(root);
+        } catch (e) { showToast(e.message, true); }
+      };
+      $("stTestKeyBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/api-keys/test", { role: "seo" });
+          showToast(res.message || "Key verified.");
+        } catch (e) { showToast(e.message, true); }
+      };
+    } else if (tab === "team") {
+      if ($("stProPlanBtn")) {
+        $("stProPlanBtn").onclick = () => {
+          $("proPlanFeedback").style.display = "none";
+          $("proPlanDialog").showModal();
+        };
       }
-    };
+      if ($("stRegModeBtn")) {
+        $("stRegModeBtn").onclick = async () => {
+          const nextMode = auth.registration_mode === "admin_only" ? "open" : "admin_only";
+          try {
+            const res = await apiPost("/api/auth/registration-mode", { mode: nextMode });
+            state.bootstrap.auth = res.auth;
+            showToast(nextMode === "admin_only" ? (isTr ? "Kayıt modu: Sadece Yönetici ekleyebilir." : "Signup restricted to admins.") : (isTr ? "Kayıt modu: Açık kayıt." : "Open signup enabled."), "success");
+            renderSettings(root);
+          } catch (err) { showToast(err.message, true); }
+        };
+      }
+      root.querySelectorAll(".op-role-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/operators/role", { username: btn.dataset.user, role: btn.dataset.next });
+            state.bootstrap.auth = res.auth;
+            showToast(res.message || "Rol güncellendi.", "success");
+            updateChrome();
+            renderSettings(root);
+          } catch (err) { showToast(err.message, true); }
+        };
+      });
+      root.querySelectorAll(".op-reset-btn").forEach((btn) => {
+        btn.onclick = () => {
+          state.resetPwTarget = btn.dataset.user;
+          $("resetPwTitle").textContent = isTr ? `Şifre Sıfırla: @${btn.dataset.user}` : `Reset Password: @${btn.dataset.user}`;
+          $("resetPwInput").value = "";
+          $("resetPwFeedback").style.display = "none";
+          $("resetPwDialog").showModal();
+        };
+      });
+      root.querySelectorAll(".op-del-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          const u = btn.dataset.user;
+          if (!window.confirm(isTr ? `@${u} hesabını kalıcı olarak silmek istiyor musunuz?` : `Delete operator @${u} permanently?`)) return;
+          try {
+            const res = await apiPost("/api/operators/delete", { username: u });
+            state.bootstrap.auth = res.auth;
+            showToast(res.message || "Kullanıcı silindi.", "success");
+            updateChrome();
+            renderSettings(root);
+          } catch (err) { showToast(err.message, true); }
+        };
+      });
+      root.querySelectorAll(".op-toggle-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/operators/status", { username: btn.dataset.user, is_active: btn.dataset.next === "1" });
+            state.bootstrap.auth = res.auth;
+            showToast(res.message || "Updated.", "success");
+            updateChrome();
+            renderSettings(root);
+          } catch (err) {
+            showToast(err.message, true);
+            if (err.message && err.message.toLowerCase().includes("seat")) $("proPlanDialog").showModal();
+          }
+        };
+      });
+      $("stManageOpsBtn").onclick = () => openAuthModal("login", false);
+      if ($("stOpUserSel") && $("stOpSaveBtn")) {
+        $("stOpUserSel").onchange = () => {
+          const picked = (auth.users || []).find((u) => u.username === $("stOpUserSel").value);
+          if (picked) {
+            $("stOpPhone").value = picked.phone || "";
+            $("stOpDept").value = picked.department || "General";
+          }
+        };
+        $("stOpSaveBtn").onclick = async () => {
+          try {
+            const res = await apiPost("/api/team/operators/update", {
+              username: $("stOpUserSel").value,
+              phone: $("stOpPhone").value,
+              department: $("stOpDept").value,
+            });
+            state.bootstrap.auth = res.auth;
+            state.bootstrap.team = res.team;
+            showToast(res.message || "Operator updated and groups synchronized.", "success");
+            renderSettings(root);
+          } catch (e) { showToast(e.message, true); }
+        };
+      }
+      $("stToggleLockBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/auth/lock", { enabled: !auth.auth_required });
+          state.bootstrap.auth = res.auth;
+          showToast(res.auth.auth_required ? "Workspace login lock enabled." : "Workspace returned to local open mode.", "success");
+          updateChrome();
+          renderSettings(root);
+        } catch (e) { showToast(e.message, true); }
+      };
+      if ($("stSignOutBtn")) {
+        $("stSignOutBtn").onclick = async () => {
+          const res = await apiPost("/api/auth/logout", {});
+          state.bootstrap = res.bootstrap;
+          showToast("Signed out.");
+          updateChrome();
+          renderView();
+        };
+      }
+    } else if (tab === "database") {
+      if ($("stReplayTourBtn")) $("stReplayTourBtn").onclick = () => startTour(0);
+    }
   }
 
   // ── Guided Onboarding Bubble Tour, Language & Fullscreen ────

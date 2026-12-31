@@ -21,6 +21,7 @@ from src.core.paths import get_data_path
 logger = get_logger("cache")
 
 _CACHE_TTL: int = 7 * 24 * 3600
+_MAX_CACHE_ENTRIES: int = 500
 
 
 class MapsCacheService:
@@ -53,7 +54,7 @@ class MapsCacheService:
     tmp_path = f"{self._file}.tmp"
     try:
       with open(tmp_path, "w", encoding="utf-8") as fh:
-        json.dump(self._data, fh, ensure_ascii=False, indent=2)
+        json.dump(self._data, fh, ensure_ascii=False, separators=(",", ":"))
       os.replace(tmp_path, self._file)
     except Exception as exc:
       logger.warning("Failed to save cache: %s", exc)
@@ -81,10 +82,35 @@ class MapsCacheService:
         del self._data[k]
     return None
 
+  def _prune_unlocked(self, keep_max: int = _MAX_CACHE_ENTRIES) -> int:
+    removed = 0
+    expired = [k for k, v in self._data.items() if not self._is_valid(v)]
+    for k in expired:
+      self._data.pop(k, None)
+      removed += 1
+    if len(self._data) > keep_max:
+      ordered = sorted(
+        self._data.items(),
+        key=lambda kv: kv[1].get("ts", 0) if isinstance(kv[1], dict) else 0,
+      )
+      for k, _ in ordered[: len(self._data) - keep_max]:
+        self._data.pop(k, None)
+        removed += 1
+    return removed
+
+  def prune_expired(self) -> int:
+    """Remove expired or overflow cache entries and compact file on disk."""
+    with self._lock:
+      removed = self._prune_unlocked()
+      if removed > 0:
+        self._save()
+      return removed
+
   def set(self, url: str, data: dict) -> None:
     """Store scraped data for a URL in cache."""
     with self._lock:
       self._data[self._key(url)] = {"ts": time.time(), "data": data}
+      self._prune_unlocked()
       self._save()
     logger.debug("Cache updated: %s...", url[:50])
 
@@ -104,10 +130,16 @@ class MapsCacheService:
     logger.info("Maps cache cleared.")
 
   def stats(self) -> dict:
-    """Return {'total': N, 'valid': M}."""
+    """Return {'total': N, 'valid': M, 'size_kb': K, 'max_entries': cap}."""
     with self._lock:
       valid = sum(1 for e in self._data.values() if self._is_valid(e))
-      return {"total": len(self._data), "valid": valid}
+      size_b = os.path.getsize(self._file) if os.path.isfile(self._file) else 0
+      return {
+        "total": len(self._data),
+        "valid": valid,
+        "size_kb": round(size_b / 1024.0, 1),
+        "max_entries": _MAX_CACHE_ENTRIES,
+      }
 
 
 maps_cache = MapsCacheService()

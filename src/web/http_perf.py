@@ -9,12 +9,16 @@ Provides:
 
 from __future__ import annotations
 
+import ctypes
 import gzip
 import hashlib
 import mimetypes
+import os
 import socket
+import sys
 import threading
 import time
+from collections import OrderedDict
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
@@ -128,12 +132,58 @@ class FastThreadingHTTPServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-class StaticAssetCache:
-    """In-memory static asset cache keyed by file path with mtime invalidation, ETag, and gzip."""
+def get_process_memory_mb() -> dict[str, float]:
+    """Return current and peak process RAM (Working Set / RSS) in MB without external deps."""
+    rss_mb = 0.0
+    peak_mb = 0.0
+    if sys.platform == "win32":
+        try:
+            class _PMC(ctypes.Structure):
+                _fields_ = [
+                    ("cb", ctypes.c_ulong),
+                    ("PageFaultCount", ctypes.c_ulong),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
 
-    def __init__(self) -> None:
+            pmc = _PMC()
+            pmc.cb = ctypes.sizeof(_PMC)
+            kernel32 = ctypes.windll.kernel32
+            kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+            proc = kernel32.GetCurrentProcess()
+            psapi = ctypes.windll.psapi
+            psapi.GetProcessMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.POINTER(_PMC), ctypes.c_ulong]
+            psapi.GetProcessMemoryInfo.restype = ctypes.c_int
+            ok = psapi.GetProcessMemoryInfo(proc, ctypes.byref(pmc), pmc.cb)
+            if ok:
+                rss_mb = pmc.WorkingSetSize / (1024.0 * 1024.0)
+                peak_mb = pmc.PeakWorkingSetSize / (1024.0 * 1024.0)
+        except Exception:
+            pass
+    else:
+        try:
+            import resource
+            usage = resource.getrusage(resource.RUSAGE_SELF)
+            rss_mb = (usage.ru_maxrss / 1024.0) if sys.platform != "darwin" else (usage.ru_maxrss / (1024.0 * 1024.0))
+            peak_mb = rss_mb
+        except Exception:
+            pass
+    return {"rss_mb": round(rss_mb, 2), "peak_mb": round(peak_mb, 2)}
+
+
+class StaticAssetCache:
+    """Bounded LRU in-memory static asset cache with mtime invalidation, ETag, and gzip."""
+
+    def __init__(self, max_entries: int = 48) -> None:
         self._lock = threading.Lock()
-        self._entries: dict[str, tuple[int, int, str, str, bytes, bytes]] = {}
+        self._max_entries = max(8, int(max_entries))
+        self._entries: OrderedDict[str, tuple[int, int, str, str, bytes, bytes]] = OrderedDict()
 
     def get(self, file_path: Path, default_type: str) -> dict | None:
         if not file_path.is_file():
@@ -145,6 +195,7 @@ class StaticAssetCache:
         with self._lock:
             cached = self._entries.get(key)
             if cached and cached[0] == mtime_ns and cached[1] == size:
+                self._entries.move_to_end(key)
                 _, _, ctype, etag, raw, gz = cached
                 return {"content_type": ctype, "etag": etag, "raw": raw, "gz": gz}
 
@@ -172,15 +223,37 @@ class StaticAssetCache:
             gz = b""
         with self._lock:
             self._entries[key] = (mtime_ns, size, ctype, etag, raw, gz)
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
         return {"content_type": ctype, "etag": etag, "raw": raw, "gz": gz}
+
+    def clear(self) -> int:
+        with self._lock:
+            count = len(self._entries)
+            self._entries.clear()
+            return count
+
+    def stats(self) -> dict[str, Any]:
+        with self._lock:
+            raw_b = sum(len(v[4]) for v in self._entries.values())
+            gz_b = sum(len(v[5]) for v in self._entries.values())
+            return {
+                "entries": len(self._entries),
+                "max_entries": self._max_entries,
+                "raw_kb": round(raw_b / 1024.0, 1),
+                "gz_kb": round(gz_b / 1024.0, 1),
+                "total_kb": round((raw_b + gz_b) / 1024.0, 1),
+            }
 
 
 class TTLCache:
-    """Simple thread-safe TTL cache for expensive read-only diagnostics."""
+    """Bounded thread-safe TTL cache for expensive read-only diagnostics."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_entries: int = 128) -> None:
         self._lock = threading.Lock()
-        self._store: dict[str, tuple[float, Any]] = {}
+        self._max_entries = max(16, int(max_entries))
+        self._store: OrderedDict[str, tuple[float, Any]] = OrderedDict()
 
     def get_or_compute(self, key: str, ttl_sec: float, fn: Callable[[], Any], force: bool = False) -> Any:
         now = time.monotonic()
@@ -188,10 +261,17 @@ class TTLCache:
             with self._lock:
                 hit = self._store.get(key)
                 if hit and hit[0] > now:
+                    self._store.move_to_end(key)
                     return hit[1]
         val = fn()
         with self._lock:
+            expired = [k for k, (exp, _) in self._store.items() if exp <= now]
+            for k in expired:
+                self._store.pop(k, None)
             self._store[key] = (now + ttl_sec, val)
+            self._store.move_to_end(key)
+            while len(self._store) > self._max_entries:
+                self._store.popitem(last=False)
         return val
 
     def invalidate(self, key: str | None = None) -> None:
@@ -200,3 +280,15 @@ class TTLCache:
                 self._store.clear()
             else:
                 self._store.pop(key, None)
+
+    def clear(self) -> int:
+        with self._lock:
+            count = len(self._store)
+            self._store.clear()
+            return count
+
+    def stats(self) -> dict[str, int]:
+        now = time.monotonic()
+        with self._lock:
+            valid = sum(1 for exp, _ in self._store.values() if exp > now)
+            return {"entries": len(self._store), "valid": valid, "max_entries": self._max_entries}
