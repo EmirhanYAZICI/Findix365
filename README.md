@@ -94,7 +94,7 @@ python main.py
 # Headless server without auto-opening a browser window
 python main.py --no-browser
 
-# Fallback classic Tkinter desktop interface
+# Fallback classic Tkinter desktop interface (--desktop or --tk)
 python main.py --desktop
 ```
 

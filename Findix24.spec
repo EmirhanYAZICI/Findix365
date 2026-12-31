@@ -1,0 +1,110 @@
+# -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
+datas = [
+    ("src/web/static", "src/web/static"),
+    ("assets/map_viewer", "assets/map_viewer"),
+    ("assets/fonts", "assets/fonts"),
+]
+datas += collect_data_files("certifi")
+datas += collect_data_files("selenium")
+
+hiddenimports = collect_submodules("src") + [
+    "src.web.server",
+    "src.services.osm_scraper",
+    "src.services.scraper",
+    "src.services.ai_orchestrator",
+    "src.services.imap_service",
+    "src.services.inventory_sync",
+    "src.services.team_chat",
+    "src.services.outbox_queue",
+    "src.services.seo_engine",
+    "src.services.traffic_engine",
+    "src.services.map_server",
+    "src.services.mailer",
+    "src.services.templates",
+    "src.services.pdf_factory",
+    "src.services.exporter",
+    "src.services.whatsapp",
+    "src.services.cache",
+    "src.services.lead_scoring",
+    "src.database.db_core",
+    "src.core.config",
+    "src.core.logger",
+    "src.core.paths",
+    "src.ui.app",
+    "src.ui.theme",
+    "src.ui.tooltip",
+    "sqlite3",
+    "tkinter",
+    "xml.sax.saxutils",
+    "bs4",
+    "dotenv",
+    "openpyxl",
+    "pandas",
+    "requests",
+    "selenium",
+    "selenium.webdriver",
+    "selenium.webdriver.chrome.options",
+    "selenium.webdriver.chrome.service",
+    "selenium.webdriver.common.by",
+    "selenium.webdriver.common.keys",
+    "selenium.webdriver.support.ui",
+    "selenium.webdriver.support.expected_conditions",
+    "webdriver_manager",
+    "webdriver_manager.chrome",
+    "reportlab.graphics",
+    "reportlab.pdfbase",
+    "reportlab.pdfbase.ttfonts",
+    "reportlab.platypus",
+    "reportlab.lib.colors",
+    "reportlab.lib.pagesizes",
+    "reportlab.lib.styles",
+    "reportlab.lib.units",
+    "pytrends.request",
+]
+
+excludes = [
+    "pytest",
+    "IPython",
+    "jupyter",
+    "matplotlib",
+    "scipy",
+]
+
+a = Analysis(
+    ["main.py"],
+    pathex=["."],
+    binaries=[],
+    datas=datas,
+    hiddenimports=hiddenimports,
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=excludes,
+    noarchive=False,
+    optimize=0,
+)
+
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.datas,
+    [],
+    name="Findix24",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    runtime_tmpdir=None,
+    console=False,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+)

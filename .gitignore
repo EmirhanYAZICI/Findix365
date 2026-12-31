@@ -11,13 +11,17 @@ __pycache__/
 !.env.example
 api_config.json
 profiles.json
+channel_credentials.json
+logs/channel_credentials.json
 *.pem
 *.key
 
-# Runtime data, cache, databases, and logs
+# Runtime data, cache, databases, exports, logos, and logs
 logs/
 cache/
 data/
+exports/
+logos/
 *.log
 *.db
 *.db-wal
@@ -27,3 +31,4 @@ data/
 dist/
 build/
 *.spec
+!Findix24.spec
