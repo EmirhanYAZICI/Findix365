@@ -481,7 +481,7 @@ class Findix24Server:
                             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                             "font-src 'self' https://fonts.gstatic.com; "
                             "img-src 'self' data: https:; "
-                            "frame-src 'self'; "
+                            "frame-src 'self' data: blob:; "
                             "connect-src 'self'; "
                             "object-src 'none'; "
                             "base-uri 'self'; "
@@ -2481,38 +2481,55 @@ class Findix24Server:
             return 200, {"ok": True, "revised_text": polished, "source": "local_polish"}
 
         if path == "/api/mail/preview":
-            prof = app_config.active_profile()
-            bname = (body.get("business_name") or "Acme Studio").strip()
-            email_addr = (body.get("email") or "contact@acme.example").strip()
-            sector = (body.get("sector") or "general").strip()
-            mail_format = (body.get("mail_format") or prof.get("default_mail_format") or "clean_logo").strip()
-            attach_logo = bool(body.get("attach_logo", True))
-            personalize = bool(body.get("personalize", True))
-            tpl_dict = SECTOR_TEMPLATES.get(sector, MAIL_TEMPLATE)
-            plain_raw = (body.get("body_text") or "").strip() or build_plain_text_template(bname, tpl_dict, prof)
-            plain_final = plain_raw.replace("{business_name}", bname)
-            note = ""
-            if personalize:
-                plain_final, note = personalize_template(
-                    plain_final, email_addr, business_name=bname, query=sector, use_ai=False, profile=prof
+            try:
+                prof = app_config.active_profile()
+                bname = (body.get("business_name") or "Acme Studio").strip()
+                email_addr = (body.get("email") or "contact@acme.example").strip()
+                sector = (body.get("sector") or "general").strip()
+                mail_format = (body.get("mail_format") or prof.get("default_mail_format") or "clean_logo").strip()
+                attach_logo = bool(body.get("attach_logo", True))
+                personalize = bool(body.get("personalize", True))
+                tpl_dict = SECTOR_TEMPLATES.get(sector, MAIL_TEMPLATE)
+                plain_raw = (body.get("body_text") or "").strip() or build_plain_text_template(bname, tpl_dict, prof)
+                plain_final = plain_raw.replace("{business_name}", bname)
+                note = ""
+                if personalize:
+                    plain_final, note = personalize_template(
+                        plain_final, email_addr, business_name=bname, query=sector, use_ai=False, profile=prof
+                    )
+                html_out = render_html_template(
+                    business_name=bname,
+                    template_dict=tpl_dict,
+                    profile=prof,
+                    mail_format=mail_format,
+                    attach_logo=attach_logo,
+                    plain_text_override=plain_final,
+                    logo_src=self._preview_logo_data_uri(prof),
                 )
-            html_out = render_html_template(
-                business_name=bname,
-                template_dict=tpl_dict,
-                profile=prof,
-                mail_format=mail_format,
-                attach_logo=attach_logo,
-                plain_text_override=plain_final,
-                logo_src=self._preview_logo_data_uri(prof),
-            )
-            subj = (body.get("subject") or "").strip() or generate_subject(prof)
-            return 200, {
-                "ok": True,
-                "subject": subj,
-                "plain_text": plain_final,
-                "html": html_out or "",
-                "personalization_note": note,
-            }
+                if not html_out or not html_out.strip():
+                    import html as _html
+                    safe_txt = _html.escape(plain_final).replace("\n", "<br/>")
+                    html_out = f"<!DOCTYPE html><html><body style='font-family:Inter,Segoe UI,Arial,sans-serif;padding:20px;color:#1e293b;line-height:1.6'>{safe_txt}</body></html>"
+                subj = (body.get("subject") or "").strip() or generate_subject(prof)
+                return 200, {
+                    "ok": True,
+                    "subject": subj,
+                    "plain_text": plain_final,
+                    "html": html_out,
+                    "personalization_note": note,
+                }
+            except Exception as exc:
+                import html as _html
+                logger.warning("Mail preview fallback triggered: %s", exc)
+                fallback_txt = _html.escape(str(body.get("body_text") or "")).replace("\n", "<br/>")
+                return 200, {
+                    "ok": True,
+                    "subject": str(body.get("subject") or "Preview"),
+                    "plain_text": str(body.get("body_text") or ""),
+                    "html": f"<!DOCTYPE html><html><body style='font-family:Inter,Segoe UI,Arial,sans-serif;padding:20px;color:#1e293b;line-height:1.6'>{fallback_txt or 'No content yet.'}</body></html>",
+                    "personalization_note": "",
+                    "warning": str(exc),
+                }
 
         if path == "/api/ui/prefs":
             if "lang" in body:

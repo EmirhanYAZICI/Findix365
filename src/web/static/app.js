@@ -362,28 +362,28 @@
 
   function navSvg(id) {
     const map = {
-      dashboard: '<rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect>',
-      assistant: '<path d="M12 2a4 4 0 0 1 4 4v1h2a2 2 0 0 1 2 2v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4z"></path><circle cx="9" cy="13" r="1.2"></circle><circle cx="15" cy="13" r="1.2"></circle><path d="M9 17h6"></path>',
-      hub: '<circle cx="12" cy="12" r="3"></circle><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"></path>',
-      crm: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
-      quotes: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line>',
-      erp: '<rect x="2" y="3" width="20" height="6" rx="1"></rect><rect x="2" y="13" width="9" height="8" rx="1"></rect><rect x="13" y="13" width="9" height="8" rx="1"></rect>',
-      tasks: '<polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>',
-      scrape: '<circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>',
-      map: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>',
-      mail: '<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline>',
-      queue: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>',
-      seo: '<path d="M12 20V10M18 20V4M6 20v-4"></path>',
-      compare: '<rect x="3" y="3" width="8" height="18"></rect><rect x="13" y="3" width="8" height="18"></rect>',
-      domain: '<circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line>',
-      competitors: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle>',
-      chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
-      team: '<path d="M17 11a4 4 0 0 0-8 0"></path><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
-      inventory: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line>',
-      integrations: '<path d="M12 22v-5"></path><path d="M9 8V2"></path><path d="M15 8V2"></path><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"></path>',
-      settings: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
+      dashboard: '<rect x="3" y="3" width="7.5" height="8.5" rx="2"></rect><rect x="13.5" y="3" width="7.5" height="5.5" rx="2"></rect><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="2"></rect><rect x="3" y="14.5" width="7.5" height="6.5" rx="2"></rect>',
+      assistant: '<path d="M12 3a4 4 0 0 1 4 4v.5h1.5A2.5 2.5 0 0 1 20 10v6a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16v-6a2.5 2.5 0 0 1 2.5-2.5H8V7a4 4 0 0 1 4-4Z"></path><path d="M9 13h.01M15 13h.01"></path><path d="M9.5 16h5"></path>',
+      hub: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><circle cx="17" cy="17" r="3.5"></circle>',
+      crm: '<rect x="3" y="4" width="5" height="16" rx="1.5"></rect><rect x="9.5" y="4" width="5" height="11" rx="1.5"></rect><rect x="16" y="4" width="5" height="14" rx="1.5"></rect>',
+      quotes: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"></path><path d="M14 3v5h5"></path><path d="M9 13h6M9 17h4"></path>',
+      erp: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z"></path><path d="M12 12 20 7.5M12 12 4 7.5M12 12v9"></path>',
+      tasks: '<rect x="4" y="4" width="16" height="16" rx="3"></rect><path d="m8.5 12.2 2.4 2.4 4.8-4.9"></path>',
+      scrape: '<circle cx="11" cy="11" r="6.5"></circle><path d="m20 20-4.2-4.2"></path><path d="M8.5 11h5M11 8.5v5"></path>',
+      map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20Z"></path><path d="M9 4v13.5M15 6.5V20"></path>',
+      mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"></rect><path d="m4 7 8 5.5L20 7"></path>',
+      queue: '<path d="M4 12h3.5l2-5 4 10 2.5-5H20"></path>',
+      seo: '<path d="M4 19h16"></path><rect x="6" y="11" width="3" height="8" rx="1"></rect><rect x="10.5" y="7" width="3" height="12" rx="1"></rect><rect x="15" y="4" width="3" height="15" rx="1"></rect>',
+      compare: '<rect x="3" y="4" width="7.5" height="16" rx="2"></rect><rect x="13.5" y="4" width="7.5" height="16" rx="2"></rect><path d="M6.75 9v6M17.25 10.5v3"></path>',
+      domain: '<circle cx="12" cy="12" r="8.5"></circle><path d="M3.8 12h16.4"></path><path d="M12 3.5a13 13 0 0 1 0 17M12 3.5a13 13 0 0 0 0 17"></path>',
+      competitors: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"></path><circle cx="12" cy="10" r="2.2"></circle>',
+      chat: '<path d="M5 19v-2.5A2.5 2.5 0 0 1 3 14V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H9.5Z"></path><path d="M8.5 9.5h7M8.5 13h4"></path>',
+      team: '<circle cx="9" cy="8.5" r="3"></circle><path d="M3.5 18.5a5.5 5.5 0 0 1 11 0"></path><circle cx="16.5" cy="9.5" r="2.3"></circle><path d="M16 14.2a4.5 4.5 0 0 1 4.5 4.3"></path>',
+      inventory: '<path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z"></path><path d="m4 8.5 8 4.5 8-4.5M12 13v7"></path><path d="m8 6.2 8 4.6"></path>',
+      integrations: '<path d="M9 3v4M15 3v4"></path><path d="M6 7h12v4a6 6 0 0 1-12 0Z"></path><path d="M12 17v4"></path>',
+      settings: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.6 1.6 0 0 0 .32 1.76l.06.06a2 2 0 1 1-2.82 2.82l-.06-.06a1.6 1.6 0 0 0-1.76-.32 1.6 1.6 0 0 0-1 1.46V21a2 2 0 1 1-4 0v-.08a1.6 1.6 0 0 0-1-1.46 1.6 1.6 0 0 0-1.76.32l-.06.06a2 2 0 1 1-2.82-2.82l.06-.06a1.6 1.6 0 0 0 .32-1.76 1.6 1.6 0 0 0-1.46-1H3a2 2 0 1 1 0-4h.08a1.6 1.6 0 0 0 1.46-1 1.6 1.6 0 0 0-.32-1.76l-.06-.06a2 2 0 1 1 2.82-2.82l.06.06a1.6 1.6 0 0 0 1.76.32h.02A1.6 1.6 0 0 0 9.8 3.1V3a2 2 0 1 1 4 0v.08a1.6 1.6 0 0 0 1 1.46h.02a1.6 1.6 0 0 0 1.76-.32l.06-.06a2 2 0 1 1 2.82 2.82l-.06.06a1.6 1.6 0 0 0-.32 1.76v.02a1.6 1.6 0 0 0 1.46 1H21a2 2 0 1 1 0 4h-.08a1.6 1.6 0 0 0-1.46 1Z"></path>',
     };
-    return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${map[id] || map.dashboard}</svg>`;
+    return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${map[id] || map.dashboard}</svg>`;
   }
 
   function showToast(msg, variant) {
@@ -3815,11 +3815,20 @@
         </div>
 
         <div class="card">
-          <div class="card-head">
+          <div class="card-head" style="flex-wrap:wrap;gap:8px">
             <h3 class="card-title">${isTr ? "Canlı HTML Önizleme" : "Live HTML Preview"}</h3>
-            <button id="mlDnsBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "SPF / DMARC Kontrol" : "Check Domain SPF/DMARC"}</button>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <div class="segmented ml-vp-group" role="group" aria-label="${isTr ? "Önizleme genişliği" : "Preview width"}">
+                <button id="mlVpDesk" type="button" class="active">${isTr ? "Masaüstü" : "Desktop"}</button>
+                <button id="mlVpMob" type="button">${isTr ? "Mobil" : "Mobile"}</button>
+              </div>
+              <button id="mlDnsBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "SPF / DMARC Kontrol" : "Check Domain SPF/DMARC"}</button>
+            </div>
           </div>
-          <iframe id="mlPreviewFrame" class="mail-preview-frame" title="${isTr ? "E-posta HTML önizleme" : "Email HTML preview"}"></iframe>
+          <div id="mlPreviewShell" class="ml-preview-shell">
+            <div id="mlPreviewHost" class="mail-preview-host" role="region" aria-label="${isTr ? "E-posta HTML önizleme" : "Email HTML preview"}"></div>
+          </div>
+          <div id="mlPreviewMeta" class="status-note" style="margin-top:8px"></div>
         </div>
       </div>
     `;
@@ -3870,7 +3879,33 @@
       }
     };
 
+    const sanitizeEmailHtml = (rawHtml) => {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(String(rawHtml || ""), "text/html");
+      doc.querySelectorAll("script, iframe, object, embed, link, meta[http-equiv], base, form").forEach((n) => n.remove());
+      doc.querySelectorAll("*").forEach((el) => {
+        [...el.attributes].forEach((attr) => {
+          const name = attr.name.toLowerCase();
+          const val = String(attr.value || "").trim().toLowerCase();
+          if (name.startsWith("on") || ((name === "href" || name === "src" || name === "action") && (val.startsWith("javascript:") || val.startsWith("vbscript:")))) {
+            el.removeAttribute(attr.name);
+          }
+        });
+      });
+      return doc.body ? doc.body.innerHTML : "";
+    };
+
+    const renderShadowEmail = (host, rawHtml, fallbackText) => {
+      if (!host) return;
+      const sr = host.shadowRoot || host.attachShadow({ mode: "open" });
+      const cleanBody = sanitizeEmailHtml(rawHtml) || `<pre style="white-space:pre-wrap;font-family:Inter,Segoe UI,Arial,sans-serif;font-size:13.5px;line-height:1.6">${esc(fallbackText || "")}</pre>`;
+      sr.innerHTML = `<style>:host{display:block;color-scheme:light;background:#ffffff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:14px;line-height:1.65;padding:18px;box-sizing:border-box;overflow-wrap:anywhere;}img{max-width:100%;height:auto;}table{max-width:100%;border-collapse:collapse;}a{color:#1b6f6a;}</style><div>${cleanBody}</div>`;
+    };
+
     const runPreview = async () => {
+      const host = $("mlPreviewHost");
+      const metaEl = $("mlPreviewMeta");
+      if (!host) return;
       try {
         const res = await apiPost("/api/mail/preview", {
           sector: $("mlSector").value,
@@ -3880,13 +3915,40 @@
           attach_logo: $("mlLogo").checked,
           personalize: $("mlPers").checked,
         });
-        $("mlPreviewFrame").srcdoc = res.html || `<pre>${esc(res.plain_text)}</pre>`;
-        $("mlDiagnostics").textContent = `Preview subject: ${res.subject}`;
+        const htmlOut = (res.html || "").trim();
+        renderShadowEmail(host, htmlOut, res.plain_text || "");
+        $("mlDiagnostics").textContent = `${isTr ? "Önizleme konusu" : "Preview subject"}: ${res.subject}`;
+        if (metaEl) metaEl.textContent = `${isTr ? "Canlı HTML hazır" : "Live HTML ready"} · ${htmlOut.length.toLocaleString()} bytes${res.personalization_note ? " · " + res.personalization_note : ""}`;
       } catch (e) {
+        renderShadowEmail(host, `<p style="color:#9e4b62">${isTr ? "Önizleme yüklenemedi:" : "Preview failed:"} ${esc(e.message)}</p>`, e.message);
+        if (metaEl) metaEl.textContent = e.message;
         showToast(e.message, true);
       }
     };
+    let previewDebounce = null;
+    const queueLivePreview = () => {
+      clearTimeout(previewDebounce);
+      previewDebounce = setTimeout(runPreview, 280);
+    };
     $("mlPreviewBtn").onclick = runPreview;
+    $("mlFormat").onchange = runPreview;
+    $("mlLogo").onchange = runPreview;
+    $("mlPers").onchange = runPreview;
+    $("mlSubject").oninput = queueLivePreview;
+    $("mlBody").oninput = queueLivePreview;
+    if ($("mlVpDesk") && $("mlVpMob") && $("mlPreviewShell")) {
+      $("mlVpDesk").onclick = () => {
+        $("mlVpDesk").classList.add("active");
+        $("mlVpMob").classList.remove("active");
+        $("mlPreviewShell").classList.remove("is-mobile");
+      };
+      $("mlVpMob").onclick = () => {
+        $("mlVpMob").classList.add("active");
+        $("mlVpDesk").classList.remove("active");
+        $("mlPreviewShell").classList.add("is-mobile");
+      };
+    }
+    renderShadowEmail($("mlPreviewHost"), `<p style="color:#64748b">${isTr ? "HTML önizleme hazırlanıyor..." : "Rendering HTML preview..."}</p>`, "");
 
     $("mlSpamBtn").onclick = async () => {
       const res = await apiPost("/api/mail/spam-check", {
@@ -4751,10 +4813,15 @@
     const keys = cfg.provider_keys || {};
     const activeProv = cfg.provider || "openrouter";
     const activeKeyInfo = keys[activeProv] || {};
-    const tierBadgeCls = !activeKeyInfo.has_key ? "badge-muted" : (cfg.tier === "free" ? "badge-ok" : "badge-info");
-    const tierBadgeTxt = !activeKeyInfo.has_key
-      ? (isTr ? "Yerel Veri Motoru (API Anahtarsız)" : "Local Data Engine (No API Key)")
-      : (cfg.tier === "free" ? (isTr ? "Ücretsiz Model (:free)" : "Free-Tier Model (:free)") : (isTr ? "Ücretli API Sağlayıcı" : "Paid API Provider"));
+    const isPrivacy = Boolean(cfg.local_only_privacy_mode) || activeProv === "ollama";
+    const tierBadgeCls = isPrivacy ? "badge-ok" : (!activeKeyInfo.has_key ? "badge-muted" : (cfg.tier === "free" ? "badge-ok" : "badge-info"));
+    const tierBadgeTxt = cfg.local_only_privacy_mode
+      ? (isTr ? "Yerel Gizlilik Modu (Veri Dışarı Çıkmaz)" : "Local Privacy Mode (Zero External Calls)")
+      : (activeProv === "ollama"
+        ? (isTr ? "Ollama Yerel Model (127.0.0.1)" : "Ollama Local Model (127.0.0.1)")
+        : (!activeKeyInfo.has_key
+          ? (isTr ? "Yerel Veri Motoru (API Anahtarsız)" : "Local Data Engine (No API Key)")
+          : (cfg.tier === "free" ? (isTr ? "Ücretsiz Model (:free)" : "Free-Tier Model (:free)") : (isTr ? "Ücretli API Sağlayıcı" : "Paid API Provider"))));
 
     const tabs = [
       { id: "chat", label: isTr ? "Sohbet & Operasyon" : "Chat & Operations" },
@@ -4766,19 +4833,21 @@
     const quickPrompts = isTr
       ? [
           "Bugün yapılması gereken işleri listele",
-          "Yarınki görevlerimi planla",
           "Gecikmiş görevleri özetle",
           "Takip edilmesi gereken sıcak müşterileri göster",
-          "Satış fırsatlarını özetle",
           "Bu haftalık operasyon raporu hazırla",
+          "/tema koyu",
+          "/git harita",
+          "/git entegrasyon",
         ]
       : [
           "List today's tasks and priorities",
-          "Plan my tasks for tomorrow",
           "Summarize overdue tasks",
           "Show hot leads that need follow-up",
-          "Summarize our sales pipeline",
           "Generate a weekly activity report",
+          "/theme dark",
+          "/go map",
+          "/go integrations",
         ];
 
     const pendingActions = actions.filter((a) => a.status === "pending");
@@ -4902,7 +4971,11 @@
               <input id="aiBudget" type="number" min="0" step="0.5" value="${limits.monthly_budget_usd != null ? limits.monthly_budget_usd : 10}" />
             </label>
           </div>
-          <p class="status-note" style="margin:8px 0">${isTr ? "Önemli Not: Ücretsiz (:free) model kotası ve kullanılabilirliği harici API sağlayıcıları tarafından değiştirilebilir; kesin ücretsiz kullanım garantisi verilmez. Anahtarlar asla ön yüze veya GitHub'a gönderilmez." : "Important: External free-tier model availability and rate limits change over time and are not guaranteed. API keys remain strictly local in a gitignored vault."}</p>
+          <label class="ai-privacy-box">
+            <input id="aiPrivacyMode" type="checkbox" ${cfg.local_only_privacy_mode ? "checked" : ""} />
+            <span><strong>${isTr ? "Yerel Gizlilik Modu (Veriyi Dışarı Çıkarma):" : "Local Privacy Mode (No Data Leaves PC):"}</strong> ${isTr ? "Açıkken hiçbir CRM/ERP verisi harici bulut API'lerine gönderilmez; yalnızca Yerel Veri Motoru veya yerel Ollama (127.0.0.1:11434) kullanılır." : "Blocks all external cloud AI calls; uses only Local Data Engine or local Ollama (127.0.0.1:11434)."}</span>
+          </label>
+          <p class="status-note" style="margin:8px 0">${isTr ? "Önemli Not: Ücretsiz (:free) model kotası harici sağlayıcılar tarafından değiştirilebilir. Tamamen çevrimdışı kullanım için sağlayıcı olarak Ollama (127.0.0.1) seçebilir veya API anahtarı olmadan Yerel Veri Motoru ile devam edebilirsiniz." : "Note: External free-tier quotas vary. For 100% offline usage pick Ollama (127.0.0.1) or keep the built-in Local Data Engine with no API key."}</p>
           <div class="toolbar-row" style="margin-top:8px;flex-wrap:wrap">
             <button id="aiSaveCfgBtn" class="btn btn-primary" type="button">${isTr ? "API Ayarlarını Kaydet" : "Save API & Limits"}</button>
             <button id="aiTestConnBtn" class="btn btn-teal" type="button">${isTr ? "Bağlantıyı Test Et" : "Test Connection"}</button>
@@ -5048,11 +5121,31 @@
             history: state.assistantChat.slice(-10),
             lang: currentLang(),
           });
-          const metaLabel = res.engine === "local_copilot"
-            ? (isTr ? "Yerel Veri Motoru" : "Local Engine")
-            : `${res.provider} / ${res.model}${res.latency_ms ? " · " + res.latency_ms + "ms" : ""}`;
+          const metaLabel = res.engine === "local_ui_action"
+            ? (isTr ? "Yerel Arayüz Kontrolü" : "Local UI Action")
+            : (res.engine === "local_copilot" || res.engine === "local_privacy_copilot"
+              ? (isTr ? "Yerel Veri Motoru (Özel)" : "Local Engine (Private)")
+              : `${res.provider} / ${res.model}${res.latency_ms ? " · " + res.latency_ms + "ms" : ""}`);
           state.assistantChat.push({ role: "assistant", content: res.reply + (res.api_warning ? `\n\n[API Fallback: ${res.api_warning}]` : ""), meta: metaLabel });
           if (res.usage && state.assistantState) state.assistantState.usage = res.usage;
+          if (Array.isArray(res.ui_effects) && res.ui_effects.length) {
+            res.ui_effects.forEach((ef) => {
+              if (!ef || !ef.type) return;
+              if (ef.type === "set_theme" && (ef.value === "dark" || ef.value === "light")) applyTheme(ef.value);
+              else if (ef.type === "set_lang" && (ef.value === "tr" || ef.value === "en") && window.FindixI18n) {
+                window.FindixI18n.setLang(ef.value);
+                applyDomI18n();
+                updateChrome();
+              } else if (ef.type === "set_sidebar") {
+                const sh = $("appShell");
+                if (sh) sh.classList.toggle("nav-collapsed", ef.value === "collapsed");
+              } else if (ef.type === "navigate" && ef.value) {
+                navigate(ef.value);
+              }
+            });
+            showToast(res.reply, "success");
+            return;
+          }
           if (res.proposed_action) await loadAssistant(true);
           renderAssistant(root);
         } catch (err) {
@@ -5106,6 +5199,7 @@
           provider: pv,
           model: $("aiModelCustom").value.trim() || $("aiModelPreset").value,
           custom_endpoint: $("aiEndpointInp").value.trim(),
+          local_only_privacy_mode: $("aiPrivacyMode") ? $("aiPrivacyMode").checked : false,
           limits: {
             max_tokens: Number($("aiMaxTok").value || 900),
             daily_request_limit: Number($("aiDayLim").value || 100),

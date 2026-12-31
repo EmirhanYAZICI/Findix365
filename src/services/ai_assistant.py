@@ -83,6 +83,19 @@ PROVIDERS: dict[str, dict[str, Any]] = {
             {"id": "deepseek-chat", "tier": "paid", "label": "DeepSeek V3 Chat (Paid)", "cost_per_1k": 0.0003},
         ],
     },
+    "ollama": {
+        "id": "ollama",
+        "label": "Ollama (100% Local — No Data Leaves PC)",
+        "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+        "default_model": "llama3.2",
+        "local_only": True,
+        "models": [
+            {"id": "llama3.2", "tier": "free", "label": "Llama 3.2 (Local Ollama)"},
+            {"id": "qwen2.5:7b", "tier": "free", "label": "Qwen 2.5 7B (Local Ollama)"},
+            {"id": "gemma3:4b", "tier": "free", "label": "Gemma 3 4B (Local Ollama)"},
+            {"id": "deepseek-r1:7b", "tier": "free", "label": "DeepSeek R1 7B (Local Ollama)"},
+        ],
+    },
 }
 
 SECTOR_PRESETS: dict[str, dict[str, str]] = {
@@ -239,12 +252,14 @@ class OperationalAIAssistant:
             "provider": "openrouter",
             "model": "google/gemma-4-31b-it:free",
             "custom_endpoint": "",
+            "local_only_privacy_mode": False,
             "provider_keys": {
                 "openrouter": fallback_or_key,
                 "openai": "",
                 "anthropic": "",
                 "gemini": "",
                 "deepseek": "",
+                "ollama": "",
             },
             "limits": {
                 "max_tokens": 900,
@@ -292,6 +307,8 @@ class OperationalAIAssistant:
                     for top_k in ("provider", "model", "custom_endpoint"):
                         if parsed.get(top_k) is not None:
                             cfg[top_k] = str(parsed[top_k]).strip()
+                    if "local_only_privacy_mode" in parsed:
+                        cfg["local_only_privacy_mode"] = bool(parsed["local_only_privacy_mode"])
             except Exception:
                 pass
         if os.path.isfile(ASSISTANT_CONFIG_PATH):
@@ -318,11 +335,16 @@ class OperationalAIAssistant:
             "provider": prov,
             "model": model,
             "custom_endpoint": cfg["custom_endpoint"],
-            "tier": "free" if is_free_model(prov, model) else "paid",
+            "local_only_privacy_mode": bool(cfg.get("local_only_privacy_mode", False)),
+            "tier": "local" if prov == "ollama" or cfg.get("local_only_privacy_mode") else ("free" if is_free_model(prov, model) else "paid"),
             "tier_notice": (
-                "Free-tier model selected. Availability and rate limits are controlled by the external API provider and are not guaranteed."
-                if is_free_model(prov, model)
-                else "Paid API tier selected. Requests consume your provider API quota/billing subject to the limits configured below."
+                "Local Privacy Mode active: workspace data never leaves this computer (only Local Engine or 127.0.0.1 Ollama is used)."
+                if cfg.get("local_only_privacy_mode") or prov == "ollama"
+                else (
+                    "Free-tier model selected. Availability and rate limits are controlled by the external API provider and are not guaranteed."
+                    if is_free_model(prov, model)
+                    else "Paid API tier selected. Requests consume your provider API quota/billing subject to the limits configured below."
+                )
             ),
             "provider_keys": keys_masked,
             "providers_catalog": PROVIDERS,
@@ -340,7 +362,10 @@ class OperationalAIAssistant:
         if payload.get("model"):
             cfg["model"] = str(payload["model"]).strip()
         if "custom_endpoint" in payload:
-            cfg["custom_endpoint"] = str(payload.get("custom_endpoint") or "").strip()
+            ep = str(payload.get("custom_endpoint") or "").strip()
+            cfg["custom_endpoint"] = ep
+        if "local_only_privacy_mode" in payload:
+            cfg["local_only_privacy_mode"] = bool(payload["local_only_privacy_mode"])
 
         if isinstance(payload.get("limits"), dict):
             lim = payload["limits"]
@@ -373,6 +398,7 @@ class OperationalAIAssistant:
             "provider": cfg["provider"],
             "model": cfg["model"],
             "custom_endpoint": cfg["custom_endpoint"],
+            "local_only_privacy_mode": bool(cfg.get("local_only_privacy_mode", False)),
             "limits": cfg["limits"],
             "persona": cfg["persona"],
             "permissions": cfg["permissions"],
@@ -592,15 +618,22 @@ class OperationalAIAssistant:
         return ctx
 
     # ── Provider HTTP Call & Connection Test ─────────────────────────
+    @staticmethod
+    def _is_local_endpoint(endpoint: str) -> bool:
+        ep = (endpoint or "").strip().lower()
+        return ep.startswith(("http://127.0.0.1:", "http://localhost:", "http://[::1]:", "https://127.0.0.1:", "https://localhost:"))
+
     def _call_provider(self, cfg: dict[str, Any], messages: list[dict], max_tokens: int) -> tuple[bool, str, int, int]:
         prov = cfg["provider"]
         model = cfg["model"]
         key = (cfg["provider_keys"].get(prov) or "").strip()
-        if not key:
-            return False, f"NO_API_KEY:{prov}", 0, 0
-
         p_meta = PROVIDERS.get(prov, PROVIDERS["openrouter"])
         endpoint = (cfg.get("custom_endpoint") or "").strip() or p_meta["endpoint"]
+
+        if cfg.get("local_only_privacy_mode") and not self._is_local_endpoint(endpoint):
+            return False, "PRIVACY_MODE_BLOCKED: External API blocked while Local Privacy Mode is enabled.", 0, 0
+        if prov != "ollama" and not key:
+            return False, f"NO_API_KEY:{prov}", 0, 0
 
         try:
             if prov == "anthropic":
@@ -624,10 +657,9 @@ class OperationalAIAssistant:
                 usage = data.get("usage") or {}
                 return True, txt, int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0)
 
-            headers = {
-                "Authorization": f"Bearer {key}",
-                "Content-Type": "application/json",
-            }
+            headers = {"Content-Type": "application/json"}
+            if key:
+                headers["Authorization"] = f"Bearer {key}"
             if prov == "openrouter":
                 headers["HTTP-Referer"] = "http://127.0.0.1"
                 headers["X-Title"] = "Findix365"
@@ -635,7 +667,7 @@ class OperationalAIAssistant:
                 endpoint,
                 headers=headers,
                 json={"model": model, "messages": messages, "max_tokens": max_tokens},
-                timeout=(6, 35),
+                timeout=(4, 45) if prov == "ollama" else (6, 35),
             )
             if resp.status_code != 200:
                 return False, f"{prov.upper()} HTTP {resp.status_code}: {resp.text[:220]}", 0, 0
@@ -890,6 +922,65 @@ class OperationalAIAssistant:
                 conn.commit()
             return False, str(exc), None
 
+    def _parse_ui_effects(self, prompt: str, lang: str) -> tuple[list[dict[str, Any]], str]:
+        """Parse safe, whitelisted UI commands (theme, language, navigation, sidebar) locally — zero eval."""
+        is_tr = lang == "tr"
+        q = (prompt or "").strip().lower()
+        effects: list[dict[str, Any]] = []
+        notes: list[str] = []
+
+        # Theme switch
+        if any(p in q for p in ("/tema koyu", "/theme dark", "koyu tema", "karanlık mod", "dark mode", "siyah tema")):
+            effects.append({"type": "set_theme", "value": "dark"})
+            notes.append("Koyu tema etkinleştirildi." if is_tr else "Switched to dark theme.")
+        elif any(p in q for p in ("/tema acik", "/tema açık", "/theme light", "açık tema", "beyaz tema", "light mode")):
+            effects.append({"type": "set_theme", "value": "light"})
+            notes.append("Açık tema etkinleştirildi." if is_tr else "Switched to light theme.")
+
+        # Language switch
+        if any(p in q for p in ("/dil en", "/lang en", "ingilizce yap", "english mode", "switch to english")):
+            effects.append({"type": "set_lang", "value": "en"})
+            notes.append("Language switched to English.")
+        elif any(p in q for p in ("/dil tr", "/lang tr", "türkçe yap", "turkce yap", "switch to turkish")):
+            effects.append({"type": "set_lang", "value": "tr"})
+            notes.append("Arayüz dili Türkçe olarak ayarlandı.")
+
+        # Sidebar collapse/expand
+        if any(p in q for p in ("/menu daralt", "menüyü daralt", "menuyu daralt", "collapse sidebar", "sidebar gizle")):
+            effects.append({"type": "set_sidebar", "value": "collapsed"})
+            notes.append("Sol menü daraltıldı." if is_tr else "Sidebar collapsed.")
+        elif any(p in q for p in ("/menu ac", "/menu aç", "menüyü aç", "menuyu ac", "expand sidebar")):
+            effects.append({"type": "set_sidebar", "value": "expanded"})
+            notes.append("Sol menü genişletildi." if is_tr else "Sidebar expanded.")
+
+        # Safe navigation whitelist
+        nav_map = [
+            (("harita", "map", "openfreemap"), "map", "3D Bölge Haritası" if is_tr else "3D Territory Map"),
+            (("entegrasyon", "integration"), "integrations", "Entegrasyon Merkezi" if is_tr else "Integrations"),
+            (("mail stüdyo", "mail studio", "e-posta", "mail önizleme", "/git mail"), "mail", "Mail Stüdyosu" if is_tr else "Mail Studio"),
+            (("kuyruk", "queue", "imap"), "queue", "Giden Kutusu & IMAP" if is_tr else "Outbox & IMAP"),
+            (("stok", "inventory", "ürün"), "inventory", "Stok & Senkron" if is_tr else "Inventory & Sync"),
+            (("teklif", "quote"), "quotes", "Teklifler" if is_tr else "Quotes"),
+            (("erp", "finans", "fatura"), "erp", "ERP Merkezi" if is_tr else "ERP Suite"),
+            (("ayar", "settings"), "settings", "Ayarlar" if is_tr else "Settings"),
+            (("ekip", "sohbet", "whatsapp", "team"), "team", "Ekip Sohbeti" if is_tr else "Team Chat"),
+            (("keşif", "scrape", "tarama"), "scrape", "Müşteri Keşfi" if is_tr else "Lead Discovery"),
+            (("seo",), "seo", "SEO & GEO Lab"),
+            (("crm hatt", "kanban", "pipeline"), "crm", "CRM Hattı" if is_tr else "CRM Pipeline"),
+            (("genel bakış", "dashboard", "ana sayfa"), "dashboard", "Genel Bakış" if is_tr else "Overview"),
+        ]
+        nav_trigger = q.startswith(("/git ", "/open ", "/go ")) or any(
+            v in q for v in (" aç", " ac", " git", " göster", " goster", "open ", "go to ")
+        )
+        if nav_trigger:
+            for keywords, view_id, label in nav_map:
+                if any(kw in q for kw in keywords):
+                    effects.append({"type": "navigate", "value": view_id})
+                    notes.append(f"{label} ekranı açıldı." if is_tr else f"Opened {label}.")
+                    break
+
+        return effects, " ".join(notes)
+
     # ── Main Chat Turn ───────────────────────────────────────────────
     def ask(
         self,
@@ -907,6 +998,22 @@ class OperationalAIAssistant:
         per = cfg["persona"]
         lang = ui_lang if per.get("language_pref") in ("", "auto") else per["language_pref"]
         ctx = self.build_authorized_context(cfg, user_msg, erp_mod=erp_mod)
+
+        # Safe whitelisted local UI commands (zero data leaves the PC!)
+        ui_effects, ui_note = self._parse_ui_effects(user_msg, lang)
+        if ui_effects:
+            return {
+                "ok": True,
+                "engine": "local_ui_action",
+                "tier": "local",
+                "provider": "local",
+                "model": "Findix365 Local UI Controller",
+                "reply": ui_note,
+                "ui_effects": ui_effects,
+                "authorized_modules": ctx["enabled_modules"],
+                "proposed_action": None,
+                "usage": self.get_usage_stats(),
+            }
 
         # Auto-detect explicit quick-action commands ("/task ...", "/lead ...")
         proposed_action = None
@@ -929,9 +1036,32 @@ class OperationalAIAssistant:
 
         prov = cfg["provider"]
         model = cfg["model"]
+        p_meta = PROVIDERS.get(prov, PROVIDERS["openrouter"])
+        endpoint = (cfg.get("custom_endpoint") or "").strip() or p_meta["endpoint"]
+        is_local_ep = self._is_local_endpoint(endpoint)
         has_key = bool((cfg["provider_keys"].get(prov) or "").strip())
 
-        if not has_key:
+        if cfg.get("local_only_privacy_mode") and not is_local_ep:
+            reply = self._local_operational_answer(user_msg, ctx, lang)
+            privacy_note = (
+                "\n\n_(Yerel Gizlilik Modu açık: Hiçbir veri dışarı gönderilmedi.)_"
+                if lang == "tr"
+                else "\n\n_(Local Privacy Mode enabled: No data left this computer.)_"
+            )
+            return {
+                "ok": True,
+                "engine": "local_privacy_copilot",
+                "tier": "local",
+                "provider": "local",
+                "model": "Findix365 Local Data Engine",
+                "reply": reply + privacy_note,
+                "ui_effects": [],
+                "authorized_modules": ctx["enabled_modules"],
+                "proposed_action": proposed_action,
+                "usage": self.get_usage_stats(),
+            }
+
+        if prov != "ollama" and not has_key:
             reply = self._local_operational_answer(user_msg, ctx, lang)
             return {
                 "ok": True,
@@ -940,6 +1070,7 @@ class OperationalAIAssistant:
                 "provider": "local",
                 "model": "Findix365 Local Data Engine",
                 "reply": reply,
+                "ui_effects": [],
                 "authorized_modules": ctx["enabled_modules"],
                 "proposed_action": proposed_action,
                 "usage": self.get_usage_stats(),
