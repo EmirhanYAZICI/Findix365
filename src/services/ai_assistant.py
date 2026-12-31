@@ -446,13 +446,14 @@ class OperationalAIAssistant:
         tot = max(0, int(p_tok) + int(c_tok))
         tier = "free" if is_free_model(provider, model) else "paid"
         cost = _estimate_cost_usd(provider, model, tot)
+        now_local = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self.db._get_connection() as conn:
             conn.execute(
                 """
-                INSERT INTO ai_usage_logs (provider, model, tier, prompt_tokens, completion_tokens, total_tokens, est_cost_usd, latency_ms, status, operator)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO ai_usage_logs (provider, model, tier, prompt_tokens, completion_tokens, total_tokens, est_cost_usd, latency_ms, status, operator, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (provider, model, tier, int(p_tok), int(c_tok), tot, cost, int(latency_ms), status, operator),
+                (provider, model, tier, int(p_tok), int(c_tok), tot, cost, int(latency_ms), status, operator, now_local),
             )
             conn.commit()
 
