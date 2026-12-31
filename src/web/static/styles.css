@@ -1538,9 +1538,9 @@ table.bx-table tr:hover td { background: #f8fbff; }
   width: 100%;
   height: calc(100vh - 182px);
   min-height: 540px;
-  border: 1px solid #d5dfe9;
+  border: 0;
   border-radius: 10px;
-  background: #0b192c;
+  background: #191d22;
   box-shadow: none;
   display: block;
 }
@@ -6012,3 +6012,327 @@ html[data-theme="dark"] .sb-dot { background: #38bdf8 !important; }
 .vz-metrics-strip { margin-bottom: 8px; }
 .vz-metric-cell { padding: 7px 10px; }
 .vz-hm-cell { height: 21px; }
+
+/* ── v6.1.0: Borderless Dark Map, Sky-to-Cobalt Button Tone & Light-Mode Midnight Indigo Sidebar/Boxes ── */
+:root {
+  --fx-btn-grad: linear-gradient(135deg, #4ea9e1 0%, #2482cc 52%, #0052b1 100%);
+  --fx-btn-grad-hover: linear-gradient(135deg, #63b7ea 0%, #318fd8 52%, #0961c4 100%);
+  --fx-navy-grad: linear-gradient(168deg, #150dba 0%, #0d1659 38%, #0c1b3d 72%, #12377d 100%);
+  --fx-hero-grad: linear-gradient(132deg, #150dba 0%, #0c1b3d 56%, #194b9f 100%);
+  --fx-ice-box: linear-gradient(145deg, #f6f9ff 0%, #e9f1fc 62%, #d8e7fb 100%);
+  --fx-ice-card: linear-gradient(180deg, #ffffff 0%, #f1f6fd 100%);
+}
+
+/* Remove ALL harsh/white borders around embedded map iframe in both themes */
+.map-frame,
+#mapFrame {
+  border: 0 !important;
+  outline: 0 !important;
+  border-radius: 10px;
+  box-shadow: none !important;
+  background: #191d22;
+}
+html[data-theme="light"] .map-frame,
+html[data-theme="light"] #mapFrame {
+  background: #eef4fc;
+  box-shadow: 0 2px 10px rgba(12, 27, 61, 0.08) !important;
+}
+html[data-theme="dark"] .map-pipeline-card,
+html[data-theme="dark"] .vz-card,
+html[data-theme="dark"] .vz-kpi-card,
+html[data-theme="dark"] .vz-plan-banner,
+html[data-theme="dark"] .db-card,
+html[data-theme="dark"] .db-kpi-card,
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .card-subtle,
+html[data-theme="dark"] .int-card,
+html[data-theme="dark"] .kpi-card,
+html[data-theme="dark"] .perf-kpi-card,
+html[data-theme="dark"] .territory-kpi,
+html[data-theme="dark"] .table-wrap,
+html[data-theme="dark"] .kanban-card,
+html[data-theme="dark"] .kanban-col {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+  box-shadow: none !important;
+}
+html[data-theme="dark"] .fx-topbar { border-bottom-color: rgba(255, 255, 255, 0.06) !important; }
+html[data-theme="dark"] .fx-subnav { border-bottom-color: rgba(255, 255, 255, 0.06) !important; }
+html[data-theme="dark"] .bx-sidebar { border-right-color: rgba(255, 255, 255, 0.06) !important; }
+html[data-theme="dark"] .bx-statusbar { border-top-color: rgba(255, 255, 255, 0.06) !important; }
+
+/* Exact Uploaded Sky-to-Cobalt Button Tone (Image 3: #7fc7ec -> #3890cf -> #0052b1) in BOTH Themes */
+.btn-primary,
+.btn-teal,
+.vz-plan-btn,
+.db-view-btn,
+.fx-topbar-right .fx-cta-pill,
+.fx-topbar-right .fx-cta-pill:visited,
+html[data-theme="dark"] .btn-primary,
+html[data-theme="dark"] .btn-teal,
+html[data-theme="dark"] .fx-topbar-right .fx-cta-pill,
+html[data-theme="dark"] .fx-topbar-right .fx-cta-pill:visited,
+html[data-theme="dark"] .db-view-btn,
+html[data-theme="dark"] .vz-plan-btn {
+  background: var(--fx-btn-grad) !important;
+  border: 0 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  box-shadow: none !important;
+}
+.btn-primary:hover:not(:disabled),
+.btn-teal:hover:not(:disabled),
+.vz-plan-btn:hover,
+.db-view-btn:hover,
+.fx-topbar-right .fx-cta-pill:hover:not(:disabled),
+html[data-theme="dark"] .btn-primary:hover:not(:disabled),
+html[data-theme="dark"] .btn-teal:hover:not(:disabled),
+html[data-theme="dark"] .fx-topbar-right .fx-cta-pill:hover:not(:disabled) {
+  background: var(--fx-btn-grad-hover) !important;
+  border: 0 !important;
+  color: #ffffff !important;
+}
+.fx-switch.is-on,
+html[data-theme="dark"] .fx-switch.is-on {
+  background: var(--fx-btn-grad) !important;
+  border-color: transparent !important;
+}
+.db-op-dot.plus {
+  background: var(--fx-btn-grad) !important;
+  border: 0 !important;
+  color: #ffffff !important;
+}
+html[data-theme="dark"] .fx-theme-btn.active,
+.fx-theme-btn.active {
+  background: var(--fx-btn-grad) !important;
+  color: #ffffff !important;
+}
+html[data-theme="dark"] .fx-subtab.active {
+  background: rgba(56, 144, 207, 0.2) !important;
+  border-color: rgba(127, 199, 236, 0.28) !important;
+  color: #f4f8ff !important;
+}
+html[data-theme="dark"] .bx-nav-item.active {
+  background: rgba(56, 144, 207, 0.2) !important;
+  border-color: rgba(127, 199, 236, 0.26) !important;
+  color: #f4f8ff !important;
+}
+html[data-theme="dark"] .bx-nav-item.active svg { color: #7fc7ec !important; }
+html[data-theme="dark"] .vz-chip-btn.active {
+  background: var(--fx-btn-grad) !important;
+  border: 0 !important;
+  color: #ffffff !important;
+}
+html[data-theme="dark"] .segmented button.active {
+  background: var(--fx-btn-grad) !important;
+  color: #ffffff !important;
+}
+
+/* Light Mode — Exact Uploaded Royal Indigo -> Midnight Navy -> Ice-Blue Sheen (Image 4) */
+html[data-theme="light"] body,
+html[data-theme="light"] .app-shell,
+html[data-theme="light"] .bx-main,
+html[data-theme="light"] .bx-content {
+  background: #eaf1fb !important;
+  color: #0c1b3d;
+}
+html[data-theme="light"] .fx-topbar {
+  background: #f6f9ff !important;
+  border-bottom: 1px solid rgba(12, 27, 61, 0.08) !important;
+}
+html[data-theme="light"] .fx-subnav {
+  background: #eef4fc !important;
+  border-bottom: 1px solid rgba(12, 27, 61, 0.07) !important;
+}
+html[data-theme="light"] .fx-subtab.active {
+  background: var(--fx-btn-grad) !important;
+  border: 0 !important;
+  color: #ffffff !important;
+}
+html[data-theme="light"] .fx-wordmark-text { color: #0c1b3d !important; }
+html[data-theme="light"] .fx-wordmark-num { color: #0052b1 !important; border-bottom-color: #2482cc !important; }
+html[data-theme="light"] .fx-wordmark-clock { color: #2482cc !important; }
+html[data-theme="light"] .bx-statusbar {
+  background: #edf3fc !important;
+  border-top: 1px solid rgba(12, 27, 61, 0.08) !important;
+  color: #1c2f59 !important;
+}
+
+/* Light-Mode Sidebar: Midnight Navy & Electric Indigo Gradient */
+html[data-theme="light"] .bx-sidebar {
+  background: var(--fx-navy-grad) !important;
+  border-right: 0 !important;
+  color: #dbe8ff !important;
+}
+html[data-theme="light"] .bx-company-pill {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border: 1px solid rgba(131, 184, 255, 0.24) !important;
+}
+html[data-theme="light"] .bx-company-pill select {
+  background: transparent !important;
+  color: #ffffff !important;
+  border: 0 !important;
+}
+html[data-theme="light"] .bx-company-pill select option {
+  background: #0c1b3d;
+  color: #eef4ff;
+}
+html[data-theme="light"] .bx-nav-group-label {
+  color: rgba(168, 198, 245, 0.72) !important;
+}
+html[data-theme="light"] .bx-nav-item {
+  color: #d6e4ff !important;
+}
+html[data-theme="light"] .bx-nav-item svg {
+  color: #a8c6f5 !important;
+}
+html[data-theme="light"] .bx-nav-item:hover {
+  background: rgba(131, 184, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+html[data-theme="light"] .bx-nav-item.active {
+  background: rgba(131, 184, 255, 0.22) !important;
+  border: 1px solid rgba(131, 184, 255, 0.34) !important;
+  color: #ffffff !important;
+}
+html[data-theme="light"] .bx-nav-item.active svg {
+  color: #7fc7ec !important;
+}
+html[data-theme="light"] .bx-nav-badge {
+  background: rgba(131, 184, 255, 0.26) !important;
+  color: #ffffff !important;
+}
+html[data-theme="light"] .bx-sub-link {
+  color: #bfd3f5 !important;
+}
+html[data-theme="light"] .bx-sub-link:hover,
+html[data-theme="light"] .bx-sub-link.active {
+  color: #7fc7ec !important;
+}
+html[data-theme="light"] .bx-nav-more-btn {
+  color: #b7ccf2 !important;
+}
+html[data-theme="light"] .bx-nav-more-btn:hover {
+  background: rgba(131, 184, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+html[data-theme="light"] .bx-sidebar-foot {
+  border-top: 1px solid rgba(131, 184, 255, 0.16) !important;
+}
+html[data-theme="light"] .bx-map-shortcut {
+  background: rgba(131, 184, 255, 0.15) !important;
+  border: 1px solid rgba(131, 184, 255, 0.28) !important;
+  color: #eef4ff !important;
+}
+html[data-theme="light"] .bx-map-shortcut:hover {
+  background: var(--fx-btn-grad) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+
+/* Light-Mode Boxes & Cards: Borderless Midnight Indigo Hero + Ice-Cobalt Frosted Surfaces */
+html[data-theme="light"] .vz-plan-banner {
+  background: var(--fx-hero-grad) !important;
+  border: 0 !important;
+  box-shadow: 0 6px 20px rgba(12, 27, 61, 0.16) !important;
+  color: #eef4ff !important;
+}
+html[data-theme="light"] .vz-plan-strip {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #dbe8ff !important;
+}
+html[data-theme="light"] .vz-plan-strip strong,
+html[data-theme="light"] .vz-plan-copy,
+html[data-theme="light"] .vz-plan-copy strong {
+  color: #ffffff !important;
+}
+html[data-theme="light"] .vz-plan-link { color: #7fc7ec !important; }
+
+html[data-theme="light"] .vz-kpi-card,
+html[data-theme="light"] .db-kpi-card,
+html[data-theme="light"] .kpi-card,
+html[data-theme="light"] .territory-kpi,
+html[data-theme="light"] .perf-kpi-card {
+  background: var(--fx-ice-box) !important;
+  border: 0 !important;
+  box-shadow: 0 2px 8px rgba(12, 27, 61, 0.06) !important;
+}
+html[data-theme="light"] .vz-kpi-val,
+html[data-theme="light"] .db-kpi-val,
+html[data-theme="light"] .kpi-value,
+html[data-theme="light"] .territory-kpi-val,
+html[data-theme="light"] .perf-kpi-val {
+  color: #0c1b3d !important;
+}
+html[data-theme="light"] .vz-kpi-circle.c-indigo { background: linear-gradient(135deg, #150dba, #0052b1) !important; }
+html[data-theme="light"] .vz-kpi-circle.c-cyan { background: linear-gradient(135deg, #4ea9e1, #0052b1) !important; }
+html[data-theme="light"] .vz-kpi-circle.c-violet { background: linear-gradient(135deg, #150dba, #2482cc) !important; }
+html[data-theme="light"] .vz-kpi-circle.c-steel { background: linear-gradient(135deg, #0c1b3d, #2482cc) !important; }
+
+html[data-theme="light"] .vz-card,
+html[data-theme="light"] .db-card,
+html[data-theme="light"] .card,
+html[data-theme="light"] .int-card,
+html[data-theme="light"] .map-pipeline-card,
+html[data-theme="light"] .table-wrap,
+html[data-theme="light"] .dialog-card,
+html[data-theme="light"] .bx-drawer {
+  background: var(--fx-ice-card) !important;
+  border: 0 !important;
+  box-shadow: 0 2px 10px rgba(12, 27, 61, 0.06) !important;
+}
+html[data-theme="light"] .vz-map-box {
+  background: linear-gradient(145deg, #eaf2fd 0%, #dbe9fb 100%) !important;
+  border: 0 !important;
+}
+html[data-theme="light"] .vz-metrics-strip {
+  background: linear-gradient(135deg, #eef4fd 0%, #e1ecfb 100%) !important;
+  border: 0 !important;
+}
+html[data-theme="light"] .vz-metric-cell {
+  border-right-color: rgba(12, 27, 61, 0.08) !important;
+}
+html[data-theme="light"] .vz-chip-btn.active {
+  background: var(--fx-btn-grad) !important;
+  border: 0 !important;
+  color: #ffffff !important;
+}
+html[data-theme="light"] .segmented button.active {
+  background: var(--fx-btn-grad) !important;
+  color: #ffffff !important;
+}
+html[data-theme="light"] .hook-explainer {
+  background: linear-gradient(135deg, #eaf2fd 0%, #dce9fb 100%) !important;
+  border: 0 !important;
+  color: #0c1b3d !important;
+}
+html[data-theme="light"] .int-card:hover {
+  box-shadow: 0 4px 16px rgba(12, 27, 61, 0.11) !important;
+}
+html[data-theme="light"] .btn-secondary {
+  background: #f0f5fd !important;
+  border: 1px solid rgba(12, 27, 61, 0.12) !important;
+  color: #0c1b3d !important;
+}
+html[data-theme="light"] .btn-secondary:hover:not(:disabled) {
+  background: #e1ecfb !important;
+}
+html[data-theme="light"] .fx-burger,
+html[data-theme="light"] .fx-top-sq-btn,
+html[data-theme="light"] .fx-theme-switch,
+html[data-theme="light"] .fx-lang-switch,
+html[data-theme="light"] .fx-user-pill {
+  background: #ecf3fd !important;
+  border-color: rgba(12, 27, 61, 0.09) !important;
+  color: #0c1b3d !important;
+}
+html[data-theme="light"] .fx-user-avatar {
+  background: var(--fx-navy-grad) !important;
+  color: #ffffff !important;
+}
+
+/* Global Overflow / Anti-Clip Guard across all toolbars & inputs */
+.toolbar-row, .map-pipeline-bar, .form-grid, .card-head { min-width: 0; }
+.toolbar-row > *, .map-pipeline-bar > * { max-width: 100%; }
+.map-pipeline-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.bx-table-wrap, .table-wrap { max-width: 100%; overflow-x: auto; }
