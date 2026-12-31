@@ -2308,7 +2308,7 @@
     const leads = allLeads.filter((l) => state.mapStageFilter === "All" || (l.stage || "New") === state.mapStageFilter);
     const geoLeads = leads.filter((l) => l.lat != null && l.lng != null);
     root.innerHTML = `
-      <div class="card" style="margin-bottom:12px">
+      <div class="map-pipeline-card">
         <div class="map-pipeline-bar">
           <div class="toolbar-row">
             <select id="mapStageSel" aria-label="Filter map pins by stage">
@@ -2319,15 +2319,15 @@
               <option value="">${esc(tr("map_focus_ph", "Select lead to focus..."))}</option>
               ${leads.map((l) => `<option value="${esc(l.business_name)}">${esc(l.business_name)}</option>`).join("")}
             </select>
-            <button id="mapFocusBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("map_focus_btn", "Focus"))}</button>
+            <button id="mapFocusBtn" class="btn btn-turquoise btn-sm" type="button">${esc(tr("map_focus_btn", "Focus"))}</button>
             <button id="mapRouteBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("map_route_btn", "Nearest Route"))}</button>
-            <button id="mapGeocodeBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("map_geocode_btn", "Geocode Missing"))}</button>
-            <button id="mapEnqueueBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("map_enqueue_btn", "Enqueue Visible"))} (${geoLeads.length})</button>
+            <button id="mapGeocodeBtn" class="btn btn-aqua-ghost btn-sm" type="button">${esc(tr("map_geocode_btn", "Geocode Missing"))}</button>
+            <button id="mapEnqueueBtn" class="btn btn-aqua-ghost btn-sm" type="button">${esc(tr("map_enqueue_btn", "Enqueue Visible"))} (${geoLeads.length})</button>
           </div>
-          <a href="/map-viewer" target="_blank" class="btn btn-secondary btn-sm">${esc(tr("map_open_fs", "Open Fullscreen Map"))}</a>
+          <a href="/map-viewer?lang=${currentLang()}" target="_blank" class="btn btn-aqua-ghost btn-sm">${esc(tr("map_open_fs", "Open Fullscreen Map"))}</a>
         </div>
       </div>
-      <iframe id="mapFrame" class="map-frame" src="/map-viewer?t=${Date.now()}" title="OpenFreeMap 3D Territory Viewer"></iframe>
+      <iframe id="mapFrame" class="map-frame" src="/map-viewer?lang=${currentLang()}&amp;t=${Date.now()}" title="OpenFreeMap 3D Territory Viewer"></iframe>
     `;
 
     $("mapStageSel").onchange = (e) => {
