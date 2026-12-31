@@ -1113,11 +1113,11 @@
     });
     const trendD = dbMonotonePath(trendPts);
     const isDark = state.theme === "dark";
-    const barTopColor = isDark ? "#4d9fa6" : "#1b6f6a";
-    const gridStroke = isDark ? "#1f2e45" : "#e9eef4";
-    const axisText = isDark ? "#8496ae" : "#64748b";
-    const dotStroke = isDark ? "#90b8e0" : "#112138";
-    const dotFill = isDark ? "#131f33" : "#ffffff";
+    const barTopColor = isDark ? "#4ab0aa" : "#1b6f6a";
+    const gridStroke = isDark ? "#1e1e24" : "#e9eef4";
+    const axisText = isDark ? "#7e7e88" : "#64748b";
+    const dotStroke = isDark ? "#d4d4dc" : "#112138";
+    const dotFill = isDark ? "#0d0d10" : "#ffffff";
     const gridSvgFixed = yTickVals
       .map((val) => {
         const frac = tickMax > 0 ? (val / tickMax) : 0;
@@ -1165,7 +1165,12 @@
 
     root.innerHTML = `
       <div class="db-head">
-        <h1 class="db-title">${esc(tr("db_title", "CRM Dashboard"))}</h1>
+        <div class="db-title-group">
+          <h1 class="db-title">${esc(tr("db_title", "CRM Dashboard"))}</h1>
+          <span class="db-telemetry-pill" title="SQLite WAL + FTS5">
+            <span class="db-tel-dot"></span>SQLite WAL · FTS5 · ${leads.length} ${isTr ? "kayıt" : "records"}
+          </span>
+        </div>
         <div class="db-actions">
           <div class="db-op-stack" aria-label="Workspace operators">
             ${users.map((u, idx) => `<span class="db-op-dot ${idx === 1 ? "tone-1" : (idx === 2 ? "tone-2" : "")}" title="${esc(u.display_name || u.username || "")}">${esc(dbInitials(u.display_name || u.username || "FX"))}</span>`).join("")}
@@ -1270,7 +1275,17 @@
                     </div>
                     <span class="db-tag ${dbStageTagClass(l.stage)}">${esc(stageLabel(l.stage || "New"))}</span>
                   </div>`).join("")
-                : `<div class="empty-box">${esc(tr("dash_empty_leads", "No leads found yet."))}</div>`
+                : `<div class="db-empty-hero">
+                    <span class="db-empty-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                    </span>
+                    <div class="db-empty-title">${isTr ? "Çalışma alanı hazır" : "Workspace ready"}</div>
+                    <div class="db-empty-sub">${isTr ? "İlk müşterinizi ekleyin veya harita/CSV üzerinden toplu kayıt aktarın." : "Add your first prospect or import businesses from maps or CSV."}</div>
+                    <div class="db-empty-actions">
+                      <button type="button" class="btn btn-primary btn-sm db-empty-new">${esc(tr("btn_new_lead", "+ New Lead"))}</button>
+                      <button type="button" class="btn btn-secondary btn-sm db-empty-disc">${isTr ? "Müşteri Keşfi" : "Lead Discovery"}</button>
+                    </div>
+                  </div>`
             }
           </div>
         </section>
@@ -1482,6 +1497,8 @@
       btn.onclick = () => { state.dashDistMode = btn.dataset.dmode; renderDashboard(root); };
     });
 
+    root.querySelectorAll(".db-empty-new").forEach((b) => { b.onclick = () => $("btnQuickNewLead").click(); });
+    root.querySelectorAll(".db-empty-disc").forEach((b) => { b.onclick = () => navigate("scrape"); });
     root.querySelectorAll(".dash-open-lead").forEach((el) => {
       el.onclick = () => openDrawer(el.dataset.bname);
       el.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openDrawer(el.dataset.bname); } };
@@ -1662,7 +1679,7 @@
               const color = (bs.stage_colors || {})[st] || "#6b7d96";
               const totalValue = items.reduce((acc, row) => acc + (Number(row.estimated_value) || 0), 0);
               return `<div class="kanban-col" data-drop-stage="${esc(st)}">
-                <div class="kanban-col-head-bx" style="background:${color}">
+                <div class="kanban-col-head-bx" style="--stage-accent:${color};background:${color}">
                   <span class="kanban-stage-title">${esc(stageLabel(st))}</span>
                   <span class="kanban-count">${items.length}</span>
                 </div>
