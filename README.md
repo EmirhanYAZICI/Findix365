@@ -33,6 +33,10 @@ Canonical brand assets live inside the repository at:
 - `assets/brand/findix365-logo-motion.mp4` (Remotion 1080p animated brand reveal sting with synthesized SFX)
 - `assets/brand/findix365.ico` (multi-size Windows executable & favicon icon)
 
+<p align="center">
+  <img src="docs/architecture.svg" alt="Findix365 CRM and ERP Workflow" width="900" />
+</p>
+
 ---
 
 ## 2. Purpose

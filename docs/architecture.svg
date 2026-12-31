@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 220" width="980" height="220" role="img" aria-label="Findix365 CRM and ERP Workflow">
+  <rect x="0" y="0" width="980" height="220" rx="12" fill="#f8f9fb" stroke="#e6eaf0"/>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <style>
+    .box { fill: #ffffff; stroke: #d5dce6; stroke-width: 1.2; }
+    .box-pri { fill: #112138; stroke: #112138; }
+    .box-teal { fill: #eef6f5; stroke: #b8dad7; }
+    .lbl { font-family: Inter, Segoe UI, Arial, sans-serif; font-size: 12.5px; font-weight: 600; fill: #0f1d33; text-anchor: middle; }
+    .lbl-w { fill: #ffffff; }
+    .sub { font-family: Inter, Segoe UI, Arial, sans-serif; font-size: 10.5px; fill: #64748b; text-anchor: middle; }
+    .sub-w { fill: #cbd5e1; }
+    .edge { stroke: #64748b; stroke-width: 1.4; fill: none; marker-end: url(#arr); }
+    .elbl { font-family: Inter, Segoe UI, Arial, sans-serif; font-size: 10px; fill: #475569; text-anchor: middle; }
+  </style>
+  <text x="26" y="30" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#0f1d33">Findix365 Local-First CRM &amp; ERP Workflow</text>
+  <!-- Nodes -->
+  <rect class="box" x="28" y="64" width="154" height="58" rx="8"/>
+  <text class="lbl" x="105" y="89">Lead Discovery</text>
+  <text class="sub" x="105" y="107">OSM Overpass / CSV</text>
+
+  <rect class="box box-pri" x="230" y="64" width="160" height="58" rx="8"/>
+  <text class="lbl lbl-w" x="310" y="89">CRM Pipeline</text>
+  <text class="sub sub-w" x="310" y="107">SQLite WAL + FTS5</text>
+
+  <rect class="box" x="438" y="64" width="154" height="58" rx="8"/>
+  <text class="lbl" x="515" y="89">Quotes &amp; PDF</text>
+  <text class="sub" x="515" y="107">Multi-currency + VAT</text>
+
+  <rect class="box" x="640" y="64" width="140" height="58" rx="8"/>
+  <text class="lbl" x="710" y="89">ERP Invoices</text>
+  <text class="sub" x="710" y="107">Atomic PO / Ledger</text>
+
+  <rect class="box box-teal" x="822" y="64" width="132" height="58" rx="8"/>
+  <text class="lbl" x="888" y="89">Cash &amp; Stock</text>
+  <text class="sub" x="888" y="107">Channels &amp; Logo</text>
+
+  <rect class="box" x="220" y="148" width="180" height="48" rx="8"/>
+  <text class="lbl" x="310" y="170">Calendar &amp; AI Copilot</text>
+  <text class="sub" x="310" y="185">Tasks · RAG · Approvals</text>
+
+  <rect class="box" x="438" y="148" width="180" height="48" rx="8"/>
+  <text class="lbl" x="528" y="170">Mail &amp; SEO Tracker</text>
+  <text class="sub" x="528" y="185">SMTP/IMAP · 8 Probes</text>
+
+  <!-- Edges -->
+  <path class="edge" d="M 182 93 L 226 93"/>
+  <text class="elbl" x="204" y="85">Dedup</text>
+  <path class="edge" d="M 390 93 L 434 93"/>
+  <text class="elbl" x="412" y="85">Quote</text>
+  <path class="edge" d="M 592 93 L 636 93"/>
+  <text class="elbl" x="614" y="85">Won</text>
+  <path class="edge" d="M 780 93 L 818 93"/>
+  <text class="elbl" x="799" y="85">Paid</text>
+  <path class="edge" d="M 310 122 L 310 144"/>
+  <path class="edge" d="M 390 112 L 438 158"/>
+</svg>
