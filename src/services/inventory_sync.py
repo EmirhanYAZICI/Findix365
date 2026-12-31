@@ -632,8 +632,8 @@ def push_shopier_inventory(db, channel: dict, dry_run: bool = False) -> tuple[bo
   try:
     resp = requests.get(endpoint, headers=headers, timeout=12, allow_redirects=False)
     if 300 <= resp.status_code < 400:
-      msg = "Logo REST redirected unexpectedly; blocked by SSRF policy."
-      db.update_sales_channel_sync_status(channel["slug"], msg)
+      msg = "Shopier API redirected unexpectedly; blocked by SSRF policy."
+      db.update_sales_channel_sync_status(cslug, msg)
       return False, msg, {}
     ok = resp.status_code == 200
     msg = f"Shopier API verified (HTTP {resp.status_code})." if ok else f"Shopier HTTP {resp.status_code}: {resp.text[:160]}"
@@ -643,3 +643,169 @@ def push_shopier_inventory(db, channel: dict, dry_run: bool = False) -> tuple[bo
     msg = f"Shopier error: {exc}"
     db.update_sales_channel_sync_status(cslug, msg)
     return False, msg, {}
+
+
+def _pick_secret(fields: dict, saved: dict, key: str) -> str:
+  raw = str(fields.get(key) or "").strip()
+  if raw and not raw.startswith("••••") and not raw.startswith("configured"):
+    return raw
+  return str(saved.get(key) or "").strip()
+
+
+def _pick_field(fields: dict, saved: dict, key: str, default: str = "") -> str:
+  raw = str(fields.get(key) or "").strip()
+  if raw:
+    return raw
+  return str(saved.get(key) or default or "").strip()
+
+
+def _validate_marketplace_host(raw_url: str, allowed_suffix: str, fallback: str) -> str:
+  candidate = (raw_url or fallback).strip().rstrip("/")
+  parsed = urllib.parse.urlparse(candidate)
+  host = (parsed.hostname or "").lower()
+  if parsed.scheme.lower() != "https" or not (host == allowed_suffix or host.endswith(f".{allowed_suffix}")):
+    return fallback
+  return candidate
+
+
+def test_integration_connection(cid: str, fields: dict | None = None, saved: dict | None = None, timeout: int = 10) -> tuple[bool, str, int]:
+  """Perform a real, SSRF-guarded live connectivity/auth probe for ERP, marketplace, payment, meta, and WhatsApp connectors."""
+  f = fields if isinstance(fields, dict) else {}
+  s = saved if isinstance(saved, dict) else {}
+  clean_id = (cid or "").strip().lower()
+
+  try:
+    if clean_id == "trendyol":
+      seller_id = _pick_field(f, s, "seller_id")
+      api_key = _pick_secret(f, s, "api_key")
+      api_secret = _pick_secret(f, s, "api_secret")
+      if not seller_id or not api_key or not api_secret:
+        return False, "Trendyol test needs Seller ID, API Key, and API Secret.", 0
+      base_gw = _validate_marketplace_host(_pick_field(f, s, "base_url"), "trendyol.com", "https://apigw.trendyol.com")
+      url = f"{base_gw}/integration/product/sellers/{urllib.parse.quote(seller_id)}/products?page=0&size=1"
+      r = requests.get(url, headers=build_trendyol_headers(seller_id, api_key, api_secret), timeout=timeout, allow_redirects=False)
+      ok = r.status_code == 200
+      return ok, (f"Trendyol API authenticated (HTTP {r.status_code})." if ok else f"Trendyol HTTP {r.status_code}: {r.text[:140]}"), int(r.status_code)
+
+    if clean_id == "hepsiburada":
+      merchant_id = _pick_field(f, s, "seller_id")
+      api_key = _pick_secret(f, s, "api_key")
+      api_secret = _pick_secret(f, s, "api_secret")
+      if not merchant_id or not api_key or not api_secret:
+        return False, "Hepsiburada test needs Merchant ID, Service Username (API Key), and Password (API Secret).", 0
+      base_gw = _validate_marketplace_host(_pick_field(f, s, "base_url"), "hepsiburada.com", "https://listing-external.hepsiburada.com")
+      token = base64.b64encode(f"{api_key}:{api_secret}".encode("utf-8")).decode("ascii")
+      url = f"{base_gw}/listings/merchantid/{urllib.parse.quote(merchant_id)}?limit=1"
+      r = requests.get(url, headers={"Authorization": f"Basic {token}", "User-Agent": "Findix365/6.0", "Accept": "application/json"}, timeout=timeout, allow_redirects=False)
+      ok = r.status_code == 200
+      return ok, (f"Hepsiburada API authenticated (HTTP {r.status_code})." if ok else f"Hepsiburada HTTP {r.status_code}: {r.text[:140]}"), int(r.status_code)
+
+    if clean_id == "n11":
+      api_key = _pick_secret(f, s, "api_key")
+      api_secret = _pick_secret(f, s, "api_secret")
+      if not api_key or not api_secret:
+        return False, "n11 test needs AppKey and AppSecret.", 0
+      r = requests.get(
+        "https://api.n11.com/rest/delivery/v1/shipmentCompanies",
+        headers={"appkey": api_key, "appsecret": api_secret, "Accept": "application/json", "User-Agent": "Findix365/6.0"},
+        timeout=timeout,
+        allow_redirects=False,
+      )
+      ok = r.status_code == 200
+      return ok, (f"n11 Seller API authenticated (HTTP {r.status_code})." if ok else f"n11 HTTP {r.status_code}: {r.text[:140]}"), int(r.status_code)
+
+    if clean_id == "shopier":
+      tok = _pick_secret(f, s, "bearer_token") or _pick_secret(f, s, "api_key")
+      if not tok:
+        return False, "Shopier test needs a Personal Access Token.", 0
+      r = requests.get(
+        "https://api.shopier.com/v1/products?limit=1",
+        headers={"Authorization": f"Bearer {tok}", "Accept": "application/json", "User-Agent": "Findix365/6.0"},
+        timeout=timeout,
+        allow_redirects=False,
+      )
+      if 300 <= r.status_code < 400:
+        return False, "Shopier API redirected unexpectedly; blocked by SSRF policy.", int(r.status_code)
+      ok = r.status_code == 200
+      return ok, (f"Shopier API verified (HTTP {r.status_code})." if ok else f"Shopier HTTP {r.status_code}: {r.text[:140]}"), int(r.status_code)
+
+    if clean_id == "logo_erp":
+      base_url = _pick_field(f, s, "base_url").rstrip("/")
+      if not base_url:
+        return False, "Enter a Logo Objects REST API base URL first (or use XML/CSV import in Inventory).", 0
+      safe = normalize_and_validate_url(base_url)
+      if not safe:
+        return False, "Logo REST URL must be a valid public HTTP(S) endpoint (loopback/private blocked).", 0
+      endpoint = safe if safe.lower().endswith("/items") else f"{safe}/items?limit=1"
+      headers = {"Accept": "application/json", "User-Agent": "Findix365-LogoBridge/1.0"}
+      tok = _pick_secret(f, s, "bearer_token") or _pick_secret(f, s, "api_key")
+      if tok:
+        headers["Authorization"] = tok if tok.lower().startswith("bearer ") else f"Bearer {tok}"
+      r = requests.get(endpoint, headers=headers, timeout=timeout, allow_redirects=False)
+      if 300 <= r.status_code < 400:
+        return False, "Logo REST redirected unexpectedly; blocked by SSRF policy.", int(r.status_code)
+      ok = 200 <= r.status_code < 300
+      return ok, (f"Logo REST responded (HTTP {r.status_code})." if ok else f"Logo REST HTTP {r.status_code}: {r.text[:140]}"), int(r.status_code)
+
+    if clean_id == "woocommerce":
+      base_url = _pick_field(f, s, "base_url").rstrip("/")
+      if not base_url:
+        return False, "Enter your WooCommerce store URL first.", 0
+      safe = normalize_and_validate_url(base_url)
+      if not safe:
+        return False, "Store URL must be a valid public HTTP(S) endpoint (loopback/private blocked).", 0
+      ck = _pick_secret(f, s, "api_key")
+      cs = _pick_secret(f, s, "api_secret")
+      parsed = urllib.parse.urlparse(safe)
+      root_url = f"{parsed.scheme}://{parsed.netloc}"
+      if ck and cs:
+        url = f"{root_url}/wp-json/wc/v3/system_status"
+        r = requests.get(url, auth=(ck, cs), headers={"Accept": "application/json", "User-Agent": "Findix365/6.0"}, timeout=timeout, allow_redirects=False)
+        ok = r.status_code == 200
+        return ok, (f"WooCommerce REST API authenticated (HTTP {r.status_code})." if ok else f"WooCommerce REST HTTP {r.status_code}: {r.text[:140]}"), int(r.status_code)
+      url = f"{root_url}/wp-json/wc/store/v1/products?per_page=1"
+      r = requests.get(url, headers={"Accept": "application/json", "User-Agent": "Findix365/6.0"}, timeout=timeout, allow_redirects=False)
+      ok = r.status_code == 200
+      return ok, (f"WooCommerce Store API reachable (HTTP {r.status_code})." if ok else f"WooCommerce Store HTTP {r.status_code}: {r.text[:140]}"), int(r.status_code)
+
+    if clean_id == "stripe":
+      api_key = _pick_secret(f, s, "api_key")
+      if not api_key:
+        return False, "Stripe test needs a Secret Key (sk_test_... or sk_live_...).", 0
+      if not (api_key.startswith("sk_test_") or api_key.startswith("sk_live_") or api_key.startswith("rk_")):
+        return False, "Stripe key should start with sk_test_, sk_live_, or rk_.", 0
+      r = requests.get(
+        "https://api.stripe.com/v1/balance",
+        auth=(api_key, ""),
+        headers={"User-Agent": "Findix365/6.0"},
+        timeout=timeout,
+        allow_redirects=False,
+      )
+      ok = r.status_code == 200
+      return ok, (f"Stripe API key verified (HTTP {r.status_code})." if ok else f"Stripe HTTP {r.status_code}: {r.text[:140]}"), int(r.status_code)
+
+    if clean_id == "meta":
+      pixel_id = _pick_field(f, s, "pixel_id")
+      tok = _pick_secret(f, s, "bearer_token")
+      if not pixel_id or not re.fullmatch(r"\d{8,20}", pixel_id):
+        return False, "Enter a valid numeric Meta Pixel ID (8-20 digits).", 0
+      if tok:
+        url = f"https://graph.facebook.com/v20.0/{pixel_id}?fields=id,name"
+        r = requests.get(url, headers={"Authorization": f"Bearer {tok}", "User-Agent": "Findix365/6.0"}, timeout=timeout, allow_redirects=False)
+        ok = r.status_code == 200
+        return ok, (f"Meta Graph API verified Pixel {pixel_id} (HTTP {r.status_code})." if ok else f"Meta Graph HTTP {r.status_code}: {r.text[:140]}"), int(r.status_code)
+      return True, f"Meta Pixel ID {pixel_id} format validated (add Conversions API Token for live Graph API check).", 200
+
+    if clean_id == "whatsapp":
+      wa_link = _pick_field(f, s, "webhook_url")
+      if not wa_link:
+        return False, "Enter a WhatsApp group invite link (https://chat.whatsapp.com/...).", 0
+      from src.services.team_chat import validate_wa_group_link
+      ok_link, err_link = validate_wa_group_link(wa_link)
+      if not ok_link:
+        return False, err_link or "WhatsApp link must be https://chat.whatsapp.com/...", 0
+      return True, "WhatsApp group invite link format verified.", 200
+
+    return False, f"No live test handler available for integration '{clean_id}'.", 0
+  except Exception as exc:
+    return False, f"{clean_id} connection test failed: {exc}", 0

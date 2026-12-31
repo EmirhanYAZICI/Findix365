@@ -90,6 +90,7 @@ from src.services.inventory_sync import (
     build_logo_rest_item_payload,
     check_website_channel,
     delete_channel_secret,
+    get_channel_secret,
     import_from_logo_rest,
     map_logo_items_to_inventory,
     mask_channel_secret,
@@ -99,6 +100,7 @@ from src.services.inventory_sync import (
     push_shopier_inventory,
     push_trendyol_inventory,
     set_channel_secret,
+    test_integration_connection,
 )
 from src.services.team_chat import (
     build_single_source_dispatch,
@@ -1187,25 +1189,50 @@ class Findix24Server:
         has_mail = bool((prof.get("smtp_email") or "").strip() and (prof.get("smtp_password") or "").strip())
         smtp_host_low = str(prof.get("smtp_host") or "").lower()
         mail_hint = _mask_secret(str(prof.get("smtp_password") or ""))
-        any_ai_key = any(bool((v.get("key") or "").strip()) for v in app_config.API_KEYS.values())
-        seo_model = str(app_config.API_KEYS.get("seo", {}).get("model") or "")
+        configured_ai_roles = [r for r, v in app_config.API_KEYS.items() if bool((v.get("key") or "").strip())]
+        any_ai_key = len(configured_ai_roles) > 0
+        role_models = {r: str(v.get("model") or "") for r, v in app_config.API_KEYS.items()}
+        seo_model = role_models.get("seo", "")
         enabled_map = self._integration_enabled_map()
+        mail_defaults = {
+            "zoho_mail": ("smtp.zoho.eu", 465, "imap.zoho.eu"),
+            "google_gmail": ("smtp.gmail.com", 587, "imap.gmail.com"),
+            "office365": ("smtp.office365.com", 587, "outlook.office365.com"),
+        }
         statuses: dict[str, dict] = {}
         cat = get_integrations_catalog().get("items") or []
         for it in cat:
             cid = it["id"]
             is_enabled = bool(enabled_map.get(cid, True))
-            if cid == "zoho_mail":
-                ok = has_mail and "zoho" in smtp_host_low
-                statuses[cid] = {"configured": ok, "enabled": is_enabled, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 465), "imap_host": prof.get("imap_host", "")}
-            elif cid == "google_gmail":
-                ok = has_mail and "gmail" in smtp_host_low
-                statuses[cid] = {"configured": ok, "enabled": is_enabled, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 587), "imap_host": prof.get("imap_host", "")}
-            elif cid == "office365":
-                ok = has_mail and "office365" in smtp_host_low
-                statuses[cid] = {"configured": ok, "enabled": is_enabled, "hint": mail_hint if ok else "", "smtp_email": prof.get("smtp_email", ""), "smtp_host": prof.get("smtp_host", ""), "smtp_port": prof.get("smtp_port", 587), "imap_host": prof.get("imap_host", "")}
+            if cid in mail_defaults:
+                def_smtp, def_port, def_imap = mail_defaults[cid]
+                if cid == "zoho_mail":
+                    matches = "zoho" in smtp_host_low
+                elif cid == "google_gmail":
+                    matches = "gmail" in smtp_host_low
+                else:
+                    matches = any(k in smtp_host_low for k in ("office365", "outlook", "microsoft"))
+                ok = has_mail and matches
+                statuses[cid] = {
+                    "configured": ok,
+                    "enabled": is_enabled,
+                    "hint": mail_hint if ok else "",
+                    "smtp_email": prof.get("smtp_email", "") if matches else "",
+                    "smtp_host": prof.get("smtp_host", "") if matches else def_smtp,
+                    "smtp_port": prof.get("smtp_port", def_port) if matches else def_port,
+                    "imap_host": prof.get("imap_host", "") if matches else def_imap,
+                    "preset_defaults": {"smtp_host": def_smtp, "smtp_port": def_port, "imap_host": def_imap},
+                }
             elif cid in ("chatgpt", "claude", "gemini", "deepseek", "grok", "perplexity"):
-                statuses[cid] = {"configured": any_ai_key, "enabled": is_enabled, "hint": "OpenRouter" if any_ai_key else "", "model": seo_model}
+                hint_txt = f"OpenRouter ({', '.join(configured_ai_roles)})" if any_ai_key else ""
+                statuses[cid] = {
+                    "configured": any_ai_key,
+                    "enabled": is_enabled,
+                    "hint": hint_txt,
+                    "model": seo_model,
+                    "role_models": role_models,
+                    "configured_roles": configured_ai_roles,
+                }
             else:
                 m = mask_channel_secret(f"int_{cid}")
                 statuses[cid] = {
@@ -2582,6 +2609,12 @@ class Findix24Server:
 
         if path == "/api/integrations/webhook-test":
             url = str(body.get("url") or "").strip()
+            ch_id = str(body.get("channel_id") or "").strip().lower()
+            if not url and ch_id in ("slack", "teams"):
+                sec = get_channel_secret(f"int_{ch_id}")
+                url = str(sec.get("webhook_url") or "").strip()
+            if not url:
+                return 400, {"ok": False, "error": "Enter a webhook URL or save one under Slack / Teams first."}
             msg = str(body.get("message") or "Findix365 webhook connectivity check.").strip()
             ok, detail, code = send_webhook_test(url, message=msg)
             payload = {"ok": ok, "message": detail, "status_code": code}
@@ -2593,20 +2626,29 @@ class Findix24Server:
             if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
                 return 403, {"ok": False, "error": "Admin role required to update integration credentials."}
             cid = str(body.get("id") or "").strip().lower()
+            valid_ids = {str(it["id"]).lower() for it in (get_integrations_catalog().get("items") or [])}
             fields = body.get("fields") if isinstance(body.get("fields"), dict) else {}
-            if not cid:
-                return 400, {"ok": False, "error": "Integration id is required."}
+            if not cid or cid not in valid_ids:
+                return 400, {"ok": False, "error": "Valid integration id is required."}
             if cid in ("zoho_mail", "google_gmail", "office365"):
+                mail_defaults = {
+                    "zoho_mail": ("smtp.zoho.eu", 465, "imap.zoho.eu"),
+                    "google_gmail": ("smtp.gmail.com", 587, "imap.gmail.com"),
+                    "office365": ("smtp.office365.com", 587, "outlook.office365.com"),
+                }
+                def_smtp, def_port, def_imap = mail_defaults[cid]
                 prof = app_config.COMPANY_PROFILES.setdefault(app_config.ACTIVE_COMPANY, {})
-                for k in ("smtp_email", "smtp_host", "imap_host"):
-                    v = str(fields.get(k) or "").strip()
-                    if v:
-                        prof[k] = v
-                if fields.get("smtp_port"):
-                    try:
-                        prof["smtp_port"] = int(fields.get("smtp_port"))
-                    except (TypeError, ValueError):
-                        pass
+                sender_val = str(fields.get("smtp_email") or "").strip()
+                if sender_val:
+                    prof["smtp_email"] = sender_val
+                smtp_h = str(fields.get("smtp_host") or "").strip() or def_smtp
+                imap_h = str(fields.get("imap_host") or "").strip() or def_imap
+                prof["smtp_host"] = smtp_h
+                prof["imap_host"] = imap_h
+                try:
+                    prof["smtp_port"] = int(fields.get("smtp_port") or def_port)
+                except (TypeError, ValueError):
+                    prof["smtp_port"] = def_port
                 pw = str(fields.get("smtp_password") or "").strip()
                 if pw and not pw.startswith("••••") and not pw.startswith("configured"):
                     prof["smtp_password"] = pw
@@ -2623,26 +2665,64 @@ class Findix24Server:
                     app_config.API_KEYS[role]["key"] = key_val
                 app_config.save_api_keys()
             else:
+                extra_updates = {}
+                for ek in ("seller_id", "base_url", "webhook_url", "pixel_id"):
+                    if ek in fields:
+                        ev = str(fields.get(ek) or "").strip()
+                        if ev and not ev.startswith("••••"):
+                            extra_updates[ek] = ev
+                        elif ev == "" and ek != "webhook_url":
+                            extra_updates[ek] = ""
                 set_channel_secret(
                     f"int_{cid}",
                     api_key=str(fields.get("api_key") or ""),
                     api_secret=str(fields.get("api_secret") or ""),
                     bearer_token=str(fields.get("bearer_token") or ""),
-                    extra={
-                        "seller_id": str(fields.get("seller_id") or "") if "seller_id" in fields else "",
-                        "base_url": str(fields.get("base_url") or "") if "base_url" in fields else "",
-                        "webhook_url": str(fields.get("webhook_url") or "") if "webhook_url" in fields else "",
-                        "pixel_id": str(fields.get("pixel_id") or "") if "pixel_id" in fields else "",
-                    },
+                    extra=extra_updates,
                 )
-                # Also sync seller_id/base_url onto any matching sales channel record
-                for ch in self.db.get_sales_channels():
-                    if (ch.get("channel_type") or "").lower() == cid:
+                # Sync marketplace / ERP credentials and metadata straight into SQLite sales_channels
+                if cid in ("trendyol", "hepsiburada", "n11", "shopier", "logo_erp", "woocommerce"):
+                    saved_sec = get_channel_secret(f"int_{cid}")
+                    ch_names = {
+                        "trendyol": "Trendyol",
+                        "hepsiburada": "Hepsiburada",
+                        "n11": "n11",
+                        "shopier": "Shopier",
+                        "logo_erp": "Logo Yazılım (ERP)",
+                        "woocommerce": "WooCommerce",
+                    }
+                    ch_rows = [ch for ch in self.db.get_sales_channels() if (ch.get("channel_type") or "").lower() == cid]
+                    if not ch_rows:
+                        created = self.db.upsert_sales_channel(
+                            slug=cid,
+                            name=ch_names[cid],
+                            channel_type=cid,
+                            base_url=saved_sec.get("base_url", ""),
+                            seller_id=saved_sec.get("seller_id", ""),
+                        )
+                        if created:
+                            ch_rows = [created]
+                    else:
+                        for ch in ch_rows:
+                            self.db.upsert_sales_channel(
+                                slug=ch["slug"],
+                                name=ch["name"],
+                                channel_type=cid,
+                                base_url=saved_sec.get("base_url") or ch.get("base_url", ""),
+                                seller_id=saved_sec.get("seller_id") or ch.get("seller_id", ""),
+                                warehouse=ch.get("warehouse", "Main Warehouse"),
+                                sync_mode=ch.get("sync_mode", "shared"),
+                                safety_buffer=int(ch.get("safety_buffer") or 0),
+                                auto_deduct=bool(ch.get("auto_deduct", 1)),
+                                is_active=bool(ch.get("is_active", 1)),
+                            )
+                    for ch in ch_rows:
                         set_channel_secret(
                             ch["slug"],
                             api_key=str(fields.get("api_key") or ""),
                             api_secret=str(fields.get("api_secret") or ""),
                             bearer_token=str(fields.get("bearer_token") or ""),
+                            extra={k: saved_sec[k] for k in ("seller_id", "base_url") if k in saved_sec},
                         )
             return 200, {
                 "ok": True,
@@ -2655,13 +2735,21 @@ class Findix24Server:
             cid = str(body.get("id") or "").strip().lower()
             fields = body.get("fields") if isinstance(body.get("fields"), dict) else {}
             if cid in ("zoho_mail", "google_gmail", "office365"):
+                mail_defaults = {
+                    "zoho_mail": ("smtp.zoho.eu", 465),
+                    "google_gmail": ("smtp.gmail.com", 587),
+                    "office365": ("smtp.office365.com", 587),
+                }
+                def_smtp, def_port = mail_defaults[cid]
                 prof = app_config.active_profile()
                 sender = (str(fields.get("smtp_email") or "") or prof.get("smtp_email") or "").strip()
                 pw = str(fields.get("smtp_password") or "").strip()
                 if not pw or pw.startswith("••••") or pw.startswith("configured"):
                     pw = prof.get("smtp_password") or ""
-                raw_host = (str(fields.get("smtp_host") or "") or prof.get("smtp_host") or "").strip()
-                raw_port = fields.get("smtp_port") or prof.get("smtp_port")
+                if not sender or not pw:
+                    return 400, {"ok": False, "message": "Enter both email address and App Password first."}
+                raw_host = (str(fields.get("smtp_host") or "") or def_smtp).strip()
+                raw_port = fields.get("smtp_port") or def_port
                 host, port, use_ssl = resolve_mail_defaults(sender=sender, host=raw_host, port=raw_port)
                 ok, msg = MailerService().test_smtp_connection(sender=sender, password=pw, host=host, port=port, ssl_override=use_ssl)
                 return (200 if ok else 400), {"ok": ok, "message": msg}
@@ -2676,14 +2764,24 @@ class Findix24Server:
                     return 400, {"ok": False, "message": "Enter an OpenRouter API key first."}
                 try:
                     import requests as _req
-                    resp = _req.get("https://openrouter.ai/api/v1/auth/key", headers={"Authorization": f"Bearer {key_val}"}, timeout=8)
+                    resp = _req.get(
+                        "https://openrouter.ai/api/v1/auth/key",
+                        headers={"Authorization": f"Bearer {key_val}"},
+                        timeout=8,
+                        allow_redirects=False,
+                    )
                     ok = resp.status_code == 200
-                    msg = "OpenRouter API key verified." if ok else f"OpenRouter returned HTTP {resp.status_code}."
+                    if ok:
+                        info = (resp.json() or {}).get("data") or {}
+                        lbl = str(info.get("label") or "").strip()
+                        tier = "free-tier" if info.get("is_free_tier") else "paid/credits"
+                        msg = f"OpenRouter API key verified ({tier}{f', {lbl}' if lbl else ''})."
+                    else:
+                        msg = f"OpenRouter returned HTTP {resp.status_code}: {resp.text[:120]}"
                     return (200 if ok else 400), {"ok": ok, "message": msg}
                 except Exception as exc:
                     return 400, {"ok": False, "message": str(exc)}
             if cid in ("slack", "teams"):
-                from src.services.inventory_sync import get_channel_secret
                 sec = get_channel_secret(f"int_{cid}")
                 url = str(fields.get("webhook_url") or "").strip()
                 if not url or url.startswith("••••"):
@@ -2692,11 +2790,8 @@ class Findix24Server:
                     return 400, {"ok": False, "message": "Save or enter an incoming webhook URL first."}
                 ok, detail, code = send_webhook_test(url, message="Findix365 integration connectivity check.")
                 return (200 if ok else 400), {"ok": ok, "message": detail, "status_code": code}
-            st = self._integration_statuses().get(cid, {})
-            configured = bool(st.get("configured"))
-            if not configured:
-                return 400, {"ok": False, "message": "Save credentials first before verifying."}
-            return 200, {"ok": True, "message": f"Credentials stored locally for {cid}. Run live sync from Inventory to push SKUs."}
+            ok, detail, code = test_integration_connection(cid, fields=fields, saved=get_channel_secret(f"int_{cid}"))
+            return (200 if ok else 400), {"ok": ok, "message": detail, "status_code": code}
 
         if path == "/api/mail/test-connection":
             prof = app_config.active_profile()

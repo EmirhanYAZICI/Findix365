@@ -5469,9 +5469,21 @@
         const opts = (f.options || []).map(([ov, ol]) => `<option value="${esc(ov)}">${esc(ol)}</option>`).join("");
         return `<label>${esc(label)}<select class="int-cred-inp" data-key="${esc(f.key)}">${opts}</select></label>`;
       }
-      const ph = f.type === "password" && st.configured ? (isTr ? "Değiştirmek için yeni değer girin" : "Enter new value to replace") : (f.placeholder || "");
+      const isSecretSet = f.key === "webhook_url" ? !!st.webhook_url_set : !!st.configured;
+      const ph = f.type === "password" && isSecretSet ? (isTr ? "Kayıtlı — değiştirmek için yeni değer girin" : "Saved — enter new value to replace") : (f.placeholder || "");
       return `<label>${esc(label)}<input class="int-cred-inp" data-key="${esc(f.key)}" type="${esc(f.type || "text")}" value="${esc(val)}" placeholder="${esc(ph)}" autocomplete="off" /></label>`;
     }).join("") || `<p class="status-note">${isTr ? "Bu bağlayıcı için ek anahtar gerekmiyor." : "No extra credentials required."}</p>`;
+
+    // Dynamic role -> model sync for OpenRouter AI providers
+    const roleSel = $("intDialogFields").querySelector('[data-key="ai_role"]');
+    const modelInp = $("intDialogFields").querySelector('[data-key="model"]');
+    if (roleSel && modelInp && st.role_models) {
+      roleSel.onchange = () => {
+        const rm = st.role_models[roleSel.value];
+        if (rm && !modelInp.dataset.userEdited) modelInp.value = rm;
+      };
+      modelInp.oninput = () => { modelInp.dataset.userEdited = "1"; };
+    }
 
     if (!dlg.open) dlg.showModal();
   }
@@ -5649,6 +5661,13 @@
         </div>
         <p class="status-note" style="margin-bottom:10px">${esc(tr("int_webhook_note", ""))}</p>
         <div class="form-grid">
+          <label>${isTr ? "Hedef Kaynak" : "Target Channel"}
+            <select id="intWebhookChannel">
+              <option value="">${isTr ? "Özel URL (aşağıya girin)" : "Custom URL (enter below)"}</option>
+              ${(statuses.slack && statuses.slack.webhook_url_set) ? `<option value="slack">Slack (${isTr ? "kayıtlı webhook" : "saved webhook"})</option>` : ""}
+              ${(statuses.teams && statuses.teams.webhook_url_set) ? `<option value="teams">Microsoft Teams (${isTr ? "kayıtlı webhook" : "saved webhook"})</option>` : ""}
+            </select>
+          </label>
           <label>Webhook URL<input id="intWebhookUrl" type="url" placeholder="https://hooks.slack.com/services/..." /></label>
           <label>${isTr ? "Test Mesajı" : "Message"}<input id="intWebhookMsg" type="text" value="Findix365 test alert: CRM &amp; team link verified." /></label>
         </div>
@@ -5695,19 +5714,25 @@
       b.onclick = () => navigate(b.dataset.view);
     });
     $("intWebhookSendBtn").onclick = async () => {
+      const chId = ($("intWebhookChannel") ? $("intWebhookChannel").value : "").trim();
       const url = ($("intWebhookUrl").value || "").trim();
       const msg = ($("intWebhookMsg").value || "").trim();
-      if (!url) {
-        showToast(isTr ? "Önce bir HTTPS webhook adresi girin." : "Enter an HTTPS webhook URL first.", true);
+      if (!url && !chId) {
+        showToast(isTr ? "Önce bir HTTPS webhook adresi girin veya kayıtlı kanal seçin." : "Enter an HTTPS webhook URL or select a saved channel first.", true);
         return;
       }
+      const btn = $("intWebhookSendBtn");
+      btn.disabled = true;
+      $("intWebhookStatus").textContent = isTr ? "Gönderiliyor..." : "Sending...";
       try {
-        const res = await apiPost("/api/integrations/webhook-test", { url, message: msg });
+        const res = await apiPost("/api/integrations/webhook-test", { channel_id: chId, url, message: msg });
         $("intWebhookStatus").textContent = res.message || "OK";
         showToast(res.message || "Webhook ping succeeded.", "success");
       } catch (e) {
         $("intWebhookStatus").textContent = e.message;
         showToast(e.message, true);
+      } finally {
+        btn.disabled = false;
       }
     };
   }
@@ -7129,18 +7154,23 @@
     if ($("btnTestInt")) {
       $("btnTestInt").onclick = async () => {
         if (!state.activeIntegration) return;
+        const btn = $("btnTestInt");
         const fb = $("intDialogFeedback");
+        btn.disabled = true;
         fb.style.display = "block";
-        fb.textContent = currentLang() === "tr" ? "Bağlantı test ediliyor..." : "Testing connection...";
+        fb.style.color = "var(--fx-text-2)";
+        fb.textContent = currentLang() === "tr" ? "Canlı bağlantı test ediliyor..." : "Testing live connection...";
         try {
           const res = await apiPost("/api/integrations/test", { id: state.activeIntegration.id, fields: collectIntegrationFields() });
           fb.textContent = res.message || "OK";
-          fb.style.color = "var(--bx-ok)";
+          fb.style.color = state.theme === "dark" ? "#8fa6ff" : "#3f56c9";
           showToast(res.message || "OK", "success");
         } catch (err) {
           fb.textContent = err.message;
-          fb.style.color = "var(--bx-danger)";
+          fb.style.color = "#e28095";
           showToast(err.message, true);
+        } finally {
+          btn.disabled = false;
         }
       };
     }
