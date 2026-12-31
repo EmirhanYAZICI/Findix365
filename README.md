@@ -144,7 +144,7 @@ Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA 
 
 - **Backend & Local HTTP Workstation:** Python 3.12+ standard `http.server` with gzip compression, ETag/304 caching, CSRF origin protection, SSRF-safe HTTP client, and threaded background workers.
 - **Database:** SQLite 3 (WAL + FTS5 + `schema_migrations` + verified rolling snapshots).
-- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (`Inter` + `Outfit` + `Plus Jakarta Sans`), Velzon-grade charcoal-slate dark template (`#1a1d21` / `#212529` / `#42b883`) and clean light template, bespoke rounded SVG icon set, 20 inline integration brand logos with SQLite-backed enable/disable switches, and sandboxed live Desktop/Mobile HTML email preview.
+- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (`Inter` + `Outfit` + `Plus Jakarta Sans`), Velzon-grade charcoal-slate dark template (`#1a1d21` / `#212529` / `#42b883`) and clean light template, Bitrix24-style collapsible sidebar (`236px <-> 64px` icon rail with anchored corner badges, hover tooltips, `Show more / Show less`, and `localStorage` persistence), unified pill top navbar, bespoke rounded `1.75px` SVG icon set, 20 inline integration brand logos with SQLite-backed enable/disable switches, and sanitized Shadow DOM live Desktop/Mobile HTML email preview.
 - **Reporting & Media:** ReportLab (`DejaVuSans` Unicode PDF), OpenPyXL (XLSX), Pillow (auto-compressed brand logos).
 - **Discovery & Maps:** MapLibre GL / OpenFreeMap vector tiles, OpenStreetMap Overpass & Nominatim, optional Selenium ChromeDriver.
 - **Packaging & CI:** PyInstaller (`Findix365.spec`), GitHub Actions CI (`ci.yml`, `release-please.yml`).
