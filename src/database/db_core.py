@@ -1590,7 +1590,7 @@ class Database:
     if not clean_slug:
       return None
     clean_name = (name or clean_slug).strip()
-    valid_types = ("website", "trendyol", "logo_erp", "woocommerce", "shopify", "custom_api", "b2b_crm")
+    valid_types = ("website", "trendyol", "hepsiburada", "n11", "shopier", "logo_erp", "woocommerce", "shopify", "custom_api", "b2b_crm")
     ctype = channel_type if channel_type in valid_types else "website"
     cmode = sync_mode if sync_mode in ("shared", "buffer", "dedicated") else "shared"
     buf = max(0, int(safety_buffer or 0))

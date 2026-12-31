@@ -413,3 +413,174 @@ def check_website_channel(db, channel: dict) -> tuple[bool, str, dict]:
     msg = f"Connection check failed: {exc}"
     db.update_sales_channel_sync_status(cslug, msg)
     return False, msg, {}
+
+
+# ── Hepsiburada, n11 & Shopier Marketplace Connectors ────────────────────────
+def _collect_channel_rows(db, cslug: str) -> list[dict]:
+  rows: list[dict] = []
+  for row in db.get_inventory_items():
+    link = next((l for l in (row.get("channel_links") or []) if l.get("channel_slug") == cslug), None)
+    rows.append({
+      **row,
+      "channel_qty": link["channel_qty"] if link else row["quantity"],
+      "channel_price": link["channel_price"] if link else row["sale_price"],
+      "last_pushed_qty": link["last_pushed_qty"] if link else -1,
+    })
+  return rows
+
+
+def push_hepsiburada_inventory(db, channel: dict, dry_run: bool = False) -> tuple[bool, str, dict]:
+  """Prepare or push inventory updates to Hepsiburada Merchant Listing API."""
+  cslug = channel.get("slug", "")
+  merchant_id = (channel.get("seller_id") or "").strip()
+  raw_rows = _collect_channel_rows(db, cslug)
+  items = [
+    {
+      "merchantSku": str(r.get("sku") or "").upper(),
+      "hepsiburadaSku": str(r.get("barcode") or r.get("sku") or ""),
+      "availableStock": max(0, int(r.get("channel_qty") or 0)),
+      "price": round(max(0.01, float(r.get("channel_price") or r.get("sale_price") or 1.0)), 2),
+    }
+    for r in raw_rows
+    if r.get("sku")
+  ]
+  base_gw = (channel.get("base_url") or "https://listing-external.hepsiburada.com").strip().rstrip("/")
+  parsed = urllib.parse.urlparse(base_gw)
+  host = (parsed.hostname or "").lower()
+  if parsed.scheme.lower() != "https" or not (host == "hepsiburada.com" or host.endswith(".hepsiburada.com")):
+    base_gw = "https://listing-external.hepsiburada.com"
+  endpoint = f"{base_gw}/listings/merchantid/{urllib.parse.quote(merchant_id or 'MERCHANT_ID')}/inventory-uploads"
+
+  if dry_run:
+    return True, f"Hepsiburada dry-run validated {len(items)} SKU(s).", {
+      "marketplace": "hepsiburada",
+      "dry_run": True,
+      "endpoint": endpoint,
+      "count": len(items),
+      "items": items[:50],
+    }
+
+  creds = get_channel_secret(cslug)
+  if not merchant_id or not creds.get("api_key") or not creds.get("api_secret"):
+    msg = "Hepsiburada Merchant ID, Username (API Key) and Password (API Secret) required for live push."
+    db.update_sales_channel_sync_status(cslug, msg)
+    return False, msg, {"configured": False}
+  if not items:
+    return True, "No SKUs to push to Hepsiburada.", {"count": 0}
+  token = base64.b64encode(f"{creds['api_key']}:{creds['api_secret']}".encode("utf-8")).decode("ascii")
+  headers = {
+    "Authorization": f"Basic {token}",
+    "User-Agent": "Findix24/3.3",
+    "Content-Type": "application/json",
+  }
+  try:
+    resp = requests.post(endpoint, headers=headers, json=items, timeout=15)
+    ok = resp.status_code < 400
+    msg = f"Hepsiburada HTTP {resp.status_code}: {len(items)} SKU(s) submitted." if ok else f"Hepsiburada HTTP {resp.status_code}: {resp.text[:160]}"
+    db.update_sales_channel_sync_status(cslug, msg)
+    if ok:
+      db.mark_channel_links_pushed(cslug, {x["merchantSku"]: x["availableStock"] for x in items})
+    return ok, msg, {"count": len(items), "endpoint": endpoint}
+  except Exception as exc:
+    msg = f"Hepsiburada error: {exc}"
+    db.update_sales_channel_sync_status(cslug, msg)
+    return False, msg, {}
+
+
+def push_n11_inventory(db, channel: dict, dry_run: bool = False) -> tuple[bool, str, dict]:
+  """Prepare or push stock updates to n11 Seller API."""
+  cslug = channel.get("slug", "")
+  raw_rows = _collect_channel_rows(db, cslug)
+  items = [
+    {
+      "stockCode": str(r.get("sku") or "").upper(),
+      "quantity": max(0, int(r.get("channel_qty") or 0)),
+      "salePrice": round(max(0.01, float(r.get("channel_price") or r.get("sale_price") or 1.0)), 2),
+      "currencyType": "TL",
+    }
+    for r in raw_rows
+    if r.get("sku")
+  ]
+  endpoint = "https://api.n11.com/ms/product/tasks/price-stock-update"
+  if dry_run:
+    return True, f"n11 dry-run validated {len(items)} SKU(s).", {
+      "marketplace": "n11",
+      "dry_run": True,
+      "endpoint": endpoint,
+      "count": len(items),
+      "items": items[:50],
+    }
+
+  creds = get_channel_secret(cslug)
+  if not creds.get("api_key") or not creds.get("api_secret"):
+    msg = "n11 AppKey (API Key) and AppSecret (API Secret) required for live push."
+    db.update_sales_channel_sync_status(cslug, msg)
+    return False, msg, {"configured": False}
+  if not items:
+    return True, "No SKUs to push to n11.", {"count": 0}
+  headers = {
+    "appkey": creds["api_key"],
+    "appsecret": creds["api_secret"],
+    "Content-Type": "application/json",
+    "User-Agent": "Findix24/3.3",
+  }
+  try:
+    resp = requests.post(endpoint, headers=headers, json={"payload": {"integrator": "Findix24", "skus": items}}, timeout=15)
+    ok = resp.status_code < 400
+    msg = f"n11 HTTP {resp.status_code}: {len(items)} SKU(s) submitted." if ok else f"n11 HTTP {resp.status_code}: {resp.text[:160]}"
+    db.update_sales_channel_sync_status(cslug, msg)
+    if ok:
+      db.mark_channel_links_pushed(cslug, {x["stockCode"]: x["quantity"] for x in items})
+    return ok, msg, {"count": len(items), "endpoint": endpoint}
+  except Exception as exc:
+    msg = f"n11 error: {exc}"
+    db.update_sales_channel_sync_status(cslug, msg)
+    return False, msg, {}
+
+
+def push_shopier_inventory(db, channel: dict, dry_run: bool = False) -> tuple[bool, str, dict]:
+  """Prepare or verify Shopier REST/webhook inventory payload."""
+  cslug = channel.get("slug", "")
+  raw_rows = _collect_channel_rows(db, cslug)
+  items = [
+    {
+      "sku": str(r.get("sku") or "").upper(),
+      "title": str(r.get("name") or ""),
+      "stockQuantity": max(0, int(r.get("channel_qty") or 0)),
+      "price": round(max(0.01, float(r.get("channel_price") or r.get("sale_price") or 1.0)), 2),
+      "currency": "TRY",
+    }
+    for r in raw_rows
+    if r.get("sku")
+  ]
+  endpoint = "https://api.shopier.com/v1/products"
+  if dry_run:
+    return True, f"Shopier dry-run validated {len(items)} SKU(s).", {
+      "marketplace": "shopier",
+      "dry_run": True,
+      "endpoint": endpoint,
+      "count": len(items),
+      "items": items[:50],
+    }
+
+  creds = get_channel_secret(cslug)
+  tok = creds.get("bearer_token") or creds.get("api_key") or ""
+  if not tok:
+    msg = "Shopier Personal Access Token (API Key) required for live API check (or use inbound webhook)."
+    db.update_sales_channel_sync_status(cslug, msg)
+    return False, msg, {"configured": False}
+  headers = {
+    "Authorization": f"Bearer {tok}",
+    "Accept": "application/json",
+    "User-Agent": "Findix24/3.3",
+  }
+  try:
+    resp = requests.get(endpoint, headers=headers, timeout=12)
+    ok = resp.status_code == 200
+    msg = f"Shopier API verified (HTTP {resp.status_code})." if ok else f"Shopier HTTP {resp.status_code}: {resp.text[:160]}"
+    db.update_sales_channel_sync_status(cslug, msg)
+    return ok, msg, {"status_code": resp.status_code, "endpoint": endpoint, "sku_count": len(items)}
+  except Exception as exc:
+    msg = f"Shopier error: {exc}"
+    db.update_sales_channel_sync_status(cslug, msg)
+    return False, msg, {}
