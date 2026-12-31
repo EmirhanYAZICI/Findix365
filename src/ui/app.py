@@ -1,4 +1,4 @@
-"""Fallback Tkinter desktop application entrypoint for Findix24."""
+"""Fallback Tkinter desktop application entrypoint for Findix365."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ class BusinessCRMApp(
     ChatTabMixin,
     ApiTabMixin,
 ):
-    """Fallback multi-tab Tkinter desktop workstation for Findix24."""
+    """Fallback multi-tab Tkinter desktop workstation for Findix365."""
 
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -65,7 +65,7 @@ class BusinessCRMApp(
         self.crm_leads: list[dict] = []
         self._embedded_web_port: int | None = None
 
-        self.root.title("Findix24 - Local ERP & CRM Workstation")
+        self.root.title("Findix365 - Local ERP & CRM Workstation")
         self.root.geometry("1280x820")
         self.root.minsize(1040, 680)
         self.theme = setup_desktop_theme(self.root)
@@ -81,7 +81,7 @@ class BusinessCRMApp(
         bar = ttk.Frame(self.root, padding=(12, 8))
         bar.pack(fill="x")
 
-        ttk.Label(bar, text="Findix24 Workstation", style="Header.TLabel").pack(side="left")
+        ttk.Label(bar, text="Findix365 Workstation", style="Header.TLabel").pack(side="left")
 
         right = ttk.Frame(bar)
         right.pack(side="right")

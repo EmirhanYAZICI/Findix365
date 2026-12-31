@@ -1,1 +1,1 @@
-"""Test suite package for Findix24."""
+"""Test suite package for Findix365."""

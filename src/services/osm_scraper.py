@@ -23,7 +23,7 @@ logger = get_logger("osm_scraper")
 def _osm_headers() -> dict:
   lang = APP_SETTINGS.get("search_lang", "en")
   return {
-    "User-Agent": "Findix24/3.2 (LocalMapScraper)",
+    "User-Agent": "Findix365/4.0 (LocalMapScraper)",
     "Accept-Language": f"{lang},en-US;q=0.9,en;q=0.8",
   }
 

@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 
 from src.core.config import APP_SETTINGS
 from src.core.logger import get_logger
-from src.services.scraper import normalize_and_validate_url
+from src.services.scraper import fetch_html_limited, normalize_and_validate_url
 
 logger = get_logger("seo_engine")
 
@@ -222,8 +222,10 @@ class SEOEngine:
         return {"error": "Invalid or local/unsafe URL."}
       try:
         t0 = time.time()
-        resp = requests.get(safe_url, headers=headers, timeout=10)
+        resp = fetch_html_limited(safe_url, timeout=10)
         elapsed_ms = int((time.time() - t0) * 1000)
+        if not resp or not getattr(resp, "status_code", 0):
+          return {"error": "Connection failed or redirected to a disallowed local/unsafe URL."}
         if getattr(resp, "url", "") and not normalize_and_validate_url(resp.url):
           return {"error": "Redirected to a disallowed local or unsafe URL."}
         if resp.status_code >= 400:
@@ -244,8 +246,8 @@ class SEOEngine:
     robots_raw = ""
     has_robots = False
     try:
-      rb = requests.get(f"{base_root}/robots.txt", headers=headers, timeout=4)
-      if rb.status_code == 200 and len(rb.text) < 200_000:
+      rb = fetch_html_limited(f"{base_root}/robots.txt", max_bytes=200_000, timeout=4)
+      if rb is not None and rb.status_code == 200 and len(rb.text) < 200_000:
         robots_raw = rb.text
         has_robots = True
     except Exception:
@@ -322,8 +324,8 @@ class SEOEngine:
 
     has_llms_txt = False
     try:
-      lr = requests.get(f"{base_root}/llms.txt", headers=headers, timeout=3)
-      has_llms_txt = (lr.status_code == 200 and len(lr.text.strip()) > 20)
+      lr = fetch_html_limited(f"{base_root}/llms.txt", max_bytes=100_000, timeout=3)
+      has_llms_txt = (lr is not None and lr.status_code == 200 and len(lr.text.strip()) > 20)
     except Exception:
       pass
 
@@ -406,8 +408,10 @@ class SEOEngine:
 
     try:
       t0 = time.time()
-      resp = requests.get(safe_url, headers=headers, timeout=10)
+      resp = fetch_html_limited(safe_url, timeout=10)
       elapsed_ms = int((time.time() - t0) * 1000)
+      if not resp or not getattr(resp, "status_code", 0):
+        return {"error": "Connection failed or redirected to a disallowed local/unsafe URL."}
       if getattr(resp, "url", "") and not normalize_and_validate_url(resp.url):
         return {"error": "Redirected to a disallowed local or unsafe URL."}
       if resp.status_code != 200:
@@ -651,9 +655,8 @@ class SEOEngine:
       signals.append("New or unverified domain age (+3)")
 
     try:
-      headers = {"User-Agent": "Mozilla/5.0"}
-      resp = requests.get(safe_target, headers=headers, timeout=8)
-      if getattr(resp, "url", "") and not normalize_and_validate_url(resp.url):
+      resp = fetch_html_limited(safe_target, timeout=8)
+      if not resp or not getattr(resp, "status_code", 0) or (getattr(resp, "url", "") and not normalize_and_validate_url(resp.url)):
         return {"domain": domain, "da_score": 0, "level": "Invalid Redirect URL", "signals": []}
       html = resp.text.lower()
 
@@ -665,16 +668,16 @@ class SEOEngine:
 
       base_root = f"{urllib.parse.urlparse(resp.url).scheme}://{urllib.parse.urlparse(resp.url).netloc}"
       try:
-        r2 = requests.get(f"{base_root}/robots.txt", headers=headers, timeout=4)
-        if r2.status_code == 200 and "user-agent" in r2.text.lower():
+        r2 = fetch_html_limited(f"{base_root}/robots.txt", max_bytes=200_000, timeout=4)
+        if r2 is not None and r2.status_code == 200 and "user-agent" in r2.text.lower():
           score += 8
           signals.append("robots.txt crawl rules configured (+8)")
       except Exception:
         pass
 
       try:
-        r3 = requests.get(f"{base_root}/sitemap.xml", headers=headers, timeout=4)
-        if r3.status_code == 200 and ("<url" in r3.text.lower() or "<sitemap" in r3.text.lower()):
+        r3 = fetch_html_limited(f"{base_root}/sitemap.xml", max_bytes=400_000, timeout=4)
+        if r3 is not None and r3.status_code == 200 and ("<url" in r3.text.lower() or "<sitemap" in r3.text.lower()):
           score += 7
           signals.append("sitemap.xml active (+7)")
       except Exception:
@@ -989,7 +992,7 @@ class SEOEngine:
       return {"error": "Invalid or local/unsafe URL."}
 
     domain = _clean_domain(safe_url)
-    headers = {"User-Agent": "Findix24/3.4 (+https://github.com/EmirhanYAZICI/findix24)"}
+    headers = {"User-Agent": "Findix365/4.0 (+https://github.com/EmirhanYAZICI/Findix365)"}
 
     emails: list[str] = []
     phones: list[str] = []
@@ -1122,7 +1125,7 @@ class SEOEngine:
     try:
       rr = requests.get(
         f"https://rdap.org/domain/{urllib.parse.quote(domain)}",
-        headers={"User-Agent": "Findix24/3.4", "Accept": "application/rdap+json, application/json"},
+        headers={"User-Agent": "Findix365/4.0", "Accept": "application/rdap+json, application/json"},
         timeout=6,
       )
       if rr.status_code == 200:

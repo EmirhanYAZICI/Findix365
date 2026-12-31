@@ -229,7 +229,7 @@ def geocode_world_place(query: str) -> dict | None:
         r = requests.get(
             "https://nominatim.openstreetmap.org/search",
             params={"q": q, "format": "jsonv2", "limit": 1},
-            headers={"User-Agent": "Findix24/3.6 (Global Territory Jump)"},
+            headers={"User-Agent": "Findix365/4.0 (Global Territory Jump)"},
             timeout=8,
         )
         if r.status_code == 200 and r.json():
@@ -270,7 +270,7 @@ def _geocode_city_bbox(city_hint: str, country_code: str = "") -> tuple[float, f
             r = requests.get(
                 "https://nominatim.openstreetmap.org/search",
                 params=params,
-                headers={"User-Agent": "Findix24/3.6 (Overpass B2B Discovery)"},
+                headers={"User-Agent": "Findix365/4.0 (Overpass B2B Discovery)"},
                 timeout=8,
             )
             if r.status_code == 200 and r.json():
@@ -348,7 +348,7 @@ class OverpassScraper:
                 if self._stop.is_set():
                     break
                 try:
-                    resp = requests.post(ep, data={"data": ql}, headers={"User-Agent": "Findix24-OverpassPro/1.0"}, timeout=22)
+                    resp = requests.post(ep, data={"data": ql}, headers={"User-Agent": "Findix365-OverpassPro/1.0"}, timeout=22)
                     if resp.status_code == 200:
                         data = resp.json()
                         elements = data.get("elements") or []

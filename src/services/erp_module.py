@@ -1,4 +1,4 @@
-"""Modular foundational Enterprise ERP engine for Findix24.
+"""Modular foundational Enterprise ERP engine for Findix365.
 
 Provides clean, extensible SQLite-backed CRUD and cross-module workflows for:
 1. Parties / Accounts (Customers & Vendors — Cari Hesaplar)
@@ -44,19 +44,30 @@ def _csv_safe(val: Any) -> str:
     return s
 
 
+_ALLOWED_CODE_COLS = {
+    ("erp_parties", "code"),
+    ("erp_purchase_orders", "po_no"),
+    ("erp_invoices", "invoice_no"),
+    ("erp_employees", "emp_code"),
+    ("erp_work_orders", "wo_no"),
+}
+
+
 def _next_code(conn, table: str, col: str, prefix: str) -> str:
+    if (table, col) not in _ALLOWED_CODE_COLS:
+        raise ValueError(f"Disallowed code target: {table}.{col}")
     year = datetime.datetime.now().year
-    like_pat = f"{prefix}-{year}-%"
+    base = f"{prefix}-{year}-"
     row = conn.execute(
-        f"SELECT {col} FROM {table} WHERE {col} LIKE ? ORDER BY id DESC LIMIT 1",
-        (like_pat,),
+        f"SELECT MAX(CAST(SUBSTR({col}, ?) AS INTEGER)) FROM {table} WHERE {col} LIKE ?",
+        (len(base) + 1, f"{base}%"),
     ).fetchone()
-    seq = 1
-    if row and row[0]:
-        m = re.search(r"(\d+)$", str(row[0]))
-        if m:
-            seq = int(m.group(1)) + 1
-    return f"{prefix}-{year}-{seq:04d}"
+    seq = (int(row[0]) if (row and row[0] is not None) else 0) + 1
+    code = f"{base}{seq:04d}"
+    while conn.execute(f"SELECT 1 FROM {table} WHERE {col} = ?", (code,)).fetchone():
+        seq += 1
+        code = f"{base}{seq:04d}"
+    return code
 
 
 def _now_str() -> str:
@@ -104,7 +115,7 @@ def _adjust_inventory_in_tx(
         INSERT INTO stock_movements (sku, channel_slug, movement_type, delta_qty, balance_before, balance_after, order_ref, operator, note)
         VALUES (?, 'erp', ?, ?, ?, ?, ?, ?, ?)
         """,
-        (clean_sku, movement_type, int(delta_qty), before, after, order_ref, operator, note),
+        (clean_sku, movement_type, int(after - before), before, after, order_ref, operator, note),
     )
     return {"ok": True, "sku": clean_sku, "before": before, "after": after}
 
@@ -178,6 +189,8 @@ class ErpModule:
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
                 CREATE INDEX IF NOT EXISTS idx_erp_inv_status ON erp_invoices(status, id DESC);
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_erp_inv_quote_active
+                    ON erp_invoices(quote_no) WHERE quote_no != '' AND status != 'İptal';
 
                 CREATE TABLE IF NOT EXISTS erp_finance_entries (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -350,39 +363,48 @@ class ErpModule:
 
     def receive_purchase_order(self, po_id: int, operator: str = "", log_expense: bool = True) -> tuple[bool, str, dict | None]:
         """Atomically mark PO received, increment inventory SKU stock, and log supplier expense."""
-        with self.db._get_connection() as conn:
-            row = conn.execute("SELECT * FROM erp_purchase_orders WHERE id = ?", (int(po_id),)).fetchone()
-            if not row:
-                return False, "Purchase order not found.", None
-            po = dict(row)
-            if po["status"] == "Teslim Alindi":
-                return False, "Purchase order already received.", po
-            now_ts = _now_str()
-            conn.execute(
-                "UPDATE erp_purchase_orders SET status = 'Teslim Alindi', received_at = ? WHERE id = ?",
-                (now_ts, int(po_id)),
-            )
-            stock_info = None
-            if po.get("sku"):
-                stock_info = _adjust_inventory_in_tx(
-                    conn, po["sku"], int(po["qty"]), "RESTOCK", po["po_no"], operator, f"PO receipt: {po['item_name']}"
+        try:
+            with self.db._get_connection() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute("SELECT * FROM erp_purchase_orders WHERE id = ?", (int(po_id),)).fetchone()
+                if not row:
+                    conn.rollback()
+                    return False, "Purchase order not found.", None
+                po = dict(row)
+                if po["status"] in ("Teslim Alindi", "Iptal"):
+                    conn.rollback()
+                    return False, f"Cannot receive purchase order in status '{po['status']}'.", po
+                now_ts = _now_str()
+                upd = conn.execute(
+                    "UPDATE erp_purchase_orders SET status = 'Teslim Alindi', received_at = ? WHERE id = ? AND status NOT IN ('Teslim Alindi', 'Iptal')",
+                    (now_ts, int(po_id)),
                 )
-            if log_expense and float(po["total_amount"] or 0) > 0:
-                conn.execute(
-                    """
-                    INSERT INTO erp_finance_entries (entry_date, entry_type, category, account_method, party_name, ref_no, amount, currency, description, created_by)
-                    VALUES (?, 'expense', 'Tedarikçi Ödemesi', 'Banka / EFT', ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        _today_str(), po["supplier_name"], po["po_no"],
-                        float(po["total_amount"]), po["currency"],
-                        f"Mal kabul: {po['item_name']} ({po['qty']} adet)", operator,
-                    ),
-                )
-            conn.commit()
-            updated = dict(conn.execute("SELECT * FROM erp_purchase_orders WHERE id = ?", (int(po_id),)).fetchone())
-            updated["stock_update"] = stock_info
-            return True, f"PO {po['po_no']} received.", updated
+                if upd.rowcount != 1:
+                    conn.rollback()
+                    return False, "Purchase order already processed.", po
+                stock_info = None
+                if po.get("sku"):
+                    stock_info = _adjust_inventory_in_tx(
+                        conn, po["sku"], int(po["qty"]), "RESTOCK", po["po_no"], operator, f"PO receipt: {po['item_name']}"
+                    )
+                if log_expense and float(po["total_amount"] or 0) > 0:
+                    conn.execute(
+                        """
+                        INSERT INTO erp_finance_entries (entry_date, entry_type, category, account_method, party_name, ref_no, amount, currency, description, created_by)
+                        VALUES (?, 'expense', 'Tedarikçi Ödemesi', 'Banka / EFT', ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            _today_str(), po["supplier_name"], po["po_no"],
+                            float(po["total_amount"]), po["currency"],
+                            f"Mal kabul: {po['item_name']} ({po['qty']} adet)", operator,
+                        ),
+                    )
+                conn.commit()
+                updated = dict(conn.execute("SELECT * FROM erp_purchase_orders WHERE id = ?", (int(po_id),)).fetchone())
+                updated["stock_update"] = stock_info
+                return True, f"PO {po['po_no']} received.", updated
+        except Exception as exc:
+            return False, str(exc), None
 
     def delete_purchase_order(self, po_id: int) -> bool:
         with self.db._get_connection() as conn:
@@ -435,9 +457,20 @@ class ErpModule:
         q = self.db.get_quote(int(quote_id))
         if not q:
             return False, "Quote not found.", None
+        if q.get("status") in ("Reddedildi", "Süresi Doldu"):
+            return False, "Cannot convert a rejected or expired quote into an invoice.", None
+        qno = str(q.get("quote_no") or "").strip()
+        if qno:
+            with self.db._get_connection() as conn:
+                dup = conn.execute(
+                    "SELECT invoice_no FROM erp_invoices WHERE quote_no = ? AND status != 'İptal'",
+                    (qno,),
+                ).fetchone()
+                if dup:
+                    return False, f"Quote {qno} already converted to invoice {dup[0]}.", None
         return self.create_invoice(
             {
-                "quote_no": q.get("quote_no", ""),
+                "quote_no": qno,
                 "customer_name": q.get("customer_name", ""),
                 "tax_id": q.get("customer_tax_id", ""),
                 "currency": q.get("currency", "TRY"),
@@ -447,7 +480,7 @@ class ErpModule:
                 "grand_total": q.get("grand_total", 0),
                 "status": "Kesildi",
                 "due_date": q.get("valid_until", ""),
-                "notes": f"Tekliften oluşturuldu: {q.get('quote_no', '')}",
+                "notes": f"Tekliften oluşturuldu: {qno}",
             },
             operator=operator,
         )
@@ -456,29 +489,38 @@ class ErpModule:
         allowed = ("Taslak", "Kesildi", "Kısmi Ödendi", "Ödendi", "İptal")
         if status not in allowed:
             return False, f"Invalid status: {status}", None
-        with self.db._get_connection() as conn:
-            row = conn.execute("SELECT * FROM erp_invoices WHERE id = ?", (int(inv_id),)).fetchone()
-            if not row:
-                return False, "Invoice not found.", None
-            inv = dict(row)
-            was_paid = inv["status"] == "Ödendi"
-            paid_at = _now_str() if status == "Ödendi" else inv.get("paid_at", "")
-            conn.execute("UPDATE erp_invoices SET status = ?, paid_at = ? WHERE id = ?", (status, paid_at, int(inv_id)))
-            if status == "Ödendi" and not was_paid and float(inv["grand_total"] or 0) > 0:
-                conn.execute(
-                    """
-                    INSERT INTO erp_finance_entries (entry_date, entry_type, category, account_method, party_name, ref_no, amount, currency, description, created_by)
-                    VALUES (?, 'income', 'Satış Tahsilatı', 'Banka / EFT', ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        _today_str(), inv["customer_name"], inv["invoice_no"],
-                        float(inv["grand_total"]), inv["currency"],
-                        f"Fatura tahsilatı: {inv['invoice_no']}", operator,
-                    ),
-                )
-            conn.commit()
-            updated = dict(conn.execute("SELECT * FROM erp_invoices WHERE id = ?", (int(inv_id),)).fetchone())
-            return True, f"Invoice {inv['invoice_no']} updated to {status}.", updated
+        try:
+            with self.db._get_connection() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute("SELECT * FROM erp_invoices WHERE id = ?", (int(inv_id),)).fetchone()
+                if not row:
+                    conn.rollback()
+                    return False, "Invoice not found.", None
+                inv = dict(row)
+                was_paid = inv["status"] == "Ödendi"
+                paid_at = _now_str() if status == "Ödendi" else inv.get("paid_at", "")
+                conn.execute("UPDATE erp_invoices SET status = ?, paid_at = ? WHERE id = ?", (status, paid_at, int(inv_id)))
+                already_logged = conn.execute(
+                    "SELECT 1 FROM erp_finance_entries WHERE ref_no = ? AND category = 'Satış Tahsilatı'",
+                    (inv["invoice_no"],),
+                ).fetchone()
+                if status == "Ödendi" and not was_paid and not already_logged and float(inv["grand_total"] or 0) > 0:
+                    conn.execute(
+                        """
+                        INSERT INTO erp_finance_entries (entry_date, entry_type, category, account_method, party_name, ref_no, amount, currency, description, created_by)
+                        VALUES (?, 'income', 'Satış Tahsilatı', 'Banka / EFT', ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            _today_str(), inv["customer_name"], inv["invoice_no"],
+                            float(inv["grand_total"]), inv["currency"],
+                            f"Fatura tahsilatı: {inv['invoice_no']}", operator,
+                        ),
+                    )
+                conn.commit()
+                updated = dict(conn.execute("SELECT * FROM erp_invoices WHERE id = ?", (int(inv_id),)).fetchone())
+                return True, f"Invoice {inv['invoice_no']} updated to {status}.", updated
+        except Exception as exc:
+            return False, str(exc), None
 
     def delete_invoice(self, inv_id: int) -> bool:
         with self.db._get_connection() as conn:
@@ -637,26 +679,35 @@ class ErpModule:
 
     def complete_work_order(self, wo_id: int, operator: str = "") -> tuple[bool, str, dict | None]:
         """Atomically complete a work order and increment finished-good SKU stock in Inventory."""
-        with self.db._get_connection() as conn:
-            row = conn.execute("SELECT * FROM erp_work_orders WHERE id = ?", (int(wo_id),)).fetchone()
-            if not row:
-                return False, "Work order not found.", None
-            wo = dict(row)
-            if wo["status"] == "Tamamlandi":
-                return False, "Work order already completed.", wo
-            conn.execute(
-                "UPDATE erp_work_orders SET status = 'Tamamlandi', completed_at = ? WHERE id = ?",
-                (_now_str(), int(wo_id)),
-            )
-            stock_info = None
-            if wo.get("sku"):
-                stock_info = _adjust_inventory_in_tx(
-                    conn, wo["sku"], int(wo["target_qty"]), "PRODUCTION", wo["wo_no"], operator, f"Work order completed: {wo['product_name']}"
+        try:
+            with self.db._get_connection() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute("SELECT * FROM erp_work_orders WHERE id = ?", (int(wo_id),)).fetchone()
+                if not row:
+                    conn.rollback()
+                    return False, "Work order not found.", None
+                wo = dict(row)
+                if wo["status"] in ("Tamamlandi", "Iptal"):
+                    conn.rollback()
+                    return False, f"Cannot complete work order in status '{wo['status']}'.", wo
+                upd = conn.execute(
+                    "UPDATE erp_work_orders SET status = 'Tamamlandi', completed_at = ? WHERE id = ? AND status NOT IN ('Tamamlandi', 'Iptal')",
+                    (_now_str(), int(wo_id)),
                 )
-            conn.commit()
-            updated = dict(conn.execute("SELECT * FROM erp_work_orders WHERE id = ?", (int(wo_id),)).fetchone())
-            updated["stock_update"] = stock_info
-            return True, f"Work order {wo['wo_no']} completed.", updated
+                if upd.rowcount != 1:
+                    conn.rollback()
+                    return False, "Work order already processed.", wo
+                stock_info = None
+                if wo.get("sku"):
+                    stock_info = _adjust_inventory_in_tx(
+                        conn, wo["sku"], int(wo["target_qty"]), "PRODUCTION", wo["wo_no"], operator, f"Work order completed: {wo['product_name']}"
+                    )
+                conn.commit()
+                updated = dict(conn.execute("SELECT * FROM erp_work_orders WHERE id = ?", (int(wo_id),)).fetchone())
+                updated["stock_update"] = stock_info
+                return True, f"Work order {wo['wo_no']} completed.", updated
+        except Exception as exc:
+            return False, str(exc), None
 
     def delete_work_order(self, wo_id: int) -> bool:
         with self.db._get_connection() as conn:

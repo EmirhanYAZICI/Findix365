@@ -5,13 +5,19 @@ datas = [
     ("src/web/static", "src/web/static"),
     ("assets/map_viewer", "assets/map_viewer"),
     ("assets/fonts", "assets/fonts"),
+    ("assets/brand", "assets/brand"),
 ]
 datas += collect_data_files("certifi")
 datas += collect_data_files("selenium")
 
 hiddenimports = collect_submodules("src") + [
     "src.web.server",
+    "src.services.ai_assistant",
+    "src.services.seo_tracker",
+    "src.services.erp_module",
+    "src.services.quote_pdf",
     "src.services.osm_scraper",
+    "src.services.overpass_scraper",
     "src.services.scraper",
     "src.services.ai_orchestrator",
     "src.services.imap_service",
@@ -94,7 +100,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="Findix24",
+    name="Findix365",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -107,4 +113,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon="assets/brand/findix365.ico",
 )

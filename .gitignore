@@ -7,9 +7,11 @@ __pycache__/
 
 # Security - credentials, secrets, and local profiles
 .env
+.env.*
 *.env
 !.env.example
 api_config.json
+ai_assistant_config.json
 profiles.json
 channel_credentials.json
 logs/channel_credentials.json
@@ -26,10 +28,21 @@ logos/
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
 
 # PyInstaller build artifacts
 dist/
 build/
 *.exe
 *.spec
-!Findix24.spec
+!Findix365.spec
+
+# OS, IDE & test artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.coverage
+htmlcov/

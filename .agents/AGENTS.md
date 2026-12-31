@@ -1,4 +1,4 @@
-# Findix24 - Project Rules
+# Findix365 - Project Rules
 
 ## Git Version Control (Branch + PR)
 Follow this workflow for every feature and bug fix:
@@ -9,7 +9,7 @@ Follow this workflow for every feature and bug fix:
 4. Never commit `.env`, `profiles.json`, `api_config.json`, logs, or SQLite databases.
 5. Push your branch to `origin` and open a Pull Request against `main`.
 
-Remote: https://github.com/EmirhanYAZICI/findix24.git
+Remote: https://github.com/EmirhanYAZICI/Findix365.git
 
 ## Commit Message Format
 - `feat`: new feature

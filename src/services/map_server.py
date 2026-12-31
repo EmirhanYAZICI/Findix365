@@ -93,7 +93,7 @@ def geocode_address_cached(address: str) -> tuple[float | None, float | None]:
     resp = requests.get(
       "https://nominatim.openstreetmap.org/search",
       params={"q": cleaned, "format": "jsonv2", "limit": 1},
-      headers={"User-Agent": "Findix24/3.2 (LocalMapBridge)"},
+      headers={"User-Agent": "Findix365/4.0 (LocalMapBridge)"},
       timeout=6,
     )
     if resp.status_code == 200:

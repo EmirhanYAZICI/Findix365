@@ -15,7 +15,7 @@ class DashboardTabMixin:
     def _build_dashboard_tab(self, parent: ttk.Frame) -> None:
         header = ttk.Frame(parent, padding=10)
         header.pack(fill="x")
-        ttk.Label(header, text="Findix24 Local ERP & CRM Overview", style="Header.TLabel").pack(side="left")
+        ttk.Label(header, text="Findix365 Local ERP & CRM Overview", style="Header.TLabel").pack(side="left")
         ttk.Button(header, text="Open Web Workstation", command=self._open_web_workstation).pack(side="right", padx=4)
         ttk.Button(header, text="Refresh Metrics", command=self._refresh_dashboard).pack(side="right", padx=4)
 

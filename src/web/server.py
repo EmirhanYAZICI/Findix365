@@ -1,8 +1,9 @@
-"""Local HTTP server and REST API for the Findix24 ERP/CRM workstation."""
+"""Local HTTP server and REST API for the Findix365 ERP/CRM workstation."""
 
 from __future__ import annotations
 
 import base64
+import csv
 import gc
 import hashlib
 import html as html_lib
@@ -60,6 +61,8 @@ from src.services.outbox_queue import (
 from src.services.pdf_factory import generate_competitor_pdf
 from src.services.quote_pdf import generate_quote_pdf
 from src.services.erp_module import ErpModule
+from src.services.ai_assistant import OperationalAIAssistant
+from src.services.seo_tracker import SeoSiteTracker
 from src.services.scraper import (
     GoogleMapsScraper,
     fetch_html_limited,
@@ -238,7 +241,7 @@ def _mask_secret(value: str) -> str:
 
 
 class Findix24Server:
-    """Threaded local HTTP server backing the Findix24 browser workstation."""
+    """Threaded local HTTP server backing the Findix365 browser workstation."""
 
     def __init__(self, target_db: Database | None = None):
         self.db = target_db or default_db
@@ -248,6 +251,8 @@ class Findix24Server:
             else default_outbox_manager
         )
         self.erp = ErpModule(self.db)
+        self.assistant = OperationalAIAssistant(self.db)
+        self.seo_tracker = SeoSiteTracker(self.db)
         self.host = app_config.APP_SETTINGS["host"]
         self.port = 0
         self.url = ""
@@ -309,7 +314,7 @@ class Findix24Server:
 
     @staticmethod
     def _extract_session_token(headers) -> str:
-        """Read findix24_session cookie or Authorization Bearer token from HTTP headers."""
+        """Read findix365_session (or legacy findix24_session) cookie or Bearer token."""
         auth_hdr = (headers.get("Authorization") or "").strip()
         if auth_hdr.lower().startswith("bearer "):
             return auth_hdr[7:].strip()
@@ -321,7 +326,7 @@ class Findix24Server:
             jar.load(raw_cookie)
         except Exception:
             return ""
-        morsel = jar.get("findix24_session")
+        morsel = jar.get("findix365_session") or jar.get("findix24_session")
         return morsel.value if morsel else ""
 
     def _auth_state(self, token: str = "") -> dict:
@@ -441,6 +446,7 @@ class Findix24Server:
                 query = urllib.parse.parse_qs(parsed.query)
                 sess_tok = server_ref._extract_session_token(self.headers)
                 auth_info = server_ref._auth_state(sess_tok)
+                signed_user = auth_info.get("signed_in_user")
 
                 try:
                     if path in ("/", "/index.html"):
@@ -458,7 +464,21 @@ class Findix24Server:
                         self._send_json(200, auth_info, start_t=t0)
                     elif path == "/api/bootstrap":
                         self._send_json(200, server_ref.get_bootstrap(token=sess_tok), start_t=t0)
-                    elif path in ("/api/company-logo", "/favicon.ico"):
+                    elif path == "/api/brand-logo":
+                        logo_p = Path(get_resource_path("assets/brand/findix365-logo.png"))
+                        self._serve_file(logo_p, "image/png", start_t=t0)
+                    elif path == "/api/brand-banner":
+                        theme = query.get("theme", ["light"])[0]
+                        fname = "findix365-logo-dark.png" if theme == "dark" else "findix365-logo-light.png"
+                        self._serve_file(Path(get_resource_path(f"assets/brand/{fname}")), "image/png", start_t=t0)
+                    elif path == "/favicon.ico":
+                        ico_p = Path(get_resource_path("assets/brand/findix365.ico"))
+                        if ico_p.is_file():
+                            self._serve_file(ico_p, "image/x-icon", start_t=t0)
+                        else:
+                            data, ctype, etag = server_ref.get_company_logo_entry(None)
+                            self._send_bytes(200, ctype, data, {"ETag": etag}, cache_control="private, max-age=300", start_t=t0)
+                    elif path == "/api/company-logo":
                         comp = query.get("company", [None])[0]
                         data, ctype, etag = server_ref.get_company_logo_entry(comp)
                         csp_hdrs = {
@@ -486,6 +506,27 @@ class Findix24Server:
                         self._send_json(200, server_ref._get_db_health_cached(force=force), start_t=t0)
                     elif path == "/api/leads":
                         self._send_json(200, {"leads": server_ref.db.get_leads()}, start_t=t0)
+                    elif path == "/api/leads/search":
+                        q_str = query.get("q", [""])[0]
+                        self._send_json(200, {"leads": server_ref.db.search_leads_fts(q_str)}, start_t=t0)
+                    elif path == "/api/db/backups":
+                        self._send_json(200, {"backups": server_ref.db.list_rolling_backups()}, start_t=t0)
+                    elif path == "/api/assistant/state":
+                        self._send_json(
+                            200,
+                            {
+                                "config": server_ref.assistant.get_public_config(),
+                                "usage": server_ref.assistant.get_usage_stats(),
+                                "documents": server_ref.assistant.list_documents(),
+                                "actions": server_ref.assistant.list_actions(25),
+                            },
+                            start_t=t0,
+                        )
+                    elif path == "/api/seo/sites":
+                        self._send_json(200, {"sites": server_ref.seo_tracker.list_sites()}, start_t=t0)
+                    elif path == "/api/seo/sites/history":
+                        sid = app_config._safe_int(query.get("site_id", [0])[0], 0)
+                        self._send_json(200, {"history": server_ref.seo_tracker.get_history(sid, limit=25)}, start_t=t0)
                     elif path == "/api/leads/timeline":
                         bname = query.get("business_name", [""])[0]
                         self._send_json(200, {"timeline": server_ref.db.get_timeline(bname)}, start_t=t0)
@@ -561,7 +602,7 @@ class Findix24Server:
                                 200,
                                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                 data_or_err,
-                                {"Content-Disposition": 'attachment; filename="findix24_crm_leads.xlsx"'},
+                                {"Content-Disposition": 'attachment; filename="findix365_crm_leads.xlsx"'},
                             )
                     elif path == "/api/export/crm.csv":
                         code, data_or_err = server_ref._export_crm_csv_bytes()
@@ -572,7 +613,7 @@ class Findix24Server:
                                 200,
                                 "text/csv; charset=utf-8",
                                 data_or_err,
-                                {"Content-Disposition": 'attachment; filename="findix24_crm_leads.csv"'},
+                                {"Content-Disposition": 'attachment; filename="findix365_crm_leads.csv"'},
                             )
                     elif path == "/api/export/crm.json":
                         code, data_or_err = server_ref._export_crm_json_bytes()
@@ -583,7 +624,7 @@ class Findix24Server:
                                 200,
                                 "application/json; charset=utf-8",
                                 data_or_err,
-                                {"Content-Disposition": 'attachment; filename="findix24_crm_snapshot.json"'},
+                                {"Content-Disposition": 'attachment; filename="findix365_crm_snapshot.json"'},
                             )
                     elif path == "/api/export/contacts.vcf":
                         code, data_or_err = server_ref._export_contacts_vcf_bytes()
@@ -594,7 +635,7 @@ class Findix24Server:
                                 200,
                                 "text/vcard; charset=utf-8",
                                 data_or_err,
-                                {"Content-Disposition": 'attachment; filename="findix24_contacts.vcf"'},
+                                {"Content-Disposition": 'attachment; filename="findix365_contacts.vcf"'},
                             )
                     elif path == "/api/export/database.db":
                         if auth_info["auth_required"] and (not signed_user or signed_user.get("role") != "admin"):
@@ -608,7 +649,7 @@ class Findix24Server:
                                 200,
                                 "application/x-sqlite3",
                                 data_or_err,
-                                {"Content-Disposition": f'attachment; filename="findix24_backup_{datetime.now().strftime("%Y%m%d")}.db"'},
+                                {"Content-Disposition": f'attachment; filename="findix365_backup_{datetime.now().strftime("%Y%m%d")}.db"'},
                             )
                     elif path == "/api/export/ads.csv":
                         code, data_or_err = server_ref._export_ads_csv_bytes()
@@ -619,7 +660,7 @@ class Findix24Server:
                                 200,
                                 "text/csv; charset=utf-8",
                                 data_or_err,
-                                {"Content-Disposition": 'attachment; filename="findix24_audience_emails.csv"'},
+                                {"Content-Disposition": 'attachment; filename="findix365_audience_emails.csv"'},
                             )
                     elif path == "/api/cache/stats":
                         self._send_json(200, maps_cache.stats(), start_t=t0)
@@ -643,7 +684,7 @@ class Findix24Server:
                             200,
                             "text/csv; charset=utf-8",
                             csv_bytes,
-                            {"Content-Disposition": 'attachment; filename="findix24_finance_ledger.csv"'},
+                            {"Content-Disposition": 'attachment; filename="findix365_finance_ledger.csv"'},
                             start_t=t0,
                         )
                     elif path == "/api/quotes/pdf":
@@ -689,7 +730,7 @@ class Findix24Server:
                                 200,
                                 "text/csv; charset=utf-8",
                                 data_or_err,
-                                {"Content-Disposition": 'attachment; filename="findix24_inventory.csv"'},
+                                {"Content-Disposition": 'attachment; filename="findix365_inventory.csv"'},
                             )
                     elif path == "/api/export/inventory.xlsx":
                         code, data_or_err = server_ref._export_inventory_excel_bytes()
@@ -700,7 +741,7 @@ class Findix24Server:
                                 200,
                                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                 data_or_err,
-                                {"Content-Disposition": 'attachment; filename="findix24_inventory.xlsx"'},
+                                {"Content-Disposition": 'attachment; filename="findix365_inventory.xlsx"'},
                             )
                     elif path == "/api/export/stock-movements.csv":
                         code, data_or_err = server_ref._export_stock_movements_csv_bytes()
@@ -711,7 +752,7 @@ class Findix24Server:
                                 200,
                                 "text/csv; charset=utf-8",
                                 data_or_err,
-                                {"Content-Disposition": 'attachment; filename="findix24_stock_movements.csv"'},
+                                {"Content-Disposition": 'attachment; filename="findix365_stock_movements.csv"'},
                             )
                     elif path == "/api/export/logo-items.xml":
                         code, data_or_err = server_ref._export_logo_xml_bytes()
@@ -722,7 +763,7 @@ class Findix24Server:
                                 200,
                                 "application/xml; charset=utf-8",
                                 data_or_err,
-                                {"Content-Disposition": 'attachment; filename="findix24_logo_items.xml"'},
+                                {"Content-Disposition": 'attachment; filename="findix365_logo_items.xml"'},
                             )
                     else:
                         self._send_json(404, {"error": f"Unknown GET endpoint: {path}"})
@@ -821,7 +862,7 @@ class Findix24Server:
                         self._send_json(
                             200,
                             {"ok": True, "user": user, "bootstrap": server_ref.get_bootstrap(token=new_tok)},
-                            extra_headers={"Set-Cookie": f"findix24_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
+                            extra_headers={"Set-Cookie": f"findix365_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
                         )
                         return
                     if path == "/api/auth/register":
@@ -869,7 +910,7 @@ class Findix24Server:
                             self._send_json(
                                 200,
                                 {"ok": True, "message": msg, "user": usr, "bootstrap": server_ref.get_bootstrap(token=new_tok)},
-                                extra_headers={"Set-Cookie": f"findix24_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
+                                extra_headers={"Set-Cookie": f"findix365_session={new_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"},
                             )
                         return
                     if path == "/api/auth/change-password":
@@ -889,7 +930,7 @@ class Findix24Server:
                         active_tok = sess_tok
                         if signed_user and uname.lower() == op_uname.lower():
                             active_tok = server_ref.db.create_session(op_uname)
-                            extra_hdrs = {"Set-Cookie": f"findix24_session={active_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"}
+                            extra_hdrs = {"Set-Cookie": f"findix365_session={active_tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"}
                         self._send_json(200, {"ok": True, "message": msg, "auth": server_ref._auth_state(active_tok)}, extra_headers=extra_hdrs)
                         return
                     if path == "/api/auth/logout":
@@ -897,7 +938,7 @@ class Findix24Server:
                         self._send_json(
                             200,
                             {"ok": True, "bootstrap": server_ref.get_bootstrap(token="")},
-                            extra_headers={"Set-Cookie": "findix24_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"},
+                            extra_headers={"Set-Cookie": "findix365_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"},
                         )
                         return
 
@@ -923,11 +964,11 @@ class Findix24Server:
         self.url = f"http://{self.host}:{self.port}/"
         self._thread = threading.Thread(
             target=self._httpd.serve_forever,
-            name="Findix24WebServer",
+            name="Findix365WebServer",
             daemon=True,
         )
         self._thread.start()
-        logger.info("Findix24 HTTP server started on %s", self.url)
+        logger.info("Findix365 HTTP server started on %s", self.url)
         return self.port
 
     def stop(self) -> None:
@@ -1030,6 +1071,9 @@ class Findix24Server:
         channels = []
         for ch in raw_channels:
             c_copy = dict(ch)
+            raw_wh = str(c_copy.get("webhook_token") or "")
+            c_copy["has_webhook_token"] = bool(raw_wh)
+            c_copy["webhook_token"] = _mask_secret(raw_wh)
             c_copy.update(mask_channel_secret(ch.get("slug", "")))
             channels.append(c_copy)
         items = self.db.get_inventory_items()
@@ -1554,7 +1598,7 @@ class Findix24Server:
             return 400, {"error": "Run a regional competitor analysis before downloading the PDF."}, ""
         out_dir = Path(get_data_path("exports"))
         out_dir.mkdir(parents=True, exist_ok=True)
-        fname = f"findix24_competitors_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        fname = f"findix365_competitors_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
         out_path = out_dir / fname
         ok = generate_competitor_pdf(items, city, app_config.active_profile(), str(out_path))
         if not ok or not out_path.is_file():
@@ -1700,7 +1744,7 @@ class Findix24Server:
                     except Exception:
                         pass
 
-        threading.Thread(target=worker, daemon=True, name="Findix24Scrape").start()
+        threading.Thread(target=worker, daemon=True, name="Findix365Scrape").start()
         return 200, {"started": True, "status": self.get_scrape_status()}
 
     def _start_bulk_mail_job(self, body: dict) -> tuple[int, dict]:
@@ -1804,7 +1848,7 @@ class Findix24Server:
                     except Exception:
                         pass
 
-        threading.Thread(target=runner, daemon=True, name="Findix24BulkMail").start()
+        threading.Thread(target=runner, daemon=True, name="Findix365BulkMail").start()
         return 200, {"started": True, "status": dict(self._bulk_mail_state)}
 
     def _start_competitor_job(self, query: str, city: str, limit: int = 6) -> tuple[int, dict]:
@@ -1878,7 +1922,7 @@ class Findix24Server:
                     self._competitor_state["error"] = str(exc)
                     self._competitor_state["status"] = f"Audit failed: {exc}"
 
-        threading.Thread(target=worker, daemon=True, name="Findix24CompetitorAudit").start()
+        threading.Thread(target=worker, daemon=True, name="Findix365CompetitorAudit").start()
         return 200, {"started": True, "status": dict(self._competitor_state)}
 
     def handle_post(
@@ -2295,7 +2339,7 @@ class Findix24Server:
 
         if path == "/api/integrations/webhook-test":
             url = str(body.get("url") or "").strip()
-            msg = str(body.get("message") or "Findix 24 webhook connectivity check.").strip()
+            msg = str(body.get("message") or "Findix365 webhook connectivity check.").strip()
             ok, detail, code = send_webhook_test(url, message=msg)
             payload = {"ok": ok, "message": detail, "status_code": code}
             if not ok:
@@ -2403,7 +2447,7 @@ class Findix24Server:
                     url = sec.get("webhook_url", "")
                 if not url:
                     return 400, {"ok": False, "message": "Save or enter an incoming webhook URL first."}
-                ok, detail, code = send_webhook_test(url, message="Findix 24 integration connectivity check.")
+                ok, detail, code = send_webhook_test(url, message="Findix365 integration connectivity check.")
                 return (200 if ok else 400), {"ok": ok, "message": detail, "status_code": code}
             st = self._integration_statuses().get(cid, {})
             configured = bool(st.get("configured"))
@@ -2736,7 +2780,7 @@ class Findix24Server:
                 return 400, {"error": "Run a regional competitor analysis first."}
             out_dir = Path(get_data_path("exports"))
             out_dir.mkdir(parents=True, exist_ok=True)
-            fname = f"findix24_competitors_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+            fname = f"findix365_competitors_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
             out_path = out_dir / fname
             ok = generate_competitor_pdf(items, city, app_config.active_profile(), str(out_path))
             if not ok:
@@ -2880,6 +2924,8 @@ class Findix24Server:
             }
 
         if path == "/api/api-keys/save":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to update OpenRouter API keys."}
             updates = body.get("api_keys") or body
             for role, info in app_config.API_KEYS.items():
                 if role in updates and isinstance(updates[role], dict):
@@ -2902,7 +2948,7 @@ class Findix24Server:
                 return 400, {"ok": False, "error": f"No OpenRouter API key configured for '{role}'."}
             req = urllib.request.Request(
                 "https://openrouter.ai/api/v1/auth/key",
-                headers={"Authorization": f"Bearer {key}", "User-Agent": "Findix24/3.2"},
+                headers={"Authorization": f"Bearer {key}", "User-Agent": "Findix365/4.0"},
             )
             try:
                 with urllib.request.urlopen(req, timeout=8) as resp:
@@ -3317,6 +3363,9 @@ class Findix24Server:
 
         # --- Modular Enterprise ERP Suite (/api/erp/*) ---
         if path.startswith("/api/erp/"):
+            if path.endswith("/delete") or path == "/api/erp/employees/payroll":
+                if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                    return 403, {"ok": False, "error": "Admin role required for this ERP action."}
             op_name = op_user or "operator"
             item_id = app_config._safe_int(body.get("id"), 0)
             if path == "/api/erp/parties":
@@ -3397,4 +3446,193 @@ class Findix24Server:
                     imported += 1
             return 200, {"ok": True, "imported": imported, "inventory": self._inventory_state()}
 
+        # --- Rolling Verified Database Backup ---
+        if path == "/api/db/backup-now":
+            if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                return 403, {"ok": False, "error": "Admin role required to create database snapshots."}
+            ok, msg, meta = self.db.create_rolling_backup(keep=int(body.get("keep") or 7))
+            return (200 if ok else 500), {"ok": ok, "message": msg, "snapshot": meta, "backups": self.db.list_rolling_backups()}
+
+        # --- Lead / Scraper Import Validation, Deduplication & Preview ---
+        if path in ("/api/leads/import-preview", "/api/leads/import-commit"):
+            raw_text = str(body.get("raw_text") or "").strip()
+            raw_items = body.get("items") if isinstance(body.get("items"), list) else None
+            rows_in: list[dict] = []
+            if raw_items is not None:
+                rows_in = [r for r in raw_items if isinstance(r, dict)]
+            elif raw_text:
+                if raw_text.lstrip().startswith("["):
+                    try:
+                        parsed = json.loads(raw_text)
+                        if isinstance(parsed, list):
+                            rows_in = [r for r in parsed if isinstance(r, dict)]
+                    except Exception as exc:
+                        return 400, {"ok": False, "error": f"Invalid JSON array: {exc}"}
+                else:
+                    delim = ";" if raw_text.splitlines()[0].count(";") > raw_text.splitlines()[0].count(",") else ","
+                    reader = csv.DictReader(io.StringIO(raw_text.lstrip("\ufeff")), delimiter=delim)
+                    rows_in = [dict(r) for r in reader]
+            if not rows_in:
+                return 400, {"ok": False, "error": "No import rows found. Paste CSV (business_name,email,phone,website,address,stage) or JSON."}
+
+            existing = self.db.get_leads()
+            seen_names = {str(l.get("business_name") or "").strip().lower() for l in existing if l.get("business_name")}
+            seen_emails = {str(l.get("email") or "").strip().lower() for l in existing if l.get("email")}
+            email_re = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+            preview_rows = []
+            valid_to_commit = []
+            dup_count = 0
+            inv_count = 0
+            batch_names: set[str] = set()
+            for idx, r in enumerate(rows_in[:2000], 1):
+                norm = {str(k or "").strip().lower(): str(v or "").strip() for k, v in r.items()}
+                bname = norm.get("business_name") or norm.get("name") or norm.get("company") or norm.get("firma") or norm.get("isletme") or ""
+                email = (norm.get("email") or norm.get("eposta") or norm.get("e-posta") or "").lower()
+                phone = norm.get("phone") or norm.get("telefon") or norm.get("tel") or ""
+                website = norm.get("website") or norm.get("web") or norm.get("url") or ""
+                address = norm.get("address") or norm.get("adres") or norm.get("city") or ""
+                stage = norm.get("stage") or norm.get("asama") or "New"
+                group_name = norm.get("group_name") or norm.get("group") or norm.get("sektor") or str(body.get("group_name") or "Imported")
+
+                reasons = []
+                if not bname or len(bname) < 2:
+                    reasons.append("Missing business name")
+                if email and not email_re.match(email):
+                    reasons.append("Invalid email format")
+                    email = ""
+                if website and not website.startswith(("http://", "https://")):
+                    website = f"https://{website}"
+
+                bkey = bname.lower()
+                is_dup = bool(bkey and (bkey in seen_names or bkey in batch_names)) or bool(email and email in seen_emails)
+                if reasons:
+                    st_flag = "invalid"
+                    inv_count += 1
+                elif is_dup:
+                    st_flag = "duplicate"
+                    dup_count += 1
+                else:
+                    st_flag = "ready"
+                    batch_names.add(bkey)
+                    item_clean = {
+                        "business_name": bname,
+                        "email": email,
+                        "phone": phone,
+                        "website": website,
+                        "address": address,
+                        "stage": stage if stage in CRM_STAGES else "New",
+                        "group_name": group_name,
+                        "company": app_config.ACTIVE_COMPANY,
+                        "source": "validated_import",
+                        "score": calculate_lead_score(0, email, phone, website),
+                    }
+                    valid_to_commit.append(item_clean)
+
+                if len(preview_rows) < 60:
+                    preview_rows.append({
+                        "row": idx,
+                        "business_name": bname or "-",
+                        "email": email,
+                        "phone": phone,
+                        "website": website,
+                        "status": st_flag,
+                        "note": ", ".join(reasons) if reasons else ("Duplicate skipped" if is_dup else "Valid"),
+                    })
+
+            summary = {
+                "total": len(rows_in[:2000]),
+                "ready": len(valid_to_commit),
+                "duplicates": dup_count,
+                "invalid": inv_count,
+            }
+            if path == "/api/leads/import-preview":
+                return 200, {"ok": True, "summary": summary, "preview": preview_rows}
+
+            inserted = self.db.upsert_leads_batch(valid_to_commit) if valid_to_commit else 0
+            return 200, {
+                "ok": True,
+                "imported": inserted,
+                "summary": summary,
+                "leads": self.db.get_leads(),
+            }
+
+        # --- Configurable Operational AI Assistant (/api/assistant/*) ---
+        if path.startswith("/api/assistant/"):
+            op_name = op_user or "operator"
+            if path == "/api/assistant/config":
+                if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
+                    return 403, {"ok": False, "error": "Admin role required to modify AI Assistant configuration."}
+                pub = self.assistant.save_config(body)
+                return 200, {"ok": True, "config": pub}
+            if path == "/api/assistant/test":
+                ok, msg, meta = self.assistant.test_connection(override=body, operator=op_name)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg, "details": meta, "usage": self.assistant.get_usage_stats()}
+            if path == "/api/assistant/ask":
+                res = self.assistant.ask(
+                    prompt=str(body.get("prompt") or ""),
+                    history=body.get("history") if isinstance(body.get("history"), list) else [],
+                    ui_lang=str(body.get("lang") or "tr"),
+                    operator=op_name,
+                    erp_mod=self.erp,
+                )
+                return (200 if res.get("ok") else 429), res
+            if path == "/api/assistant/docs":
+                ok, msg, doc = self.assistant.add_document(
+                    title=str(body.get("title") or ""),
+                    content=str(body.get("content") or ""),
+                    category=str(body.get("category") or "SOP"),
+                    operator=op_name,
+                )
+                return (200 if ok else 400), {"ok": ok, "message": msg, "document": doc, "documents": self.assistant.list_documents()}
+            if path == "/api/assistant/docs/delete":
+                did = app_config._safe_int(body.get("id"), 0)
+                if not did or not self.assistant.delete_document(did):
+                    return 404, {"ok": False, "error": "Document not found."}
+                return 200, {"ok": True, "documents": self.assistant.list_documents()}
+            if path == "/api/assistant/actions/propose":
+                ok, msg, act = self.assistant.propose_action(
+                    action_type=str(body.get("action_type") or ""),
+                    payload=body.get("payload") if isinstance(body.get("payload"), dict) else {},
+                    operator=op_name,
+                )
+                return (200 if ok else 400), {"ok": ok, "message": msg, "action": act, "actions": self.assistant.list_actions(25)}
+            if path == "/api/assistant/actions/decide":
+                aid = app_config._safe_int(body.get("id"), 0)
+                approve = bool(body.get("approve", False))
+                ok, msg, act = self.assistant.decide_action(aid, approve=approve, operator=op_name)
+                return (200 if ok else 400), {
+                    "ok": ok,
+                    "message": msg,
+                    "action": act,
+                    "actions": self.assistant.list_actions(25),
+                    "tasks": self.db.get_tasks("All"),
+                    "open_task_count": self.db.open_task_count(),
+                    "leads": self.db.get_leads(),
+                }
+            return 404, {"ok": False, "error": f"Unknown assistant endpoint: {path}"}
+
+        # --- Connected Own-Website Open-Source SEO Tracker (/api/seo/sites*) ---
+        if path.startswith("/api/seo/sites"):
+            if path == "/api/seo/sites":
+                ok, msg, site = self.seo_tracker.add_site(
+                    url=str(body.get("url") or ""),
+                    label=str(body.get("label") or ""),
+                    keywords=str(body.get("keywords") or ""),
+                    company=app_config.ACTIVE_COMPANY,
+                )
+                return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg, "site": site, "sites": self.seo_tracker.list_sites()}
+            if path == "/api/seo/sites/delete":
+                sid = app_config._safe_int(body.get("id"), 0)
+                if not sid or not self.seo_tracker.delete_site(sid):
+                    return 404, {"ok": False, "error": "Site not found."}
+                return 200, {"ok": True, "sites": self.seo_tracker.list_sites()}
+            if path == "/api/seo/sites/audit":
+                sid = app_config._safe_int(body.get("site_id"), 0) or None
+                ok, msg, res = self.seo_tracker.run_audit(site_id=sid, url=str(body.get("url") or ""), company=app_config.ACTIVE_COMPANY)
+                return (200 if ok else 400), {"ok": ok, "message": msg, "error": "" if ok else msg, "result": res, "sites": self.seo_tracker.list_sites()}
+
         return 404, {"error": f"Unknown POST endpoint: {path}"}
+
+
+Findix365Server = Findix24Server
