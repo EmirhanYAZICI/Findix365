@@ -75,6 +75,24 @@ class TestIntegrationsToggle(unittest.TestCase):
         self.assertEqual(code_ok, 200)
         self.assertFalse(resp_ok["integration_statuses"]["slack"]["enabled"])
 
+    def test_integration_logo_route_and_traversal_guard(self) -> None:
+        import urllib.error
+        import urllib.request
+
+        port = self.srv.start("127.0.0.1", 0)
+        base = f"http://127.0.0.1:{port}"
+        for lid in ("zoho_mail", "google_gmail", "office365", "chatgpt", "logo_erp", "trendyol", "whatsapp", "stripe"):
+            with urllib.request.urlopen(f"{base}/api/integration-logo/{lid}.png", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Content-Type"), "image/png")
+                self.assertGreater(len(resp.read()), 100)
+        with urllib.request.urlopen(f"{base}/favicon.ico", timeout=5) as fav:
+            self.assertEqual(fav.status, 200)
+            self.assertGreater(len(fav.read()), 1000)
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(f"{base}/api/integration-logo/..%2Fserver.py", timeout=5)
+        self.assertEqual(ctx.exception.code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

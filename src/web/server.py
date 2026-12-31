@@ -125,10 +125,10 @@ CRM_STAGES = [
 STAGE_COLORS = {
     "New": "#6b7d96",
     "Interested": "#4a73ab",
-    "In Discussion": "#3a8796",
-    "Proposal Sent": "#6c67ab",
-    "Follow-Up": "#89649e",
-    "Won": "#38876d",
+    "In Discussion": "#38bdf8",
+    "Proposal Sent": "#7c72d8",
+    "Follow-Up": "#6e90c9",
+    "Won": "#5b7cfa",
     "Lost": "#a35b6d",
 }
 
@@ -522,6 +522,17 @@ class Findix24Server:
                     elif path == "/api/brand-logo":
                         logo_p = Path(get_resource_path("assets/brand/findix365-logo.png"))
                         self._serve_file(logo_p, "image/png", start_t=t0, cache_control="private, max-age=300")
+                    elif path.startswith("/api/integration-logo/"):
+                        raw_name = path[len("/api/integration-logo/"):]
+                        m_logo = re.fullmatch(r"([a-z0-9_]{1,32})\.png", raw_name)
+                        if not m_logo:
+                            self._send_json(400, {"error": "Invalid integration logo id"}, start_t=t0)
+                            return
+                        int_logo_p = Path(get_resource_path(f"assets/integrations/{m_logo.group(1)}.png"))
+                        if not int_logo_p.is_file():
+                            self._send_json(404, {"error": "Integration logo not found"}, start_t=t0)
+                            return
+                        self._serve_file(int_logo_p, "image/png", start_t=t0, cache_control="private, max-age=86400")
                     elif path == "/api/brand-banner":
                         theme = query.get("theme", ["light"])[0]
                         fname = "findix365-logo-dark.png" if theme == "dark" else "findix365-logo-light.png"
@@ -532,7 +543,9 @@ class Findix24Server:
                             cache_control="private, max-age=300",
                         )
                     elif path == "/favicon.ico":
-                        ico_p = Path(get_resource_path("assets/brand/findix365.ico"))
+                        ico_p = Path(get_resource_path("assets/brand/findix365-v60.ico"))
+                        if not ico_p.is_file():
+                            ico_p = Path(get_resource_path("assets/brand/findix365.ico"))
                         if ico_p.is_file():
                             self._serve_file(ico_p, "image/x-icon", start_t=t0, cache_control="private, max-age=300")
                         else:
