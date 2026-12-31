@@ -1167,6 +1167,73 @@ class Database:
     except Exception as exc:
       return False, str(exc)
 
+  def set_user_role(self, username: str, role: str) -> tuple[bool, str, dict | None]:
+    """Change an operator's role ('admin' | 'member') while protecting the last active admin."""
+    uname = (username or "").strip().lower()
+    clean_role = (role or "").strip().lower()
+    if clean_role not in ("admin", "member"):
+      return False, "Role must be 'admin' or 'member'.", None
+    try:
+      with self._get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT id, username, role, is_active FROM users WHERE username=?", (uname,)).fetchone()
+        if not row:
+          conn.rollback()
+          return False, f"Operator '{uname}' not found.", None
+        if row["role"] == "admin" and clean_role == "member":
+          other_admins = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role='admin' AND is_active=1 AND username!=?",
+            (uname,),
+          ).fetchone()
+          if not other_admins or int(other_admins[0]) == 0:
+            conn.rollback()
+            return False, "Cannot demote the last active admin account.", None
+        conn.execute("UPDATE users SET role=? WHERE username=?", (clean_role, uname))
+        conn.commit()
+        updated = conn.execute(
+          "SELECT id, username, display_name, email, phone, department, role, is_active, last_login_at, created_at FROM users WHERE username=?",
+          (uname,),
+        ).fetchone()
+        return True, f"Role updated for '{uname}' -> {clean_role}.", dict(updated)
+    except Exception as exc:
+      return False, str(exc), None
+
+  def delete_user(self, username: str) -> tuple[bool, str]:
+    """Delete an operator account and revoke all sessions (protects last active admin)."""
+    uname = (username or "").strip().lower()
+    if not uname:
+      return False, "Username is required."
+    try:
+      with self._get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT id, username, role, is_active FROM users WHERE username=?", (uname,)).fetchone()
+        if not row:
+          conn.rollback()
+          return False, f"Operator '{uname}' not found."
+        if row["role"] == "admin" and int(row["is_active"] or 0):
+          other_admins = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role='admin' AND is_active=1 AND username!=?",
+            (uname,),
+          ).fetchone()
+          if not other_admins or int(other_admins[0]) == 0:
+            conn.rollback()
+            return False, "Cannot delete the last active admin account."
+        conn.execute("DELETE FROM user_sessions WHERE username=?", (uname,))
+        conn.execute("DELETE FROM users WHERE username=?", (uname,))
+        conn.commit()
+      return True, f"Operator '{uname}' deleted."
+    except Exception as exc:
+      return False, str(exc)
+
+  def get_registration_mode(self) -> str:
+    val = (self.get_setting("registration_mode", "open") or "open").strip().lower()
+    return "admin_only" if val == "admin_only" else "open"
+
+  def set_registration_mode(self, mode: str) -> str:
+    clean = "admin_only" if (mode or "").strip().lower() == "admin_only" else "open"
+    self.set_setting("registration_mode", clean)
+    return clean
+
   def authenticate_user(self, username: str, password: str) -> tuple[bool, dict | None]:
     """Verify username and password using constant-time digest comparison."""
     uname = (username or "").strip().lower()

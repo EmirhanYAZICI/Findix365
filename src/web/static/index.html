@@ -191,44 +191,72 @@
     <form id="authForm" class="dialog-card" method="dialog">
       <div class="dialog-head">
         <div>
-          <h2 id="authDialogTitle">Local Workspace Operator</h2>
-          <p id="authDialogSub" class="approval-meta">Sign in or register a local SQLite operator account.</p>
+          <h2 id="authDialogTitle">Yerel Kullanıcı Girişi</h2>
+          <p id="authDialogSub" class="approval-meta">Hesabınızla giriş yapın veya yeni çalışan ekleyin.</p>
         </div>
-        <button id="btnCloseAuth" class="btn btn-secondary btn-sm" type="button">Close</button>
+        <button id="btnCloseAuth" class="btn btn-secondary btn-sm" type="button">Kapat</button>
       </div>
+      <div id="authSeatBanner" class="int-status-strip" style="display:none"></div>
       <div class="segmented" style="margin-bottom:12px">
-        <button type="button" id="authTabLogin" class="active">Sign In</button>
-        <button type="button" id="authTabRegister">Create Operator</button>
+        <button type="button" id="authTabLogin" class="active">Giriş Yap</button>
+        <button type="button" id="authTabRegister">Yeni Kullanıcı</button>
       </div>
       <div id="authFields" class="form-grid">
         <label>
-          Username *
-          <input id="auUsername" type="text" required autocomplete="username" placeholder="e.g. admin" />
+          <span id="auUserLbl">Kullanıcı Adı *</span>
+          <input id="auUsername" type="text" required autocomplete="username" placeholder="ör. admin" />
         </label>
         <label>
-          Password *
-          <input id="auPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="Minimum 6 characters" />
+          <span id="auPassLbl">Şifre *</span>
+          <input id="auPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="En az 6 karakter" />
         </label>
         <label id="auDispWrap" style="display:none">
-          Display Name
-          <input id="auDisplay" type="text" placeholder="Operations Lead" />
+          <span id="auDispLbl">Ad Soyad</span>
+          <input id="auDisplay" type="text" placeholder="Örn. Ahmet Yılmaz" />
         </label>
         <label id="auMailWrap" style="display:none">
-          Operator Email
-          <input id="auEmail" type="email" placeholder="ops@company.example" />
+          <span id="auMailLbl">E-posta</span>
+          <input id="auEmail" type="email" placeholder="calisan@sirket.com" />
         </label>
         <label id="auPhoneWrap" style="display:none">
-          WhatsApp Phone
-          <input id="auPhone" type="text" placeholder="+1 555 0140" />
+          <span id="auPhoneLbl">WhatsApp Telefon</span>
+          <input id="auPhone" type="text" placeholder="+90 555 000 0000" />
         </label>
         <label id="auDeptWrap" style="display:none">
-          Department / Auto-Group
-          <input id="auDepartment" type="text" placeholder="Sales &amp; Outreach" />
+          <span id="auDeptLbl">Departman / Grup</span>
+          <input id="auDepartment" type="text" placeholder="Satış &amp; Teklif" />
+        </label>
+        <label id="auRoleWrap" style="display:none">
+          <span id="auRoleLbl">Yetki Rolü</span>
+          <select id="auRole">
+            <option value="member">Çalışan (Üye)</option>
+            <option value="admin">Yönetici (Admin)</option>
+          </select>
         </label>
       </div>
       <p id="authErrorMsg" class="status-note" style="color:#b91c1c;display:none"></p>
       <div class="dialog-foot">
-        <button id="authSubmitBtn" class="btn btn-primary" type="submit">Sign In</button>
+        <button id="authSubmitBtn" class="btn btn-primary" type="submit">Giriş Yap</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="resetPwDialog" class="bx-dialog" aria-labelledby="resetPwTitle">
+    <form id="resetPwForm" class="dialog-card" method="dialog">
+      <div class="dialog-head">
+        <div>
+          <h2 id="resetPwTitle">Yönetici Şifre Sıfırlama</h2>
+          <p id="resetPwSub" class="approval-meta">Seçili çalışanın eski oturumları kapatılır ve yeni şifre atanır.</p>
+        </div>
+        <button id="btnCloseResetPw" class="btn btn-secondary btn-sm" type="button">Kapat</button>
+      </div>
+      <label class="full-label">
+        Yeni Şifre (en az 6 karakter)
+        <input id="resetPwInput" type="password" required minlength="6" autocomplete="new-password" placeholder="Yeni güçlü şifre..." />
+      </label>
+      <p id="resetPwFeedback" class="status-note" style="margin-top:6px;display:none"></p>
+      <div class="dialog-foot">
+        <button class="btn btn-primary" type="submit">Şifreyi Sıfırla</button>
       </div>
     </form>
   </dialog>
