@@ -201,7 +201,7 @@ python -m compileall -q main.py src tests
 node --check src/web/static/i18n.js
 node --check src/web/static/app.js
 
-# Full unit & integration test suite (65 tests)
+# Full unit & integration test suite (67 tests)
 python -m unittest discover -s tests -v
 
 # Headless server mode (without opening a browser window)
@@ -250,6 +250,20 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [S
 
 ---
 
-## 18. License
+## 18. Open-Source Ecosystem & Attribution
+
+Findix365 builds on and collaborates with genuine open-source and open-data projects for mapping, discovery, and SEO/GEO checks:
+
+- [OpenFreeMap](https://openfreemap.org/) — keyless 3D vector map tiles
+- [OpenStreetMap & Overpass API](https://www.openstreetmap.org/) — global open business discovery
+- [Nominatim](https://nominatim.org/) — open geocoding & coordinate resolution
+- [Common Crawl](https://commoncrawl.org/) — open web index signals
+- [Internet Archive Wayback CDX](https://web.archive.org/) — historical domain snapshots
+- [crt.sh](https://crt.sh/) — certificate transparency & subdomain lookup
+- [Tranco List](https://tranco-list.eu/) — open research domain ranking
+- [RDAP](https://rdap.org/) — open domain registration protocol
+- [Cloudflare DNS-over-HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/) — DNS record checks
+
+## 19. License
 
 Findix365 is released under the [MIT License](LICENSE). Third-party open-source packages remain governed by their respective upstream licenses.
