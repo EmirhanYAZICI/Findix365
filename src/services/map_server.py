@@ -373,6 +373,8 @@ class LocalMapServer:
         "notes": str(item.get("notes") or item.get("finding") or ""),
         "company": str(item.get("company") or ""),
         "rating": float(item.get("rating") or 0.0),
+        "estimated_value": float(item.get("estimated_value") or 0.0),
+        "group_name": str(item.get("group_name") or ""),
       }
       features.append({
         "type": "Feature",

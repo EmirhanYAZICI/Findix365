@@ -44,6 +44,7 @@ from src.services.map_server import (
     map_server,
 )
 from src.services.osm_scraper import OsmScraper
+from src.services.overpass_scraper import OverpassScraper
 from src.services.outbox_queue import (
     OutboxQueueManager,
     analyze_spam_risk,
@@ -1152,6 +1153,8 @@ class Findix24Server:
                         "rating": row.get("rating", 0),
                         "stage": row.get("stage", "New"),
                         "score": row.get("score", 0),
+                        "estimated_value": row.get("estimated_value", 0),
+                        "group_name": row.get("group_name", ""),
                     }
                     for row in leads
                     if row.get("lat") is not None and row.get("lng") is not None
@@ -1345,17 +1348,20 @@ class Findix24Server:
         def worker():
             scraper = None
             try:
-                if engine == "osm":
+                if engine == "overpass":
+                    scraper = OverpassScraper(headless=True)
+                elif engine == "osm":
                     scraper = OsmScraper(headless=True)
                 else:
                     scraper = GoogleMapsScraper(headless=True)
-                self._active_scraper = scraper
+                with self._lock:
+                    self._active_scraper = scraper
 
                 def _cb(msg, color="blue"):
                     with self._lock:
                         self._scrape_state["status"] = str(msg)
 
-                if engine == "osm" and viewbox and len(viewbox) == 4:
+                if engine in ("osm", "overpass") and viewbox and len(viewbox) == 4:
                     targets = scraper.collect_search_urls(queries, quotas, ui_callback_status=_cb, viewbox=tuple(viewbox))
                 else:
                     targets = scraper.collect_search_urls(queries, quotas, ui_callback_status=_cb)
@@ -1386,7 +1392,8 @@ class Findix24Server:
                         "address": details.get("address", ""),
                         "score": score,
                         "label": lead_label(score),
-                        "group_name": queries[0] if queries else "Discovery",
+                        "group_name": details.get("group_name") or (queries[0] if queries else "Discovery"),
+                        "notes": details.get("notes") or "",
                         "lat": details.get("lat"),
                         "lng": details.get("lng"),
                     }
@@ -1402,7 +1409,7 @@ class Findix24Server:
                                 "address": item["address"],
                                 "score": item["score"],
                                 "group_name": item["group_name"],
-                                "notes": "",
+                                "notes": item.get("notes", ""),
                                 "stage": "New",
                                 "company": app_config.ACTIVE_COMPANY,
                                 "lat": item["lat"],
@@ -1431,9 +1438,14 @@ class Findix24Server:
                         if it.get("lat") is not None and it.get("lng") is not None
                     ]
                 )
+                stopped_early = bool(scraper is not None and scraper._stop.is_set())
                 with self._lock:
                     self._scrape_state["running"] = False
-                    self._scrape_state["status"] = f"Completed: {len(collected)} leads extracted."
+                    self._scrape_state["status"] = (
+                        f"Durduruldu: {len(collected)} kayıt çıkarıldı."
+                        if stopped_early
+                        else f"Tamamlandı: {len(collected)} işletme çıkarıldı."
+                    )
             except Exception as exc:
                 logger.error("Discovery worker error: %s", exc, exc_info=True)
                 with self._lock:
@@ -1869,9 +1881,9 @@ class Findix24Server:
             return 200, {"ok": True, "started": True}
 
         if path in ("/api/map/search-area", "/api/search-area"):
-            query = (body.get("query") or body.get("keyword") or "Architecture Studio").strip()
-            count = max(1, min(int(body.get("count") or 15), 80))
-            engine = (body.get("engine") or "osm").strip().lower()
+            query = (body.get("query") or body.get("keyword") or "mimarlık").strip()
+            count = max(1, min(int(body.get("count") or 20), 100))
+            engine = (body.get("engine") or "overpass").strip().lower()
             bbox = body.get("bbox") or body.get("viewbox")
             return self._start_scrape_job([query], [count], engine=engine, viewbox=bbox, auto_save=bool(body.get("auto_save", True)))
 
