@@ -421,13 +421,18 @@
         },
         {
           target: "#globalSearch",
-          title: "Instant Global Search",
-          body: "Press Ctrl+K to search leads, contacts, emails, phone numbers, domains, and notes instantaneously across your database.",
+          title: "Instant Global Search (Ctrl+K)",
+          body: "Press Ctrl+K to search leads, contacts, emails, phone numbers, domains, and notes instantaneously across your SQLite FTS5 database.",
+        },
+        {
+          target: "#fxSubNavTabs",
+          title: "Fixed Workspace Tabs",
+          body: "These core workspace tabs stay pinned while you switch between Overview, AI Copilot, Team Chat, CRM Pipeline, and Tasks so you never lose your place.",
         },
         {
           target: "[data-nav='dashboard']",
-          title: "Animated Sidebar Toggle",
-          body: "Click Overview in the sidebar anytime to smoothly expand or collapse the left rail, just like Bitrix24, giving wider room for Kanban, tables, or 3D maps.",
+          title: "Bitrix24-Style Animated Sidebar",
+          body: "Click Overview in the sidebar anytime to smoothly expand or collapse the left rail between full labels and a slim 64px icon strip.",
         },
         {
           target: "#companySwitch",
@@ -442,37 +447,52 @@
         {
           target: "[data-nav='assistant']",
           title: "AI Operational Assistant",
-          body: "Summarize today's priorities, overdue tasks, or hot prospects. Works offline via local data or online with your own OpenRouter / LLM API key.",
+          body: "Summarize today's priorities, overdue tasks, or hot prospects. Works offline via local SQLite or online with OpenRouter, OpenAI, Claude, Gemini, DeepSeek, or local Ollama.",
+        },
+        {
+          target: "[data-nav='hub']",
+          title: "Tool Hub",
+          body: "Browse every CRM, ERP, Discovery, Email, and SEO module cleanly from one unified hub with zero hidden pages.",
         },
         {
           target: "[data-nav='team']",
           title: "Team Chat & Auto-Groups",
-          body: "Create channels, auto-group departments, link WhatsApp group invites, and use '/task @user ...' to push assignments straight into the Calendar Planner.",
+          body: "Create channels, link WhatsApp group invites, and use '/task @user ...' to push assignments straight into the Calendar Planner.",
         },
         {
           target: "[data-nav='crm']",
           title: "CRM Pipeline & Quotes",
-          body: "Drag deals across stages, filter and bulk-select contacts, export Excel/CSV/vCard, and issue PDF commercial quotes.",
+          body: "Drag deals across stages, switch Kanban/List views inside the CRM toolbar, bulk-enqueue emails, export Excel/CSV/vCard, and issue PDF quotes.",
         },
         {
           target: "[data-nav='erp']",
           title: "Inventory, Quotes & ERP Suite",
-          body: "Manage SKU stocks, marketplace sync, accounts & vendors, purchase orders, invoices, cashbook, HR payroll, and work orders.",
+          body: "Manage SKU stocks, marketplace sync (Trendyol, Hepsiburada, n11, Shopier), accounts & vendors, purchase orders, invoices, cashbook, HR payroll, and work orders.",
         },
         {
           target: "[data-nav='scrape']",
-          title: "Lead Discovery & 3D OpenFreeMap",
-          body: "Run local or global business searches via OpenStreetMap Overpass and inspect, filter, geocode, and route prospects in 3D.",
+          title: "Lead Discovery & Scrapers",
+          body: "Run local or worldwide B2B searches via keyless OpenStreetMap Overpass & website email/contact extractors, plus validated CSV/JSON import preview.",
+        },
+        {
+          target: "#btnNavOpenMap",
+          title: "OpenFreeMap 3D Territory",
+          body: "Visualize all geocoded prospects on a 3D vector map, filter by city or radius, and compute shortest multi-stop field routes.",
         },
         {
           target: "[data-nav='seo']",
-          title: "SEO & GEO Lab (Open-Source)",
-          body: "Connect your own website and track SEO, GEO, TLS, DNS, and authority history powered by open-source & open-data APIs.",
+          title: "SEO, Search Console & Keywords",
+          body: "Track your own website's SEO/GEO/TLS/DNS scores, import Google Search Console charts, and research keyword trends with open-source APIs.",
+        },
+        {
+          target: "[data-nav='integrations']",
+          title: "Integrations Center",
+          body: "Connect Zoho Mail, Gmail, Office 365, Logo ERP, marketplaces, webhooks, and AI providers with real live connection tests.",
         },
         {
           target: "#btnOpenSettings",
-          title: "Settings & Configuration Bubbles",
-          body: "Configure company logos, Zoho/Gmail/SMTP app passwords, AI API keys, team seats, memory mode, and backups. Hover '?' buttons for setup instructions.",
+          title: "Settings & Help Bubbles",
+          body: "Configure company logos, SMTP/IMAP mailboxes, AI quotas, team seats, performance mode, and hot backups. Hover '?' buttons for setup instructions.",
         },
       ],
     },
@@ -895,12 +915,17 @@
         {
           target: "#globalSearch",
           title: "Anında Arama (Ctrl+K)",
-          body: "Müşteri, e-posta, telefon, alan adı ve notlar arasında tüm kayıtlarınızda anlık arama yapın.",
+          body: "Müşteri, e-posta, telefon, alan adı ve notlar arasında tüm kayıtlarınızda SQLite FTS5 hızında anlık arama yapın.",
+        },
+        {
+          target: "#fxSubNavTabs",
+          title: "Sabit Çalışma Sekmeleri",
+          body: "Yönetici Özeti, AI Asistan, Ekip Sohbeti, CRM Hattı ve Takip Görevleri arasında geçerken bu üst sekmeler sabit kalır; yerinizi kaybetmezsiniz.",
         },
         {
           target: "[data-nav='dashboard']",
-          title: "Animasyonlu Yan Menü",
-          body: "Tablo, Kanban veya 3D haritaya daha fazla alan açmak için sol menüdeki Genel Bakış öğesine tıklayarak menüyü Bitrix24 tarzında yumuşakça açıp kapatın.",
+          title: "Bitrix24 Tarzı Animasyonlu Yan Menü",
+          body: "Tablo, Kanban veya 3D haritaya daha fazla alan açmak için sol menüdeki Genel Bakış öğesine tıklayarak menüyü yumuşakça 236px ↔ 64px arasında açıp kapatın.",
         },
         {
           target: "#companySwitch",
@@ -915,7 +940,12 @@
         {
           target: "[data-nav='assistant']",
           title: "AI Operasyon Asistanı",
-          body: "Bugünkü işleri, gecikmiş görevleri ve sıcak fırsatları özetleyin. API anahtarı olmadan yerel veriyle veya OpenRouter anahtarınızla çalışır.",
+          body: "Bugünkü işleri, gecikmiş görevleri ve sıcak fırsatları özetleyin. API anahtarı olmadan yerel veriyle; dilerseniz OpenRouter, OpenAI, Claude, Gemini, DeepSeek veya yerel Ollama ile çalışır.",
+        },
+        {
+          target: "[data-nav='hub']",
+          title: "Araç Merkezi",
+          body: "Tüm CRM, ERP, keşif, e-posta ve SEO modüllerini tek bir temiz merkezden görüp hızlıca geçiş yapın.",
         },
         {
           target: "[data-nav='team']",
@@ -925,27 +955,37 @@
         {
           target: "[data-nav='crm']",
           title: "CRM Satış Hattı & Teklifler",
-          body: "Fırsatları aşamalar arası sürükleyin, gruplayıp toplu mail kuyruğuna alın, Excel/CSV/vCard dışa aktarın ve PDF teklif hazırlayın.",
+          body: "Fırsatları aşamalar arası sürükleyin, Kanban/Liste geçişini araç çubuğundan yapın, toplu mail kuyruğuna alın, Excel/CSV/vCard dışa aktarın ve PDF teklif hazırlayın.",
         },
         {
           target: "[data-nav='erp']",
           title: "Stok & Kurumsal ERP Merkezi",
-          body: "Stok ve pazaryeri senkronu, cari/tedarikçi, satın alma, fatura, kasa, İK bordro ve üretim iş emirlerini yönetin.",
+          body: "Stok ve pazaryeri senkronu (Trendyol, Hepsiburada, n11, Shopier), cari/tedarikçi, satın alma, fatura, kasa, İK bordro ve üretim iş emirlerini yönetin.",
         },
         {
           target: "[data-nav='scrape']",
-          title: "Müşteri Keşfi & 3D OpenFreeMap",
-          body: "Yurt içi ve yurt dışı B2B firmaları açık kaynak Overpass motoruyla bulup 3D harita üzerinde filtreleyin ve rota oluşturun.",
+          title: "Müşteri Keşfi & Scraper Araçları",
+          body: "Yurt içi ve yurt dışı B2B firmaları anahtarsız OpenStreetMap Overpass ve web sitesi iletişim çıkarıcı ile bulup doğrulamalı CSV/JSON ile içe aktarın.",
+        },
+        {
+          target: "#btnNavOpenMap",
+          title: "OpenFreeMap 3D Bölge Haritası",
+          body: "Konumlu müşterileri 3D vektör haritada inceleyin, şehir veya yarıçap filtresi uygulayın ve en kısa ziyaret rotasını çizin.",
         },
         {
           target: "[data-nav='seo']",
-          title: "SEO & GEO Analiz (Açık Kaynak)",
-          body: "Kendi web sitenizi bağlayıp açık kaynaklı servislerle SEO, GEO, SSL ve DNS sağlığınızı tarihsel olarak izleyin.",
+          title: "SEO, Search Console & Anahtar Kelime",
+          body: "Kendi sitenizin SEO/GEO/SSL/DNS skorlarını izleyin, Google Search Console grafiklerini içeri aktarın ve açık kaynak API ile kelime trendi planlayın.",
+        },
+        {
+          target: "[data-nav='integrations']",
+          title: "Entegrasyon Merkezi",
+          body: "Zoho Mail, Gmail, Office 365, Logo ERP, pazaryerleri, webhook ve AI sağlayıcılarını gerçek bağlantı testleriyle yapılandırın.",
         },
         {
           target: "#btnOpenSettings",
           title: "Ayarlar & Baloncuklu Yardım",
-          body: "Logo, Zoho/Gmail/SMTP uygulama şifreleri, AI API anahtarları, ekip koltukları ve yedekleri ayarlayın. Her başlık yanındaki '?' baloncukları kurulumu adım adım anlatır.",
+          body: "Logo, SMTP/IMAP posta kutuları, AI kotaları, ekip koltukları, performans modu ve yedekleri yönetin. Her '?' baloncuğu kurulumu adım adım anlatır.",
         },
       ],
     },
