@@ -5,7 +5,8 @@ datas = [
     ("src/web/static", "src/web/static"),
     ("assets/map_viewer", "assets/map_viewer"),
     ("assets/fonts", "assets/fonts"),
-    ("assets/brand", "assets/brand"),
+    ("assets/brand/*.png", "assets/brand"),
+    ("assets/brand/*.ico", "assets/brand"),
 ]
 datas += collect_data_files("certifi")
 datas += collect_data_files("selenium")
