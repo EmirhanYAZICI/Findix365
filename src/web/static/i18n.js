@@ -5,7 +5,6 @@
   const DICTS = {
     en: {
       app_subtitle: "Local B2B Workstation",
-      status_local: "LOCAL",
       btn_tool_hub: "Tool Hub",
       btn_new_lead: "+ New Lead",
       btn_operators: "Operators",
@@ -249,7 +248,6 @@
     },
     tr: {
       app_subtitle: "Yerel B2B İş İstasyonu",
-      status_local: "YEREL",
       btn_tool_hub: "Araç Merkezi",
       btn_new_lead: "+ Yeni Kayıt",
       btn_operators: "Kullanıcılar",
