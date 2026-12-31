@@ -305,7 +305,7 @@
     }
 
     .list-header {
-      padding: 10px 14px 6px;
+      padding: 8px 14px 4px;
       font-size: 11px;
       font-weight: 700;
       letter-spacing: 0.05em;
@@ -314,6 +314,72 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+    }
+    .side-filter-wrap {
+      padding: 6px 12px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-bottom: 1px solid #e2f3f7;
+    }
+    .side-search {
+      width: 100%;
+      padding: 5px 9px;
+      font-size: 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      background: #ffffff;
+    }
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .mini-chip {
+      border: 1px solid var(--border-strong);
+      background: #f2fbfd;
+      color: #0e7490;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .mini-chip.active {
+      background: linear-gradient(180deg, #22d3ee 0%, #06b6d4 100%);
+      border-color: #0891b2;
+      color: #04222c;
+    }
+    .radius-summary {
+      margin-top: 8px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: #ecfeff;
+      border: 1px solid #67e8f9;
+      font-size: 11px;
+      color: #0e7490;
+      font-weight: 600;
+      display: none;
+    }
+    .city-jump-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 5px;
+      margin-top: 10px;
+    }
+    .city-jump-btn {
+      border: 1px solid #67e8f9;
+      background: #ecfeff;
+      color: #0e7490;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .city-jump-btn:hover {
+      background: #cffafe;
     }
 
     .list-wrap {
@@ -504,6 +570,15 @@
         <button id="btnViewRoute" type="button">Keşif Rotası</button>
       </div>
       <button id="btnOrbit" type="button" aria-pressed="false">Yörünge</button>
+      <select id="radiusSelect" aria-label="Bölge Yarıçap Analizi" title="Yarıçap (Catchment) Analizi">
+        <option value="0" id="optRad0">Yarıçap: Kapalı</option>
+        <option value="5">5 km Alan</option>
+        <option value="10">10 km Alan</option>
+        <option value="25">25 km Alan</option>
+        <option value="50">50 km Alan</option>
+      </select>
+      <button id="btnFitAll" type="button" title="Tüm Pinlere Sığdır">Sığdır</button>
+      <button id="btnExportGeo" type="button" title="GeoJSON Dışa Aktar">GeoJSON</button>
     </div>
 
     <div class="search-box">
@@ -530,9 +605,20 @@
             <div class="stat-lbl" id="lblRoute">Rota</div>
           </div>
         </div>
+        <div id="radiusSummary" class="radius-summary" role="status"></div>
         <div id="unlocatedBar" class="unlocated-bar" role="status">
           <span id="unlocatedText" style="font-size:11px; color:#0e7490;"></span>
           <button id="btnGeocode" class="warn" type="button" style="padding:4px 8px; font-size:11px;">Konumları Çöz</button>
+        </div>
+      </div>
+
+      <div class="side-filter-wrap">
+        <input id="sideSearch" class="side-search" type="search" placeholder="Haritada filtrele..." />
+        <div class="chip-row" id="sideFilterChips">
+          <button type="button" class="mini-chip active" data-flt="all">Tümü</button>
+          <button type="button" class="mini-chip" data-flt="hot">Sıcak (70+)</button>
+          <button type="button" class="mini-chip" data-flt="proposal">Teklifte</button>
+          <button type="button" class="mini-chip" data-flt="won">Kazanıldı</button>
         </div>
       </div>
 
@@ -699,6 +785,21 @@
     let orbitFrame = null;
     let pulseFrame = null;
     let initialFitted = false;
+    let activeRadiusKm = 0;
+    let radiusCenter = null;
+    let sideQuery = "";
+    let sideChip = "all";
+    let styleFallbackIdx = 0;
+    const FALLBACK_STYLES = ["liberty", "bright", "positron"];
+    const QUICK_CITIES = [
+      { label: "İstanbul", lng: 28.9784, lat: 41.0082, zoom: 11.2 },
+      { label: "Ankara", lng: 32.8597, lat: 39.9334, zoom: 11.2 },
+      { label: "İzmir", lng: 27.1428, lat: 38.4237, zoom: 11.2 },
+      { label: "Bursa", lng: 29.0610, lat: 40.1885, zoom: 11.4 },
+      { label: "Berlin", lng: 13.4050, lat: 52.5200, zoom: 11.2 },
+      { label: "Londra", lng: -0.1276, lat: 51.5072, zoom: 11.0 },
+      { label: "Dubai", lng: 55.2708, lat: 25.2048, zoom: 11.0 }
+    ];
 
     const STYLES = {
       liberty: "https://tiles.openfreemap.org/styles/liberty",
@@ -806,6 +907,25 @@
       }
       if (!map.getSource("pulse-point")) {
         map.addSource("pulse-point", { type: "geojson", data: emptyFc });
+      }
+      if (!map.getSource("radius-zone")) {
+        map.addSource("radius-zone", { type: "geojson", data: emptyFc });
+      }
+      if (!map.getLayer("radius-fill")) {
+        map.addLayer({
+          id: "radius-fill",
+          type: "fill",
+          source: "radius-zone",
+          paint: { "fill-color": "#06b6d4", "fill-opacity": 0.14 }
+        });
+      }
+      if (!map.getLayer("radius-stroke")) {
+        map.addLayer({
+          id: "radius-stroke",
+          type: "line",
+          source: "radius-zone",
+          paint: { "line-color": "#0891b2", "line-width": 2, "line-dasharray": [3, 2], "line-opacity": 0.85 }
+        });
       }
 
       const styleLayers = map.getStyle().layers || [];
@@ -995,10 +1115,59 @@
       orbitFrame = requestAnimationFrame(spin);
     }
 
+    function haversineKm(lat1, lng1, lat2, lng2) {
+      const R = 6371;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    function buildCircleGeoJson(lng, lat, radiusKm) {
+      const coords = [];
+      const steps = 64;
+      const kmLat = 111.32;
+      const kmLng = Math.max(20, 111.32 * Math.cos((lat * Math.PI) / 180));
+      for (let i = 0; i <= steps; i++) {
+        const ang = (i / steps) * Math.PI * 2;
+        coords.push([lng + (Math.cos(ang) * radiusKm) / kmLng, lat + (Math.sin(ang) * radiusKm) / kmLat]);
+      }
+      return { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [coords] }, properties: {} }] };
+    }
+
+    function updateRadiusOverlay() {
+      const sumBox = document.getElementById("radiusSummary");
+      if (!map.getSource("radius-zone")) return;
+      if (!activeRadiusKm || activeRadiusKm <= 0) {
+        map.getSource("radius-zone").setData({ type: "FeatureCollection", features: [] });
+        sumBox.style.display = "none";
+        return;
+      }
+      const c = radiusCenter || { lng: map.getCenter().lng, lat: map.getCenter().lat };
+      map.getSource("radius-zone").setData(buildCircleGeoJson(c.lng, c.lat, activeRadiusKm));
+      const allF = (currentState && currentState.geojson && currentState.geojson.features) || [];
+      let inCount = 0, inHot = 0, inVal = 0;
+      allF.forEach((f) => {
+        const [flng, flat] = f.geometry.coordinates;
+        if (haversineKm(c.lat, c.lng, flat, flng) <= activeRadiusKm) {
+          inCount++;
+          if (f.properties && f.properties.hot) inHot++;
+          inVal += Number((f.properties && f.properties.estimated_value) || 0);
+        }
+      });
+      sumBox.style.display = "block";
+      sumBox.textContent = lang === "tr"
+        ? `${activeRadiusKm} km içinde: ${inCount} firma · ${inHot} sıcak · ${Math.round(inVal).toLocaleString("tr-TR")} ₺`
+        : `Within ${activeRadiusKm} km: ${inCount} firms · ${inHot} hot · ${Math.round(inVal).toLocaleString("en-US")}`;
+    }
+
     function renderSidebar(state) {
       document.getElementById("statMapped").textContent = state.stats.total_mapped;
       document.getElementById("statHot").textContent = state.stats.hot_count;
-      document.getElementById("statRoute").textContent = `${state.route_km || 0} km`;
+      const rKm = Number(state.route_km || 0);
+      document.getElementById("statRoute").textContent = rKm > 0 ? `${rKm} km` : "0 km";
+      document.getElementById("statRoute").title = rKm > 0 ? `~${Math.max(5, Math.round((rKm / 40) * 60))} dk sürüş` : "";
 
       const unlocBar = document.getElementById("unlocatedBar");
       if (state.stats.unlocated > 0) {
@@ -1012,16 +1181,51 @@
 
       const list = document.getElementById("leadList");
       list.innerHTML = "";
-      const features = state.geojson.features || [];
-      if (!features.length) {
+      const rawFeatures = state.geojson.features || [];
+      if (!rawFeatures.length) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
         empty.textContent = T.empty;
+        const jumpWrap = document.createElement("div");
+        jumpWrap.className = "city-jump-grid";
+        QUICK_CITIES.forEach((c) => {
+          const jb = document.createElement("button");
+          jb.type = "button";
+          jb.className = "city-jump-btn";
+          jb.textContent = c.label;
+          jb.addEventListener("click", () => {
+            map.flyTo({ center: [c.lng, c.lat], zoom: c.zoom, duration: reducedMotion ? 0 : 900 });
+            radiusCenter = { lng: c.lng, lat: c.lat };
+            updateRadiusOverlay();
+            showToast(lang === "tr" ? `${c.label} bölgesine gidildi. Üstten sektör aratabilirsiniz.` : `Centered on ${c.label}. Run area search above.`);
+          });
+          jumpWrap.appendChild(jb);
+        });
+        empty.appendChild(jumpWrap);
         list.appendChild(empty);
+        updateRadiusOverlay();
         return;
       }
 
-      features.slice(0, 80).forEach((f) => {
+      const qLow = sideQuery.trim().toLowerCase();
+      const features = rawFeatures.filter((f) => {
+        const p = f.properties || {};
+        if (sideChip === "hot" && !p.hot) return false;
+        if (sideChip === "proposal" && p.stage !== "Proposal Sent" && p.stage !== "In Discussion") return false;
+        if (sideChip === "won" && p.stage !== "Won") return false;
+        if (qLow && !(`${p.name} ${p.address} ${p.email} ${p.phone}`.toLowerCase().includes(qLow))) return false;
+        return true;
+      });
+      if (!features.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = lang === "tr" ? "Filtreye uygun konumlu kayıt bulunamadı." : "No records match the current filter.";
+        list.appendChild(empty);
+        updateRadiusOverlay();
+        return;
+      }
+
+      features.slice(0, 100).forEach((f) => {
         const p = f.properties;
         const [lng, lat] = f.geometry.coordinates;
         const row = document.createElement("button");
@@ -1048,7 +1252,9 @@
         row.appendChild(sub);
 
         row.addEventListener("click", () => {
+          radiusCenter = { lng, lat };
           updatePulseTarget(lng, lat);
+          updateRadiusOverlay();
           map.flyTo({
             center: [lng, lat],
             zoom: 15.8,
@@ -1059,6 +1265,7 @@
         });
         list.appendChild(row);
       });
+      updateRadiusOverlay();
     }
 
     function updatePulseTarget(lng, lat) {
@@ -1120,6 +1327,55 @@
 
     map.on("style.load", () => {
       ensureLayers();
+      updateRadiusOverlay();
+    });
+
+    map.on("error", () => {
+      if (styleFallbackIdx + 1 < FALLBACK_STYLES.length && !map.isStyleLoaded()) {
+        styleFallbackIdx++;
+        activeStyle = FALLBACK_STYLES[styleFallbackIdx];
+        document.getElementById("styleSelect").value = activeStyle;
+        map.setStyle(STYLES[activeStyle]);
+      }
+    });
+
+    document.getElementById("radiusSelect").addEventListener("change", (e) => {
+      activeRadiusKm = Number(e.target.value || 0);
+      updateRadiusOverlay();
+    });
+    document.getElementById("btnFitAll").addEventListener("click", () => {
+      const feats = (currentState && currentState.geojson && currentState.geojson.features) || [];
+      if (!feats.length) {
+        map.flyTo({ center: [28.9784, 41.0082], zoom: 10.5, pitch: 20, duration: reducedMotion ? 0 : 600 });
+        return;
+      }
+      const b = new maplibregl.LngLatBounds();
+      feats.forEach((f) => b.extend(f.geometry.coordinates));
+      map.fitBounds(b, { padding: { top: 56, bottom: 72, left: 48, right: 76 }, maxZoom: 14.5, duration: reducedMotion ? 0 : 700 });
+    });
+    document.getElementById("btnExportGeo").addEventListener("click", () => {
+      const data = (currentState && currentState.geojson) || { type: "FeatureCollection", features: [] };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/geo+json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "findix24_territory.geojson";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(lang === "tr" ? "GeoJSON dosyası indirildi." : "Exported GeoJSON file.");
+    });
+    document.getElementById("sideSearch").addEventListener("input", (e) => {
+      sideQuery = e.target.value || "";
+      if (currentState) renderSidebar(currentState);
+    });
+    document.querySelectorAll("#sideFilterChips .mini-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sideChip = btn.dataset.flt || "all";
+        document.querySelectorAll("#sideFilterChips .mini-chip").forEach((b) => b.classList.toggle("active", b === btn));
+        if (currentState) renderSidebar(currentState);
+      });
     });
 
     map.on("click", "clusters", async (e) => {

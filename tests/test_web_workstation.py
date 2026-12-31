@@ -972,6 +972,34 @@ class WebWorkstationTests(unittest.TestCase):
             payload = json.loads(resp.read().decode("utf-8"))
             self.assertEqual(payload["bootstrap"]["auth"]["signed_in_user"]["username"], "boss")
 
+    def test_overpass_pro_sector_resolution_and_contact_helpers(self):
+        from unittest.mock import patch
+        from src.services.overpass_scraper import (
+            OverpassScraper,
+            _format_phone,
+            _pick_best_email,
+            resolve_overpass_tags,
+        )
+
+        tags, city = resolve_overpass_tags("Makina CNC fabrika İstanbul")
+        self.assertTrue(any(k == "industrial" for k, _ in tags))
+        self.assertEqual(city, "istanbul")
+
+        tags_m, city_m = resolve_overpass_tags("Mimarlık ofisi Berlin")
+        self.assertIn(("office", "architect"), tags_m)
+        self.assertEqual(city_m, "berlin")
+
+        self.assertEqual(_pick_best_email('<a href="mailto:info@firma.com.tr">Mail</a>'), "info@firma.com.tr")
+        self.assertEqual(_pick_best_email("Contact: satis [at] makina.com.tr"), "satis@makina.com.tr")
+        self.assertEqual(_pick_best_email("foo@sentry.io bar@w3.org"), "Not found")
+
+        with patch.dict("src.services.overpass_scraper.APP_SETTINGS", {"search_country": "TR"}):
+            self.assertEqual(_format_phone("0532 555 01 99"), "+905325550199")
+
+        ql = OverpassScraper()._build_ql([("office", "architect")], (28.8, 40.9, 29.1, 41.1), 25)
+        self.assertIn('node["office"="architect"]["name"]', ql)
+        self.assertIn("out center", ql)
+
 
 if __name__ == "__main__":
     unittest.main()
