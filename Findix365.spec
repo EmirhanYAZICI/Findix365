@@ -7,6 +7,7 @@ datas = [
     ("assets/fonts", "assets/fonts"),
     ("assets/brand/*.png", "assets/brand"),
     ("assets/brand/*.ico", "assets/brand"),
+    ("assets/integrations/*.png", "assets/integrations"),
 ]
 datas += collect_data_files("certifi")
 datas += collect_data_files("selenium")

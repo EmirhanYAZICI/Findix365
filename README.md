@@ -27,12 +27,12 @@
 Findix365 is a lightweight, local-first B2B CRM, ERP, inventory sync, territory mapping, outreach, open-source SEO monitoring, and configurable AI operations workstation. All customer records, quotes, invoices, stock ledgers, team chat threads, and audit logs live on your own machine inside a hardened SQLite WAL + FTS5 database (`logs/crm_database.db`), keeping memory usage low (`~50-65 MB` typical idle RSS) without forcing small businesses into monthly cloud SaaS subscriptions.
 
 Canonical brand assets live inside the repository at:
-- `assets/brand/findix365-logo.png` (512x512 square app emblem: geometric `F` + clock ring badge)
+- `assets/brand/findix365-logo.png` (256x256 borderless Velzon indigo square app emblem: bold white `F` + cyan clock accent)
 - `assets/brand/findix365-symbol.svg` (scalable master vector symbol)
-- `assets/brand/findix365-logo-light.png` & `assets/brand/findix365-logo-dark.png` (light/dark horizontal lockups with clock ring badge)
+- `assets/brand/findix365-logo-light.png` & `assets/brand/findix365-logo-dark.png` (light/dark horizontal lockups with indigo `365` + cyan clock emblem)
 - `assets/brand/findix365-logo-light.svg` & `assets/brand/findix365-logo-dark.svg` (scalable lockup vectors)
 - `assets/brand/findix365-logo-motion.mp4` (Remotion 1080p animated brand reveal sting with synthesized SFX)
-- `assets/brand/findix365.ico` (9-frame multi-size PNG-in-ICO with dedicated small-size cut for `16-24px`)
+- `assets/brand/findix365-v60.ico` & `assets/brand/findix365.ico` (9-frame pixel-snapped PNG-in-ICO with dedicated small-size cuts for `16-40px` taskbar clarity)
 
 <p align="center">
   <img src="docs/architecture.svg" alt="Findix365 CRM and ERP Workflow" width="900" />
@@ -144,7 +144,7 @@ Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA 
 
 - **Backend & Local HTTP Workstation:** Python 3.12+ standard `http.server` with gzip compression, ETag/304 caching, CSRF origin protection, SSRF-safe HTTP client, and threaded background workers.
 - **Database:** SQLite 3 (WAL + FTS5 + `schema_migrations` + verified rolling snapshots).
-- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (`Inter` + `Outfit` + `Plus Jakarta Sans`), Velzon-grade charcoal-slate dark template (`#1a1d21` / `#212529` / `#42b883`) and clean light template, Bitrix24-style collapsible sidebar (`236px <-> 64px` icon rail with anchored corner badges, hover tooltips, `Show more / Show less`, and `localStorage` persistence), unified pill top navbar, bespoke rounded `1.75px` SVG icon set, 20 inline integration brand logos with SQLite-backed enable/disable switches, and sanitized Shadow DOM live Desktop/Mobile HTML email preview.
+- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (`Inter` + `Outfit` + `Plus Jakarta Sans`), Velzon-fidelity charcoal-indigo dark theme (`#191d22` / `#202529` / `#22272d` / `#5b7cfa` indigo / `#38bdf8` cyan — **zero green, zero orange**) and matching light theme, real SQLite-backed Analytics Dashboard (2x2 KPIs, region dot map, horizontal stage bars, 12-month dual vertical bars, day-by-month activity heatmap), Bitrix24-style collapsible sidebar (`236px <-> 64px` icon rail with anchored corner badges, hover tooltips, `Show more / Show less`, and `localStorage` persistence), unified pill top navbar, 20 real official offline PNG integration logos (`/api/integration-logo/<id>.png`) with SQLite-backed enable/disable switches, and sanitized Shadow DOM live Desktop/Mobile HTML email preview.
 - **Reporting & Media:** ReportLab (`DejaVuSans` Unicode PDF), OpenPyXL (XLSX), Pillow (auto-compressed brand logos).
 - **Discovery & Maps:** MapLibre GL / OpenFreeMap vector tiles, OpenStreetMap Overpass & Nominatim, optional Selenium ChromeDriver.
 - **Packaging & CI:** PyInstaller (`Findix365.spec`), GitHub Actions CI (`ci.yml`, `release-please.yml`).
@@ -155,13 +155,17 @@ Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA 
 
 All screenshots use anonymized demo data (`Acme Systems Group`).
 
-| Overview Dashboard | Operational AI Assistant |
+| Analytics Dashboard (Dark Indigo) | Analytics Dashboard (Light) |
 | :---: | :---: |
-| ![Overview Dashboard](docs/screenshots/dashboard.png) | ![AI Assistant](docs/screenshots/ai-assistant.png) |
+| ![Analytics Dashboard Dark](docs/screenshots/dashboard-velzon-dark.png) | ![Analytics Dashboard Light](docs/screenshots/dashboard-velzon-light.png) |
 
-| CRM Kanban Pipeline | Commercial Quotes & PDF |
+| Real PNG Integrations Catalog | OpenFreeMap 3D (Indigo Dark) |
 | :---: | :---: |
-| ![CRM Pipeline](docs/screenshots/crm-pipeline.png) | ![Quotes](docs/screenshots/quotes.png) |
+| ![Real PNG Integrations](docs/screenshots/integrations-real-png-dark.png) | ![OpenFreeMap Indigo Dark](docs/screenshots/map-indigo-dark.png) |
+
+| CRM Kanban Pipeline | Operational AI Assistant |
+| :---: | :---: |
+| ![CRM Pipeline](docs/screenshots/crm-pipeline.png) | ![AI Assistant](docs/screenshots/ai-assistant.png) |
 
 | Modular Enterprise ERP Suite | Own-Website SEO Tracker |
 | :---: | :---: |

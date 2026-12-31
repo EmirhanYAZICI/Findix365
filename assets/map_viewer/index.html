@@ -19,10 +19,10 @@
       --accent: #112138;
       --accent-fg: #ffffff;
       --accent-hover: #1c3152;
-      --teal: #1b6f6a;
-      --teal-soft: #eef6f5;
-      --hot: #1b6f6a;
-      --ok: #256f5d;
+      --teal: #3f56c9;
+      --teal-soft: #eef1fc;
+      --hot: #3f56c9;
+      --ok: #2f5c8a;
       --info: #365f87;
       --danger: #9e4b62;
       --radius: 8px;
@@ -31,23 +31,23 @@
     }
 
     html[data-theme="dark"] {
-      --bg-app: #1a1d21;
-      --bg-surface: #212529;
+      --bg-app: #191d22;
+      --bg-surface: #22272d;
       --bg-subtle: #1e2227;
-      --bg-hover: #2a2f35;
-      --border: #2f343a;
-      --border-strong: #3b424b;
-      --text-primary: #eff2f5;
-      --text-secondary: #b8c0c8;
-      --text-muted: #878e97;
-      --accent: #42b883;
-      --accent-fg: #0e1e17;
-      --accent-hover: #52c693;
-      --teal: #57c496;
-      --teal-soft: rgba(66, 184, 131, 0.14);
-      --hot: #57c496;
-      --ok: #63cca0;
-      --info: #8cb4de;
+      --bg-hover: #2a3038;
+      --border: #2d333b;
+      --border-strong: #3a424d;
+      --text-primary: #eef1f5;
+      --text-secondary: #b4bcc6;
+      --text-muted: #848d99;
+      --accent: #5b7cfa;
+      --accent-fg: #ffffff;
+      --accent-hover: #6c8bff;
+      --teal: #6c8bff;
+      --teal-soft: rgba(91, 124, 250, 0.14);
+      --hot: #38bdf8;
+      --ok: #8fa6ff;
+      --info: #6e90c9;
       --danger: #d494a4;
       color-scheme: dark;
     }
@@ -240,10 +240,13 @@
       align-items: center;
       gap: 6px;
       margin-left: auto;
-      flex-shrink: 0;
+      flex: 0 1 180px;
+      min-width: 112px;
     }
     .search-box input {
-      width: 170px;
+      width: 100%;
+      min-width: 104px;
+      max-width: 180px;
       background: var(--bg-subtle);
       border: 1px solid var(--border);
       color: var(--text-primary);
@@ -600,12 +603,15 @@
       padding: 6px 10px;
       min-height: 44px;
       gap: 6px 8px;
+      overflow: hidden;
     }
-    body.embed-mode .brand { font-size: 12px; padding-right: 8px; }
-    body.embed-mode .topbar select { max-width: 162px; font-size: 11.5px; padding: 4px 7px; }
-    body.embed-mode .segmented button { font-size: 11.5px; padding: 4px 8px; }
-    body.embed-mode .search-box input { width: 150px; padding: 4px 8px; font-size: 11.5px; }
-    body.embed-mode .sidebar { width: 264px; }
+    body.embed-mode .brand { font-size: 11.5px; padding-right: 7px; }
+    body.embed-mode .topbar select { max-width: 138px; font-size: 11px; padding: 4px 6px; }
+    body.embed-mode .segmented button { font-size: 11px; padding: 4px 7px; }
+    body.embed-mode .topbar button { font-size: 11px; padding: 4px 7px; }
+    body.embed-mode .search-box { flex: 1 1 120px; max-width: 180px; min-width: 100px; }
+    body.embed-mode .search-box input { width: 100%; max-width: 180px; padding: 4px 8px; font-size: 11px; }
+    body.embed-mode .sidebar { width: 256px; }
     body.embed-mode .stats-strip { padding: 10px; }
     body.embed-mode .stat-val { font-size: 14px; }
   </style>
@@ -1047,7 +1053,7 @@
           id: "radius-fill",
           type: "fill",
           source: "radius-zone",
-          paint: { "fill-color": "#1b6f6a", "fill-opacity": 0.12 }
+          paint: { "fill-color": "#5b7cfa", "fill-opacity": 0.13 }
         });
       }
       if (!map.getLayer("radius-stroke")) {
@@ -1055,7 +1061,7 @@
           id: "radius-stroke",
           type: "line",
           source: "radius-zone",
-          paint: { "line-color": "#3c8c85", "line-width": 1.8, "line-dasharray": [3, 2], "line-opacity": 0.78 }
+          paint: { "line-color": "#6c8bff", "line-width": 1.8, "line-dasharray": [3, 2], "line-opacity": 0.8 }
         });
       }
 
@@ -1092,11 +1098,11 @@
             "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 5, 18, 15, 36],
             "heatmap-color": [
               "interpolate", ["linear"], ["heatmap-density"],
-              0, "rgba(27, 111, 106, 0)",
-              0.25, "rgba(62, 107, 156, 0.42)",
-              0.5, "rgba(45, 122, 116, 0.72)",
-              0.75, "rgba(96, 173, 162, 0.88)",
-              1, "rgba(154, 216, 206, 1)"
+              0, "rgba(91, 124, 250, 0)",
+              0.25, "rgba(62, 107, 156, 0.45)",
+              0.5, "rgba(91, 124, 250, 0.72)",
+              0.75, "rgba(56, 189, 248, 0.88)",
+              1, "rgba(143, 166, 255, 1)"
             ],
             "heatmap-opacity": 0.84
           }
@@ -1110,7 +1116,7 @@
           source: "route",
           layout: { "line-join": "round", "line-cap": "round", visibility: "none" },
           paint: {
-            "line-color": "#3d8d87",
+            "line-color": "#5b7cfa",
             "line-width": 4,
             "line-dasharray": [2, 1.5],
             "line-opacity": 0.92
@@ -1125,10 +1131,10 @@
           source: "pulse-point",
           paint: {
             "circle-radius": 18,
-            "circle-color": "#9ad8ce",
-            "circle-opacity": 0.3,
+            "circle-color": "#38bdf8",
+            "circle-opacity": 0.28,
             "circle-stroke-width": 2,
-            "circle-stroke-color": "#1b6f6a"
+            "circle-stroke-color": "#5b7cfa"
           }
         });
       }
@@ -1140,7 +1146,7 @@
           source: "leads",
           filter: ["has", "point_count"],
           paint: {
-            "circle-color": ["step", ["get", "point_count"], "#3d8d87", 10, "#1b6f6a", 30, "#1e3a5f"],
+            "circle-color": ["step", ["get", "point_count"], "#5b7cfa", 10, "#3f56c9", 30, "#1e3a5f"],
             "circle-radius": ["step", ["get", "point_count"], 17, 10, 22, 30, 28],
             "circle-stroke-width": 2,
             "circle-stroke-color": "#f1f5f9"
@@ -1172,9 +1178,9 @@
             "circle-color": [
               "case",
               ["==", ["get", "source"], "competitor"], "#9e4b62",
-              ["==", ["get", "stage"], "Won"], "#2f7d68",
-              ["==", ["get", "hot"], true], "#1b6f6a",
-              "#3e6b9c"
+              ["==", ["get", "stage"], "Won"], "#5b7cfa",
+              ["==", ["get", "hot"], true], "#38bdf8",
+              "#6e90c9"
             ],
             "circle-radius": ["case", ["==", ["get", "hot"], true], 9.5, 7.5],
             "circle-stroke-width": 2.5,
