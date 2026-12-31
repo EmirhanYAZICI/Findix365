@@ -1055,6 +1055,49 @@ class WebWorkstationTests(unittest.TestCase):
             self.assertEqual(lctx.exception.code, expected_code)
             lctx.exception.close()
 
+    def test_commercial_quotes_pdf_and_company_store_management(self):
+        # 1. Create a CRM lead & verify quote approval promotes it to Won
+        self.db.upsert_lead({"business_name": "Marmara Yapi AS", "email": "satin@marmara.example", "stage": "Proposal Sent"})
+        q_res = self._post_json(
+            "/api/quotes",
+            {
+                "customer_name": "Marmara Yapi AS",
+                "customer_tax_id": "1234567890",
+                "currency": "TRY",
+                "valid_until": "2027-01-31",
+                "payment_terms": "%50 peşin, teslimde bakiye",
+                "items": [
+                    {"sku": "CNC-100", "name": "Endüstriyel Kesim Başlığı", "qty": 2, "unit": "ADET", "unit_price": 10000, "discount_pct": 10, "vat_rate": 20},
+                ],
+            },
+        )
+        self.assertTrue(q_res["ok"])
+        qid = q_res["quote"]["id"]
+        # 2 * 10000 = 20000, -10% = 18000, +20% VAT = 21600
+        self.assertAlmostEqual(q_res["quote"]["subtotal"], 20000.0)
+        self.assertAlmostEqual(q_res["quote"]["discount_total"], 2000.0)
+        self.assertAlmostEqual(q_res["quote"]["vat_total"], 3600.0)
+        self.assertAlmostEqual(q_res["quote"]["grand_total"], 21600.0)
+
+        # 2. Download real Turkish commercial PDF
+        with urllib.request.urlopen(f"{self.base}/api/quotes/pdf?id={qid}", timeout=10) as pdf_resp:
+            self.assertEqual(pdf_resp.status, 200)
+            self.assertEqual(pdf_resp.headers.get("Content-Type"), "application/pdf")
+            pdf_bytes = pdf_resp.read()
+            self.assertTrue(pdf_bytes.startswith(b"%PDF"))
+            self.assertGreater(len(pdf_bytes), 2000)
+
+        # 3. Approve quote -> promotes linked CRM lead to Won
+        st_res = self._post_json("/api/quotes/status", {"id": qid, "status": "Onaylandı"})
+        self.assertTrue(st_res["ok"])
+        lead_row = next(l for l in st_res["leads"] if l["business_name"] == "Marmara Yapi AS")
+        self.assertEqual(lead_row["stage"], "Won")
+
+        # 4. Delete quote cleanly
+        del_res = self._post_json("/api/quotes/delete", {"id": qid})
+        self.assertTrue(del_res["ok"])
+        self.assertIsNone(self.db.get_quote(qid))
+
 
 if __name__ == "__main__":
     unittest.main()
