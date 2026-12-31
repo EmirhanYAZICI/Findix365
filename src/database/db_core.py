@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 
 from src.core.config import APP_SETTINGS
@@ -56,19 +57,73 @@ class Database:
     parent = os.path.dirname(self.db_path)
     if parent:
       os.makedirs(parent, exist_ok=True)
+    self._pool: list[sqlite3.Connection] = []
+    self._pool_lock = threading.Lock()
+    self._pool_max = 8
+    self._closed = False
     self._create_tables()
 
-  @contextlib.contextmanager
-  def _get_connection(self):
-    conn = sqlite3.connect(self.db_path, timeout=15.0)
+  def _open_new_conn(self) -> sqlite3.Connection:
+    conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA synchronous=NORMAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     conn.execute("PRAGMA busy_timeout=10000;")
+    return conn
+
+  def close_connections(self) -> None:
+    """Close all pooled SQLite connections cleanly (required for Windows file unlock)."""
+    with self._pool_lock:
+      self._closed = True
+      conns = list(self._pool)
+      self._pool.clear()
+    for conn in conns:
+      try:
+        conn.close()
+      except Exception:
+        pass
+
+  def __del__(self) -> None:
+    try:
+      self.close_connections()
+    except Exception:
+      pass
+
+  @contextlib.contextmanager
+  def _get_connection(self):
+    conn: sqlite3.Connection | None = None
+    with self._pool_lock:
+      if self._pool:
+        conn = self._pool.pop()
+    if conn is None:
+      conn = self._open_new_conn()
+    had_error = False
     try:
       yield conn
+    except Exception:
+      had_error = True
+      try:
+        conn.rollback()
+      except Exception:
+        pass
+      raise
     finally:
-      conn.close()
+      if had_error:
+        try:
+          conn.close()
+        except Exception:
+          pass
+      else:
+        return_to_pool = False
+        with self._pool_lock:
+          if not self._closed and len(self._pool) < self._pool_max:
+            self._pool.append(conn)
+            return_to_pool = True
+        if not return_to_pool:
+          try:
+            conn.close()
+          except Exception:
+            pass
 
   def _create_tables(self) -> None:
     try:

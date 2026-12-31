@@ -14,8 +14,16 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 from http import cookies
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+
+from src.web.http_perf import (
+    FastThreadingHTTPServer,
+    StaticAssetCache,
+    TTLCache,
+    accepts_gzip,
+    maybe_gzip,
+)
 
 from src.core import config as app_config
 from src.core.logger import get_logger
@@ -160,10 +168,19 @@ class Findix24Server:
         self.host = app_config.APP_SETTINGS["host"]
         self.port = 0
         self.url = ""
-        self._httpd: ThreadingHTTPServer | None = None
+        self._httpd: FastThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._active_scraper = None
+        self._static_cache = StaticAssetCache()
+        self._ttl_cache = TTLCache()
+        self._auto_groups_ready = False
+        self._presets_json_bytes = json.dumps(
+            {"presets": list(MAIL_PROVIDER_PRESETS.values())}, ensure_ascii=False
+        ).encode("utf-8")
+        self._catalog_json_bytes = json.dumps(
+            get_integrations_catalog(), ensure_ascii=False
+        ).encode("utf-8")
 
         self._scrape_state = {
             "running": False,
@@ -243,28 +260,79 @@ class Findix24Server:
             def log_message(self, format, *args):
                 return
 
-            def _send_bytes(self, code: int, content_type: str, data: bytes, extra_headers: dict | None = None):
+            def _timing_headers(self, start_t: float | None) -> dict[str, str]:
+                if start_t is None:
+                    return {}
+                dur_ms = (time.perf_counter() - start_t) * 1000.0
+                return {
+                    "X-Response-Time-Ms": f"{dur_ms:.2f}",
+                    "Server-Timing": f"app;dur={dur_ms:.2f}",
+                }
+
+            def _send_bytes(
+                self,
+                code: int,
+                content_type: str,
+                data: bytes,
+                extra_headers: dict | None = None,
+                allow_gzip: bool = True,
+                cache_control: str = "no-store",
+                start_t: float | None = None,
+            ):
+                body = data
+                hdrs: dict[str, str] = {}
+                if extra_headers:
+                    hdrs.update(extra_headers)
+                if allow_gzip and "Content-Encoding" not in hdrs:
+                    body, is_gz = maybe_gzip(data, content_type, self.headers)
+                    if is_gz:
+                        hdrs["Content-Encoding"] = "gzip"
+                        hdrs["Vary"] = "Accept-Encoding"
+                hdrs.update(self._timing_headers(start_t))
                 self.send_response(code)
                 self.send_header("Content-Type", content_type)
-                self.send_header("Content-Length", str(len(data)))
-                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", cache_control)
                 self.send_header("X-Content-Type-Options", "nosniff")
-                if extra_headers:
-                    for hk, hv in extra_headers.items():
-                        self.send_header(hk, hv)
+                for hk, hv in hdrs.items():
+                    self.send_header(hk, hv)
                 self.end_headers()
-                self.wfile.write(data)
+                self.wfile.write(body)
 
-            def _send_json(self, code: int, payload: dict, extra_headers: dict | None = None):
+            def _send_json(self, code: int, payload: dict, extra_headers: dict | None = None, start_t: float | None = None):
                 raw = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
-                self._send_bytes(code, "application/json; charset=utf-8", raw, extra_headers=extra_headers)
+                self._send_bytes(code, "application/json; charset=utf-8", raw, extra_headers=extra_headers, start_t=start_t)
 
-            def _serve_file(self, file_path: Path, default_type: str):
-                if not file_path.is_file():
-                    self._send_json(404, {"error": f"Static asset not found: {file_path.name}"})
+            def _serve_file(self, file_path: Path, default_type: str, start_t: float | None = None):
+                entry = server_ref._static_cache.get(file_path, default_type)
+                if entry is None:
+                    self._send_json(404, {"error": f"Static asset not found: {file_path.name}"}, start_t=start_t)
                     return
-                mime, _ = mimetypes.guess_type(str(file_path))
-                self._send_bytes(200, mime or default_type, file_path.read_bytes())
+                etag = entry["etag"]
+                if_none = (self.headers.get("If-None-Match") or "").strip()
+                if if_none and if_none == etag:
+                    self.send_response(304)
+                    self.send_header("ETag", etag)
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    for hk, hv in self._timing_headers(start_t).items():
+                        self.send_header(hk, hv)
+                    self.end_headers()
+                    return
+                use_gz = bool(entry["gz"]) and accepts_gzip(self.headers)
+                payload = entry["gz"] if use_gz else entry["raw"]
+                extra = {"ETag": etag, "Vary": "Accept-Encoding"}
+                if use_gz:
+                    extra["Content-Encoding"] = "gzip"
+                self._send_bytes(
+                    200,
+                    entry["content_type"],
+                    payload,
+                    extra_headers=extra,
+                    allow_gzip=False,
+                    cache_control="no-cache",
+                    start_t=start_t,
+                )
 
             def do_OPTIONS(self):
                 self.send_response(204)
@@ -272,6 +340,7 @@ class Findix24Server:
                 self.end_headers()
 
             def do_GET(self):
+                t0 = time.perf_counter()
                 parsed = urllib.parse.urlparse(self.path)
                 path = parsed.path
                 query = urllib.parse.parse_qs(parsed.query)
@@ -280,20 +349,20 @@ class Findix24Server:
 
                 try:
                     if path in ("/", "/index.html"):
-                        self._serve_file(static_dir / "index.html", "text/html; charset=utf-8")
+                        self._serve_file(static_dir / "index.html", "text/html; charset=utf-8", start_t=t0)
                     elif path == "/styles.css":
-                        self._serve_file(static_dir / "styles.css", "text/css; charset=utf-8")
+                        self._serve_file(static_dir / "styles.css", "text/css; charset=utf-8", start_t=t0)
                     elif path == "/i18n.js":
-                        self._serve_file(static_dir / "i18n.js", "application/javascript; charset=utf-8")
+                        self._serve_file(static_dir / "i18n.js", "application/javascript; charset=utf-8", start_t=t0)
                     elif path == "/app.js":
-                        self._serve_file(static_dir / "app.js", "application/javascript; charset=utf-8")
+                        self._serve_file(static_dir / "app.js", "application/javascript; charset=utf-8", start_t=t0)
                     elif path == "/map-viewer":
                         viewer_path = Path(get_resource_path("assets/map_viewer/index.html"))
-                        self._serve_file(viewer_path, "text/html; charset=utf-8")
+                        self._serve_file(viewer_path, "text/html; charset=utf-8", start_t=t0)
                     elif path == "/api/auth/status":
-                        self._send_json(200, auth_info)
+                        self._send_json(200, auth_info, start_t=t0)
                     elif path == "/api/bootstrap":
-                        self._send_json(200, server_ref.get_bootstrap(token=sess_tok))
+                        self._send_json(200, server_ref.get_bootstrap(token=sess_tok), start_t=t0)
                     elif path in ("/api/company-logo", "/favicon.ico"):
                         comp = query.get("company", [None])[0]
                         data, ctype = server_ref.get_company_logo_bytes(comp)
@@ -302,16 +371,18 @@ class Findix24Server:
                             ctype,
                             data,
                             {"Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"},
+                            start_t=t0,
                         )
                     elif path.startswith("/api/") and auth_info["auth_required"] and not auth_info["signed_in_user"]:
-                        self._send_json(401, {"error": "Operator authentication required.", "auth_required": True})
+                        self._send_json(401, {"error": "Operator authentication required.", "auth_required": True}, start_t=t0)
                     elif path == "/api/db/health":
-                        self._send_json(200, server_ref.db.get_db_health())
+                        force = query.get("fresh", ["0"])[0] == "1"
+                        self._send_json(200, server_ref._get_db_health_cached(force=force), start_t=t0)
                     elif path == "/api/leads":
-                        self._send_json(200, {"leads": server_ref.db.get_leads()})
+                        self._send_json(200, {"leads": server_ref.db.get_leads()}, start_t=t0)
                     elif path == "/api/leads/timeline":
                         bname = query.get("business_name", [""])[0]
-                        self._send_json(200, {"timeline": server_ref.db.get_timeline(bname)})
+                        self._send_json(200, {"timeline": server_ref.db.get_timeline(bname)}, start_t=t0)
                     elif path == "/api/tasks":
                         status_f = query.get("status", ["All"])[0]
                         self._send_json(
@@ -320,6 +391,7 @@ class Findix24Server:
                                 "tasks": server_ref.db.get_tasks(status_f),
                                 "open_count": server_ref.db.open_task_count(),
                             },
+                            start_t=t0,
                         )
                     elif path == "/api/scrape/status":
                         self._send_json(200, server_ref.get_scrape_status())
@@ -441,26 +513,26 @@ class Findix24Server:
                                 {"Content-Disposition": 'attachment; filename="findix24_audience_emails.csv"'},
                             )
                     elif path == "/api/cache/stats":
-                        self._send_json(200, maps_cache.stats())
+                        self._send_json(200, maps_cache.stats(), start_t=t0)
                     elif path == "/api/ui/prefs":
-                        self._send_json(200, server_ref._ui_prefs())
+                        self._send_json(200, server_ref._ui_prefs(), start_t=t0)
                     elif path == "/api/mail/presets":
-                        self._send_json(200, {"presets": list(MAIL_PROVIDER_PRESETS.values())})
+                        self._send_bytes(200, "application/json; charset=utf-8", server_ref._presets_json_bytes, start_t=t0)
                     elif path == "/api/integrations/catalog":
-                        self._send_json(200, get_integrations_catalog())
+                        self._send_bytes(200, "application/json; charset=utf-8", server_ref._catalog_json_bytes, start_t=t0)
                     elif path == "/api/team/state":
                         ch = query.get("channel", ["general"])[0]
                         ensure = not server_ref.db.get_team_channels()
-                        self._send_json(200, server_ref._team_state(channel_slug=ch, ensure_groups=ensure))
+                        self._send_json(200, server_ref._team_state(channel_slug=ch, ensure_groups=ensure), start_t=t0)
                     elif path == "/api/team/messages":
                         ch = query.get("channel", ["general"])[0]
                         lim = app_config._safe_int(query.get("limit", [120])[0], 120)
-                        self._send_json(200, {"channel": ch, "messages": server_ref.db.get_team_messages(ch, limit=lim)})
+                        self._send_json(200, {"channel": ch, "messages": server_ref.db.get_team_messages(ch, limit=lim)}, start_t=t0)
                     elif path == "/api/team/health":
                         rep = run_channel_health_check(server_ref.db)
-                        self._send_json(200, {"ok": rep["ok"], "report": rep, "team": server_ref._team_state()})
+                        self._send_json(200, {"ok": rep["ok"], "report": rep, "team": server_ref._team_state()}, start_t=t0)
                     elif path == "/api/inventory/state":
-                        self._send_json(200, server_ref._inventory_state())
+                        self._send_json(200, server_ref._inventory_state(), start_t=t0)
                     elif path == "/api/export/inventory.csv":
                         code, data_or_err = server_ref._export_inventory_csv_bytes()
                         if code != 200:
@@ -650,18 +722,23 @@ class Findix24Server:
                         )
                         return
 
+                    t_post = time.perf_counter()
                     status_code, resp = server_ref.handle_post(
                         path,
                         body,
                         current_user=signed_user,
                         session_token=sess_tok,
                     )
-                    self._send_json(status_code, resp)
+                    if status_code == 200 and path not in ("/api/ui/prefs", "/api/integrations/webhook-test", "/api/mail/preview", "/api/mail/spam-check", "/api/mail/health-check"):
+                        server_ref._ttl_cache.invalidate("db_health")
+                    if status_code == 200 and path in ("/api/profiles/create", "/api/profiles/save", "/api/team/operators/update", "/api/team/auto-group"):
+                        server_ref._auto_groups_ready = False
+                    self._send_json(status_code, resp, start_t=t_post)
                 except Exception as exc:
                     logger.error("POST %s failed: %s", path, exc, exc_info=True)
                     self._send_json(500, {"error": str(exc)})
 
-        self._httpd = ThreadingHTTPServer((bind_host, int(port)), RequestHandler)
+        self._httpd = FastThreadingHTTPServer((bind_host, int(port)), RequestHandler)
         self.host = bind_host
         self.port = int(self._httpd.server_address[1])
         self.url = f"http://{self.host}:{self.port}/"
@@ -675,7 +752,7 @@ class Findix24Server:
         return self.port
 
     def stop(self) -> None:
-        """Stop any running background scraper/workers and shut down the HTTP server."""
+        """Stop any running background scraper/workers, shut down HTTP server, and close pooled DB connections."""
         self._bulk_mail_stop.set()
         if self._active_scraper is not None:
             try:
@@ -689,6 +766,13 @@ class Findix24Server:
             except Exception:
                 pass
             self._httpd = None
+        try:
+            self.db.close_connections()
+        except Exception:
+            pass
+
+    def _get_db_health_cached(self, force: bool = False) -> dict:
+        return self._ttl_cache.get_or_compute("db_health", 15.0, self.db.get_db_health, force=force)
 
     def _masked_profiles(self) -> dict[str, dict]:
         masked = {}
@@ -875,9 +959,11 @@ class Findix24Server:
 
     def _team_state(self, channel_slug: str = "general", ensure_groups: bool = False) -> dict:
         """Build internal team channels, active messages, and sanitized operator directory."""
-        if ensure_groups or not self.db.get_team_channels():
-            provision_auto_groups(self.db)
         channels = self.db.get_team_channels()
+        if (ensure_groups and not self._auto_groups_ready) or not channels:
+            provision_auto_groups(self.db)
+            self._auto_groups_ready = True
+            channels = self.db.get_team_channels()
         slugs = {c["slug"] for c in channels}
         active_slug = (channel_slug or "general").strip().lower()
         if active_slug not in slugs:
@@ -921,7 +1007,7 @@ class Findix24Server:
             "ui_prefs": ui_prefs,
             "mail_provider_presets": list(MAIL_PROVIDER_PRESETS.values()),
             "integrations_catalog": get_integrations_catalog(),
-            "db_health": self.db.get_db_health(),
+            "db_health": self._get_db_health_cached(),
             "active_company": app_config.ACTIVE_COMPANY,
             "profiles": self._masked_profiles(),
             "api_keys": self._masked_api_keys(),
@@ -1801,7 +1887,10 @@ class Findix24Server:
             url = str(body.get("url") or "").strip()
             msg = str(body.get("message") or "Findix 24 webhook connectivity check.").strip()
             ok, detail, code = send_webhook_test(url, message=msg)
-            return (200 if ok else 400), {"ok": ok, "message": detail, "status_code": code}
+            payload = {"ok": ok, "message": detail, "status_code": code}
+            if not ok:
+                payload["error"] = detail
+            return (200 if ok else 400), payload
 
         if path == "/api/mail/test-connection":
             prof = app_config.active_profile()

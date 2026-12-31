@@ -61,6 +61,7 @@ class DatabaseRegressionTests(unittest.TestCase):
         self.db = Database(db_path=os.path.join(self._tmp.name, "test_findix24.db"))
 
     def tearDown(self):
+        self.db.close_connections()
         self._tmp.cleanup()
 
     def test_upsert_crm_stage_timeline_and_delete(self):

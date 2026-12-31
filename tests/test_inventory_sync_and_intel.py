@@ -32,6 +32,7 @@ class InventoryAndConnectorTests(unittest.TestCase):
         self.db = Database(db_path=os.path.join(self._tmp.name, "inventory_test.db"))
 
     def tearDown(self):
+        self.db.close_connections()
         self._tmp.cleanup()
 
     def test_custom_attributes_and_linked_channel_deduction(self):
