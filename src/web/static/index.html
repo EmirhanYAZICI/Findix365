@@ -43,6 +43,10 @@
         <input id="globalSearch" type="search" placeholder="Search leads, emails, domains..." autocomplete="off" />
       </div>
 
+      <div class="fx-clock-group">
+        <span id="fxClock" class="fx-clock">00:00</span>
+      </div>
+
       <div class="fx-topbar-right">
         <div class="fx-lang-switch" role="group" aria-label="Language switcher">
           <button id="btnLangTr" class="fx-lang-btn active" type="button" data-lang="tr">TR</button>
@@ -58,27 +62,14 @@
           </svg>
         </button>
         <button id="btnOpenHub" class="btn btn-glass btn-sm" type="button">Tool Hub</button>
-        <button id="btnQuickNewLead" class="btn btn-teal btn-sm" type="button">+ New Lead</button>
         <button id="btnOperator" class="btn btn-glass btn-sm" type="button">Operators</button>
         <button id="btnOpenSettings" class="btn btn-glass btn-sm" type="button">Settings</button>
-        <div class="fx-clock-group">
-          <span id="fxClock" class="fx-clock">00:00</span>
-        </div>
+        <button id="btnQuickNewLead" class="btn btn-teal btn-sm fx-cta-pill" type="button">+ New Lead</button>
       </div>
     </header>
 
     <div class="fx-body">
       <aside class="bx-sidebar">
-        <div class="bx-brand">
-          <div class="bx-brand-logo-wrap">
-            <img id="sidebarLogo" src="/api/company-logo" alt="Workspace Logo" />
-          </div>
-          <div class="bx-brand-text">
-            <div id="sidebarCompanyName" class="bx-brand-name">Acme Group</div>
-            <div class="bx-brand-sub">Local B2B Workstation</div>
-          </div>
-        </div>
-
         <nav id="sidebarNav" class="bx-nav" aria-label="Primary sections"></nav>
 
         <div class="bx-sidebar-foot">
