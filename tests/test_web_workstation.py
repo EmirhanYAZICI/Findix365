@@ -345,6 +345,297 @@ class WebWorkstationTests(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
                 self.assertGreater(len(resp.read()), 20)
 
+    def test_csrf_origin_protection_svg_csp_and_webhook_exemption(self):
+        import base64
+        import urllib.error
+
+        # Cross-origin Origin header must be rejected with HTTP 403
+        for bad_headers in (
+            {"Content-Type": "application/json", "Origin": "https://evil.example"},
+            {"Content-Type": "application/json", "Origin": "null"},
+            {"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"},
+            {"Content-Type": "text/plain"},
+        ):
+            req = urllib.request.Request(
+                self.base + "/api/tasks",
+                data=json.dumps({"title": "CSRF Attempt"}).encode("utf-8"),
+                headers=bad_headers,
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req, timeout=5)
+            self.assertEqual(ctx.exception.code, 403)
+            ctx.exception.close()
+
+        # Same-origin loopback Origin header must succeed
+        same_req = urllib.request.Request(
+            self.base + "/api/tasks",
+            data=json.dumps({"title": "Legitimate Local Task"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Origin": self.base},
+            method="POST",
+        )
+        with urllib.request.urlopen(same_req, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+
+        # External storefront webhook with cross-origin Origin + valid X-Findix-Token remains allowed
+        ch = self._post_json(
+            "/api/inventory/channels",
+            {"slug": "ext-shop", "name": "External Shop", "channel_type": "website", "sync_mode": "shared"},
+        )
+        self._post_json("/api/inventory/items", {"sku": "CSRF-SKU", "name": "Test Panel", "quantity": 10, "sale_price": 50})
+        wh_req = urllib.request.Request(
+            self.base + "/api/webhooks/channel-order",
+            data=json.dumps({"order_ref": "EXT-1", "items": [{"sku": "CSRF-SKU", "qty": 1}]}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Origin": "https://shop.external.example",
+                "X-Findix-Token": ch["channel"]["webhook_token"],
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(wh_req, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+
+        # Malicious SVG upload must be rejected; clean SVG served with restrictive CSP
+        evil_svg = base64.b64encode(b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>').decode("ascii")
+        bad_svg_req = urllib.request.Request(
+            self.base + "/api/profiles/upload-logo",
+            data=json.dumps({"filename": "evil.svg", "content_b64": evil_svg}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(bad_svg_req, timeout=5)
+        self.assertEqual(ctx.exception.code, 400)
+        ctx.exception.close()
+
+        with urllib.request.urlopen(self.base + "/api/company-logo", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            csp = resp.headers.get("Content-Security-Policy") or ""
+            self.assertIn("sandbox", csp)
+            self.assertIn("default-src 'none'", csp)
+
+    def test_auth_locked_profile_mutations_and_privilege_escalation_guards(self):
+        import urllib.error
+        from http.cookiejar import CookieJar
+        from unittest.mock import patch
+
+        from src.core import config as app_config
+
+        tmp_prof = os.path.join(self._tmp.name, "profiles_test.json")
+        orig_profiles = {k: dict(v) for k, v in app_config.COMPANY_PROFILES.items()}
+        orig_active = app_config.ACTIVE_COMPANY
+        try:
+            with patch.object(app_config, "PROFILES_JSON", tmp_prof):
+                admin_jar = CookieJar()
+                admin_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(admin_jar))
+
+                def post_as(opener, path: str, body: dict) -> dict:
+                    req = urllib.request.Request(
+                        self.base + path,
+                        data=json.dumps(body).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with opener.open(req, timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        return json.loads(resp.read().decode("utf-8"))
+
+                # First operator becomes admin; lock workspace
+                reg_admin = post_as(admin_opener, "/api/auth/register", {"username": "chief_admin", "password": "AdminPass!24"})
+                self.assertEqual(reg_admin["user"]["role"], "admin")
+                lock_res = post_as(admin_opener, "/api/auth/lock", {"enabled": True})
+                self.assertTrue(lock_res["auth"]["auth_required"])
+                self.assertTrue(lock_res["auth"]["authenticated"])
+
+                # Profile create, save, and select must preserve authenticated=True in returned bootstrap
+                created_prof = post_as(admin_opener, "/api/profiles/create", {"company": "Test Studio Ops"})
+                self.assertTrue(created_prof["bootstrap"]["auth"]["authenticated"])
+                saved_prof = post_as(admin_opener, "/api/profiles/save", {"company": "Test Studio Ops", "phone": "+1 555 0144"})
+                self.assertTrue(saved_prof["bootstrap"]["auth"]["authenticated"])
+                sel_prof = post_as(admin_opener, "/api/profiles/select", {"company": "Test Studio Ops"})
+                self.assertTrue(sel_prof["bootstrap"]["auth"]["authenticated"])
+
+                # Create a non-admin member operator and verify they cannot self-escalate or change admin's password
+                self.db.create_user("junior_rep", "MemberPass!24", role="member")
+                mem_jar = CookieJar()
+                mem_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(mem_jar))
+                post_as(mem_opener, "/api/auth/login", {"username": "junior_rep", "password": "MemberPass!24"})
+
+                # Member tries to register a new admin -> clamped to member
+                reg_attempt = post_as(
+                    mem_opener,
+                    "/api/auth/register",
+                    {"username": "sneaky_user", "password": "MemberPass!24", "role": "admin"},
+                )
+                self.assertEqual(reg_attempt["user"]["role"], "member")
+
+                # Re-login as junior_rep and verify role escalation in /api/team/operators/update returns 403
+                post_as(mem_opener, "/api/auth/login", {"username": "junior_rep", "password": "MemberPass!24"})
+                esc_req = urllib.request.Request(
+                    self.base + "/api/team/operators/update",
+                    data=json.dumps({"username": "junior_rep", "role": "admin"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    mem_opener.open(esc_req, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+                ctx.exception.close()
+
+                # Member trying to change chief_admin password returns 403
+                pw_req = urllib.request.Request(
+                    self.base + "/api/auth/change-password",
+                    data=json.dumps({"username": "chief_admin", "old_password": "x", "new_password": "Hacked!24"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    mem_opener.open(pw_req, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+                ctx.exception.close()
+
+                # Member changing their OWN password succeeds and rotates cookie cleanly
+                own_pw = post_as(
+                    mem_opener,
+                    "/api/auth/change-password",
+                    {"old_password": "MemberPass!24", "new_password": "NewMemberPass!24"},
+                )
+                self.assertTrue(own_pw["ok"])
+                self.assertTrue(own_pw["auth"]["authenticated"])
+        finally:
+            app_config.COMPANY_PROFILES.clear()
+            app_config.COMPANY_PROFILES.update(orig_profiles)
+            app_config.ACTIVE_COMPANY = orig_active
+
+    def test_cache_clear_chat_load_people_intel_competitors_imap_and_eml_params(self):
+        import time
+        from unittest.mock import MagicMock, patch
+
+        # 1. /api/cache/clear succeeds cleanly with HTTP 200
+        cleared = self._post_json("/api/cache/clear", {})
+        self.assertTrue(cleared["ok"])
+        self.assertEqual(cleared["stats"]["total"], 0)
+
+        # 2. /api/chat/load-site and /api/intel/people exercise real fetch_html_limited
+        sample_html = (
+            "<!doctype html><html><head><title>Northstar Facades</title></head>"
+            "<body><h1>Architectural Facades</h1><p>Custom curtain wall engineering.</p>"
+            '<a href="mailto:hello@northstar-facades.example">Contact</a>'
+            '<a href="https://github.com/northstar-facades">GitHub</a>'
+            '<a href="javascript:alert(1)//github.com">Bad</a></body></html>'
+        )
+        raw_bytes = sample_html.encode("utf-8")
+        fake_resp = MagicMock(
+            status_code=200,
+            url="https://northstar-facades.example/",
+            text=sample_html,
+            content=raw_bytes,
+            encoding="utf-8",
+            headers={"Content-Type": "text/html; charset=utf-8"},
+        )
+        fake_resp.iter_content.side_effect = lambda chunk_size=32768: iter([raw_bytes])
+        fake_resp.__enter__.return_value = fake_resp
+        fake_resp.__exit__.return_value = False
+
+        with patch("src.services.scraper.requests.Session.get", return_value=fake_resp), \
+             patch("src.services.seo_engine.requests.get", return_value=MagicMock(status_code=404, json=lambda: {})):
+            chat_loaded = self._post_json("/api/chat/load-site", {"url": "https://northstar-facades.example"})
+            self.assertTrue(chat_loaded["ok"])
+            self.assertEqual(chat_loaded["title"], "Northstar Facades")
+            self.assertGreater(chat_loaded["char_count"], 15)
+
+            intel = self._post_json("/api/intel/people", {"url": "https://northstar-facades.example"})
+            self.assertTrue(intel["ok"])
+            self.assertIn("hello@northstar-facades.example", intel["emails"])
+            self.assertEqual([s["url"] for s in intel["socials"]], ["https://github.com/northstar-facades"])
+
+        # 3. /api/competitors/start stores analysis rows + pushes map_points + generates PDF
+        fake_comp_result = {
+            "analysis": [
+                {
+                    "company": "Apex Cladding Co",
+                    "rating": 4.6,
+                    "review_count": "OSM",
+                    "address": "100 Congress Ave, Austin",
+                    "website": "https://apex-cladding.example",
+                    "lat": 30.267,
+                    "lng": -97.743,
+                    "strengths": ["Fast response (180 ms)"],
+                    "weaknesses": ["Missing Schema.org structured data"],
+                }
+            ],
+            "items": [{"company": "Apex Cladding Co", "finding": "Missing Schema.org"}],
+            "map_points": [
+                {
+                    "name": "Apex Cladding Co",
+                    "lat": 30.267,
+                    "lng": -97.743,
+                    "address": "100 Congress Ave, Austin",
+                    "website": "https://apex-cladding.example",
+                    "rating": 4.6,
+                    "is_competitor": True,
+                }
+            ],
+            "center": {"lat": 30.267, "lng": -97.743, "name": "Austin"},
+        }
+        with patch("src.web.server.seo_engine.discover_and_audit_competitors", return_value=fake_comp_result):
+            self._post_json("/api/competitors/start", {"query": "Cladding", "city": "Austin", "limit": 3})
+            for _ in range(30):
+                st = self._get_json("/api/competitors/status")
+                if not st["running"]:
+                    break
+                time.sleep(0.05)
+            self.assertEqual(len(st["items"]), 1)
+            self.assertEqual(st["items"][0]["rating"], 4.6)
+            self.assertIn("Fast response (180 ms)", st["items"][0]["strengths"])
+
+            pdf_res = self._post_json("/api/competitors/pdf", {})
+            self.assertTrue(pdf_res["ok"])
+            with urllib.request.urlopen(self.base + pdf_res["download_url"], timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertTrue(resp.read().startswith(b"%PDF"))
+
+        # 4. IMAP status normalized UI keys & auto-poll toggle
+        im_st = self._get_json("/api/imap/status")
+        for key in ("auto_polling", "last_check", "bounces_marked", "replies_found", "last_summary"):
+            self.assertIn(key, im_st)
+        with patch("src.services.imap_service.ImapService.check_inbox_once", return_value=im_st["last_result"]):
+            on_res = self._post_json("/api/imap/toggle-auto", {"enabled": True, "interval_sec": 120})
+            self.assertTrue(on_res["imap_status"]["auto_polling"])
+            off_res = self._post_json("/api/imap/toggle-auto", {"enabled": False})
+            self.assertFalse(off_res["imap_status"]["auto_polling"])
+
+        # 5. Outbox .eml supports both ?item_id= and ?id=
+        self.db.upsert_lead({"business_name": "Draft Co", "email": "hi@draft.example", "stage": "New"})
+        self._post_json("/api/mail/queue/enqueue", {"items": self.db.get_leads(), "force": True})
+        manual = self._get_json("/api/mail/queue/next-manual")
+        item_id = manual["item"]["id"]
+        self.assertIn(f"item_id={item_id}", manual["item"]["eml_url"])
+        for qparam in (f"item_id={item_id}", f"id={item_id}"):
+            with urllib.request.urlopen(f"{self.base}/api/mail/queue/eml?{qparam}", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertGreater(len(resp.read()), 50)
+
+    def test_redirect_and_dns_ssrf_hardening(self):
+        from unittest.mock import MagicMock, patch
+        from src.services import scraper
+        from src.services.seo_engine import seo_engine
+
+        # DNS resolving to private/loopback IP must be blocked
+        scraper._DNS_HOST_SAFETY_CACHE.clear()
+        with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("127.0.0.1", 0))]):
+            self.assertIsNone(scraper.normalize_and_validate_url("https://rebind.attacker.org/"))
+        scraper._DNS_HOST_SAFETY_CACHE.clear()
+
+        # HTTP 302 redirect to loopback must be rejected by seo_engine
+        redirected = MagicMock(status_code=200, url="http://127.0.0.1:8080/private", text="<html></html>", headers={})
+        with patch("src.services.seo_engine.requests.get", return_value=redirected):
+            geo = seo_engine.analyze_geo_readiness("https://public-site.example")
+            self.assertIn("error", geo)
+            comp = seo_engine.analyze_competitor_website("https://public-site.example")
+            self.assertIn("error", comp)
+
 
 if __name__ == "__main__":
     unittest.main()
