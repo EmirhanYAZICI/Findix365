@@ -740,6 +740,18 @@ class WebWorkstationTests(unittest.TestCase):
             with self.assertRaises(urllib.error.URLError):
                 handler.redirect_request(dummy_req, None, 302, "Found", {}, "http://127.0.0.1:8080/internal")
 
+        # 4. RFC edge cases: gzip;q=0 rejected, weak/list ETags matched, Yandex lookalike blocked
+        from src.services.imap_service import detect_imap_host
+        from src.services.mailer import resolve_mail_defaults
+        from src.web.http_perf import accepts_gzip, etag_matches
+
+        self.assertFalse(accepts_gzip({"Accept-Encoding": "gzip;q=0, br"}))
+        self.assertTrue(accepts_gzip({"Accept-Encoding": "br, gzip;q=0.8"}))
+        self.assertTrue(etag_matches('W/"abc123", "other"', '"abc123"'))
+        self.assertFalse(etag_matches('"other1", "other2"', '"abc123"'))
+        self.assertEqual(resolve_mail_defaults("user@yandex.evil.example", ""), ("mail.yandex.evil.example", 465, True))
+        self.assertEqual(detect_imap_host("user@yandex.evil.example"), "mail.yandex.evil.example")
+
 
 if __name__ == "__main__":
     unittest.main()

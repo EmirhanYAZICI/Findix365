@@ -482,12 +482,13 @@
 
     const tabs = VIEW_SUBTABS[state.view] || [];
     const subNav = $("fxSubNav");
+    const tabsBox = $("fxSubNavTabs");
     if (!tabs.length) {
       subNav.style.display = "none";
+      if (tabsBox) tabsBox.innerHTML = "";
       return;
     }
     subNav.style.display = "flex";
-    const tabsBox = $("fxSubNavTabs");
     tabsBox.innerHTML = tabs
       .map((t, idx) => {
         const isActive =
@@ -903,13 +904,13 @@
               <thead>
                 <tr>
                   <th class="chk-col"><input type="checkbox" id="chkAllLeads" /></th>
-                  <th><button class="sort-btn" data-sort="business_name">Business</button></th>
-                  <th><button class="sort-btn" data-sort="stage">Stage</button></th>
-                  <th><button class="sort-btn" data-sort="score">Score</button></th>
-                  <th>Email</th>
-                  <th>Phone</th>
-                  <th>Website</th>
-                  <th>Actions</th>
+                  <th><button class="sort-btn" data-sort="business_name">${esc(tr("th_business", "Business"))}</button></th>
+                  <th><button class="sort-btn" data-sort="stage">${esc(tr("th_stage", "Stage"))}</button></th>
+                  <th><button class="sort-btn" data-sort="score">${esc(tr("th_score", "Score"))}</button></th>
+                  <th>${esc(tr("th_email", "Email"))}</th>
+                  <th>${esc(tr("th_phone", "Phone"))}</th>
+                  <th>${esc(tr("th_website", "Website"))}</th>
+                  <th>${esc(tr("th_actions", "Actions"))}</th>
                 </tr>
               </thead>
               <tbody>
@@ -924,7 +925,7 @@
                       <td>${esc(l.email || "-")}</td>
                       <td>${esc(l.phone || "-")}</td>
                       <td>${esc(l.website || "-")}</td>
-                      <td><button type="button" class="btn btn-secondary btn-sm btn-row-open" data-bname="${esc(l.business_name)}">Details</button></td>
+                      <td><button type="button" class="btn btn-secondary btn-sm btn-row-open" data-bname="${esc(l.business_name)}">${esc(tr("crm_details", "Details"))}</button></td>
                     </tr>`;
                   })
                   .join("") || `<tr><td colspan="8">No CRM leads match the current filter.</td></tr>`}
@@ -1291,8 +1292,8 @@
         <div class="team-rail">
           <div class="card">
             <div class="card-head">
-              <h3 class="card-title">Team Channels</h3>
-              <button id="tmAutoGroupBtn" class="btn btn-secondary btn-sm" type="button">Auto-Group</button>
+              <h3 class="card-title">${esc(tr("team_channels", "Team Channels"))}</h3>
+              <button id="tmAutoGroupBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("team_auto_group", "Auto-Group"))}</button>
             </div>
             <div class="team-channel-list">
               ${channels
@@ -1308,19 +1309,19 @@
                 .join("")}
             </div>
             <div style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
-              <div class="kpi-label" style="margin-bottom:6px">Create Channel / Group</div>
+              <div class="kpi-label" style="margin-bottom:6px">${esc(tr("team_create_group_lbl", "Create Channel / Group"))}</div>
               <input id="tmNewChName" type="text" placeholder="Channel name (e.g. Field Crew)" style="width:100%;margin-bottom:6px" />
               <input id="tmNewChWa" type="url" placeholder="https://chat.whatsapp.com/..." style="width:100%;margin-bottom:6px" />
-              <button id="tmAddChBtn" class="btn btn-primary btn-sm" style="width:100%" type="button">+ Create Group</button>
+              <button id="tmAddChBtn" class="btn btn-primary btn-sm" style="width:100%" type="button">${esc(tr("team_create_group_btn", "+ Create Group"))}</button>
             </div>
           </div>
 
           <div class="card">
             <div class="card-head">
-              <h3 class="card-title">Line Health Check</h3>
-              <button id="tmHealthBtn" class="btn btn-teal btn-sm" type="button">Run Check</button>
+              <h3 class="card-title">${esc(tr("team_health_title", "Line Health Check"))}</h3>
+              <button id="tmHealthBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("team_health_btn", "Run Check"))}</button>
             </div>
-            <p class="approval-meta">Verify SQLite chat persistence, auto-grouped teams, task sync, and WhatsApp dispatch formatting.</p>
+            <p class="approval-meta">${esc(tr("team_health_desc", "Verify SQLite chat persistence, auto-grouped teams, task sync, and WhatsApp dispatch formatting."))}</p>
             ${
               diag
                 ? `<div style="margin-top:8px">
@@ -1555,24 +1556,24 @@
 
     const kpiHtml = `
       <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-label">Total SKUs</div><div class="kpi-value">${summary.total_skus ?? items.length}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Master Units</div><div class="kpi-value">${summary.total_units ?? 0}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Low Stock Alerts</div><div class="kpi-value">${summary.low_stock_skus ?? 0}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Sales Channels</div><div class="kpi-value">${summary.active_channels ?? channels.length}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Pending Channel Sync</div><div class="kpi-value">${summary.pending_syncs ?? 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_total_skus", "Total SKUs"))}</div><div class="kpi-value">${summary.total_skus ?? items.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_master_units", "Master Units"))}</div><div class="kpi-value">${summary.total_units ?? 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_low_stock", "Low Stock Alerts"))}</div><div class="kpi-value">${summary.low_stock_skus ?? 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_sales_channels", "Sales Channels"))}</div><div class="kpi-value">${summary.active_channels ?? channels.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_pending_sync", "Pending Channel Sync"))}</div><div class="kpi-value">${summary.pending_syncs ?? 0}</div></div>
       </div>
       <div class="crm-toolbar">
         <div class="segmented">
-          <button type="button" class="inv-tab-btn ${tab === "stock" ? "active" : ""}" data-itab="stock">Stock &amp; Custom Fields</button>
-          <button type="button" class="inv-tab-btn ${tab === "channels" ? "active" : ""}" data-itab="channels">Websites &amp; Trendyol</button>
-          <button type="button" class="inv-tab-btn ${tab === "logo" ? "active" : ""}" data-itab="logo">Logo ERP Bridge</button>
-          <button type="button" class="inv-tab-btn ${tab === "ledger" ? "active" : ""}" data-itab="ledger">Movement Ledger (${movements.length})</button>
+          <button type="button" class="inv-tab-btn ${tab === "stock" ? "active" : ""}" data-itab="stock">${esc(tr("sub_inv_stock", "Stock & Custom Fields"))}</button>
+          <button type="button" class="inv-tab-btn ${tab === "channels" ? "active" : ""}" data-itab="channels">${esc(tr("sub_inv_channels", "Websites & Trendyol"))}</button>
+          <button type="button" class="inv-tab-btn ${tab === "logo" ? "active" : ""}" data-itab="logo">${esc(tr("sub_inv_logo", "Logo ERP Bridge"))}</button>
+          <button type="button" class="inv-tab-btn ${tab === "ledger" ? "active" : ""}" data-itab="ledger">${esc(tr("sub_inv_ledger", "Movement Ledger"))} (${movements.length})</button>
         </div>
         <div class="export-group">
-          <a href="/api/export/inventory.xlsx" class="btn btn-secondary btn-sm">Stock XLSX</a>
-          <a href="/api/export/inventory.csv" class="btn btn-secondary btn-sm">Stock CSV</a>
-          <a href="/api/export/stock-movements.csv" class="btn btn-secondary btn-sm">Ledger CSV</a>
-          <a href="/api/export/logo-items.xml" class="btn btn-secondary btn-sm">Logo XML</a>
+          <a href="/api/export/inventory.xlsx" class="btn btn-secondary btn-sm">${esc(tr("inv_export_xlsx", "Stock XLSX"))}</a>
+          <a href="/api/export/inventory.csv" class="btn btn-secondary btn-sm">${esc(tr("inv_export_csv", "Stock CSV"))}</a>
+          <a href="/api/export/stock-movements.csv" class="btn btn-secondary btn-sm">${esc(tr("inv_export_ledger", "Ledger CSV"))}</a>
+          <a href="/api/export/logo-items.xml" class="btn btn-secondary btn-sm">${esc(tr("inv_export_logo", "Logo XML"))}</a>
         </div>
       </div>
     `;
@@ -3178,8 +3179,8 @@
             )
             .join("")}
           <div class="toolbar-row" style="margin-top:10px">
-            <button id="stSaveKeysBtn" class="btn btn-primary" type="button">Save AI Models &amp; Keys</button>
-            <button id="stTestKeyBtn" class="btn btn-teal" type="button">Verify SEO Key</button>
+            <button id="stSaveKeysBtn" class="btn btn-primary" type="button">${esc(tr("settings_save_keys", "Save AI Models & Keys"))}</button>
+            <button id="stTestKeyBtn" class="btn btn-teal" type="button">${esc(tr("settings_verify_seo", "Verify SEO Key"))}</button>
           </div>
         </div>
       </div>
@@ -3187,7 +3188,7 @@
       <div class="grid-2" style="margin-top:16px">
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">SQLite WAL Health &amp; Portable Exports</h3>
+            <h3 class="card-title">${esc(tr("settings_db_health", "SQLite WAL Health & Portable Exports"))}</h3>
             <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${esc(health.quick_check || "ok").toUpperCase()} (${esc(health.journal_mode || "wal")})</span>
           </div>
           <div class="kv-list" style="margin-bottom:12px">
@@ -3205,14 +3206,14 @@
 
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Local Operators &amp; Workspace Lock</h3>
+            <h3 class="card-title">${esc(tr("settings_operators", "Local Operators & Workspace Lock"))}</h3>
             <span class="badge ${auth.auth_required ? "badge-hot" : "badge-ok"}">${auth.auth_required ? "Login Locked" : "Local Open Mode"}</span>
           </div>
           <p class="status-note">Add local operator accounts with salted PBKDF2-HMAC-SHA256 credentials stored in SQLite. Keep unlocked for fast single-user launch, or enable login lock for shared machines.</p>
           <div class="toolbar-row" style="margin:10px 0">
-            <button id="stManageOpsBtn" class="btn btn-primary btn-sm" type="button">Sign In / Add Operator</button>
-            <button id="stToggleLockBtn" class="btn ${auth.auth_required ? "btn-secondary" : "btn-teal"} btn-sm" type="button">${auth.auth_required ? "Disable Login Lock" : "Enable Login Lock"}</button>
-            ${auth.signed_in_user ? `<button id="stSignOutBtn" class="btn btn-danger btn-sm" type="button">Sign Out (${esc(auth.signed_in_user.username)})</button>` : ""}
+            <button id="stManageOpsBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("settings_manage_ops", "Sign In / Add Operator"))}</button>
+            <button id="stToggleLockBtn" class="btn ${auth.auth_required ? "btn-secondary" : "btn-teal"} btn-sm" type="button">${esc(auth.auth_required ? tr("settings_toggle_lock_off", "Disable Login Lock") : tr("settings_toggle_lock_on", "Enable Login Lock"))}</button>
+            ${auth.signed_in_user ? `<button id="stSignOutBtn" class="btn btn-danger btn-sm" type="button">${esc(tr("settings_sign_out", "Sign Out"))} (${esc(auth.signed_in_user.username)})</button>` : ""}
           </div>
           <div class="chip-list">
             ${(auth.users || []).map((u) => `<span class="data-chip">${esc(u.username)} (${esc(u.department || "General")}${u.phone ? " | " + esc(u.phone) : ""})</span>`).join("") || `<span class="approval-meta">No operator accounts created yet.</span>`}

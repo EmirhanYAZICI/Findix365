@@ -35,7 +35,47 @@ def is_compressible(content_type: str) -> bool:
 
 def accepts_gzip(headers: Any) -> bool:
     enc = (headers.get("Accept-Encoding") or "").lower() if headers is not None else ""
-    return "gzip" in enc
+    if not enc:
+        return False
+    for part in enc.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        segs = [s.strip() for s in token.split(";")]
+        coding = segs[0]
+        if coding not in ("gzip", "*"):
+            continue
+        q = 1.0
+        for param in segs[1:]:
+            if param.startswith("q="):
+                try:
+                    q = float(param[2:])
+                except ValueError:
+                    q = 0.0
+        if coding == "gzip":
+            return q > 0.0
+        if coding == "*" and q > 0.0:
+            return True
+    return False
+
+
+def etag_matches(if_none_match: str, etag: str) -> bool:
+    """RFC 9110 weak comparison for If-None-Match (handles lists, weak W/ prefix, and '*')."""
+    raw = (if_none_match or "").strip()
+    if not raw or not etag:
+        return False
+    if raw == "*":
+        return True
+    target = etag.strip()
+    if target.startswith("W/"):
+        target = target[2:].strip()
+    for candidate in raw.split(","):
+        tok = candidate.strip()
+        if tok.startswith("W/"):
+            tok = tok[2:].strip()
+        if tok == target:
+            return True
+    return False
 
 
 def compress_gzip(data: bytes, level: int = 4) -> bytes:

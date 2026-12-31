@@ -122,7 +122,7 @@ def resolve_mail_defaults(sender: str = "", host: str = "", port=None, ssl: bool
       return "smtp.zoho.com", 465, True
     if sender_domain in ("outlook.com", "hotmail.com", "live.com", "office365.com") or sender_domain.endswith(".onmicrosoft.com"):
       return "smtp.office365.com", 587, False
-    if sender_domain.startswith("yandex.") or sender_domain == "ya.ru":
+    if sender_domain in ("yandex.com", "yandex.ru", "yandex.com.tr", "yandex.by", "yandex.kz", "yandex.ua", "ya.ru"):
       return "smtp.yandex.com", 465, True
     if sender_domain:
       return f"mail.{sender_domain}", 465, True
