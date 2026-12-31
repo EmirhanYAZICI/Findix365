@@ -27,9 +27,10 @@
 Findix365 is a lightweight, local-first B2B CRM, ERP, inventory sync, territory mapping, outreach, open-source SEO monitoring, and configurable AI operations workstation. All customer records, quotes, invoices, stock ledgers, team chat threads, and audit logs live on your own machine inside a hardened SQLite WAL + FTS5 database (`logs/crm_database.db`), keeping memory usage low (`~50-65 MB` typical idle RSS) without forcing small businesses into monthly cloud SaaS subscriptions.
 
 Canonical brand assets live inside the repository at:
-- `assets/brand/findix365-logo.png` (512x512 emblem)
-- `CRM/assets/brand/findix365-logo.png` (512x512 CRM distribution copy)
-- `assets/brand/findix365-logo-light.png` & `assets/brand/findix365-logo-dark.png` (light/dark horizontal banners)
+- `assets/brand/findix365-logo.png` (pure typographic `Findix365` wordmark, transparent PNG, `Outfit` 800 + 300)
+- `CRM/assets/brand/findix365-logo.png` (pure typographic CRM distribution copy)
+- `assets/brand/findix365-logo-light.png` & `assets/brand/findix365-logo-dark.png` (light/dark horizontal wordmark banners)
+- `assets/brand/findix365-logo-motion.mp4` (Remotion 1080p animated brand reveal sting with synthesized SFX)
 - `assets/brand/findix365.ico` (multi-size Windows executable & favicon icon)
 
 ---

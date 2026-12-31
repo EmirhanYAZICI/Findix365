@@ -83,6 +83,35 @@ class Findix365V4IntegrationTests(unittest.TestCase):
         self.assertEqual(st3, 200)
         self.assertGreater(len(ico_b), 500)
 
+        # Security headers & CSP on SPA root
+        st_idx, _, h_idx = self._get("/")
+        self.assertEqual(st_idx, 200)
+        self.assertEqual(h_idx.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(h_idx.get("X-Frame-Options"), "SAMEORIGIN")
+        self.assertEqual(h_idx.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+        self.assertIn("geolocation=()", h_idx.get("Permissions-Policy", ""))
+        csp = h_idx.get("Content-Security-Policy", "")
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("script-src 'self';", csp)
+
+        # Local Outfit fonts + caching + ETag 304 on brand logo
+        st_f, font_b, h_f = self._get("/fonts/Outfit-800.ttf")
+        self.assertEqual(st_f, 200)
+        self.assertGreater(len(font_b), 10000)
+        self.assertIn("max-age=86400", h_f.get("Cache-Control", ""))
+        st_fbad, _, _ = self._get("/fonts/DejaVuSans.ttf")
+        self.assertEqual(st_fbad, 404)
+        self.assertIn("max-age=300", h1.get("Cache-Control", ""))
+        etag = h1.get("ETag", "")
+        self.assertTrue(etag)
+        req_304 = urllib.request.Request(f"{self.base}/api/brand-logo", headers={"If-None-Match": etag})
+        try:
+            urllib.request.urlopen(req_304, timeout=5)
+            self.fail("Expected HTTP 304 Not Modified")
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code, 304)
+            self.assertEqual(e.headers.get("X-Frame-Options"), "SAMEORIGIN")
+
     def test_sqlite_fts5_search_and_rolling_verified_backups(self):
         self.db.upsert_lead({"business_name": "Kuzey Mimarlik Studio", "email": "hi@kuzey.example", "notes": "solar facade project", "stage": "Interested", "score": 85})
         self.db.upsert_lead({"business_name": "South Coast Logistics", "email": "ops@south.example", "notes": "freight pallet contract", "stage": "New", "score": 50})
