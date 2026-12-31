@@ -5410,3 +5410,212 @@ html[data-theme="dark"] .hook-explainer { background: #1e2227; border-color: #2f
 html[data-theme="dark"] .segmented { background: #1e2227; border-color: #2f343a; }
 html[data-theme="dark"] .fx-switch.is-on .fx-switch-thumb { background: #0e1e17; }
 html[data-theme="dark"] .db-cal-cell.lvl-1, .db-cal-cell.lvl-2, .db-cal-cell.lvl-3 { border-color: var(--fx-border); }
+
+/* ── v5.1.0: Bitrix24-Style Collapsible Sidebar Rail & Unified Pill Navbar (Dark + Light) ── */
+.fx-burger-lead {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fx-text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.fx-burger-lead:hover {
+  background: var(--fx-surface-3);
+  border-color: var(--fx-border);
+  color: var(--fx-text);
+}
+.bx-sidebar {
+  width: 236px;
+  transition: width 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+.bx-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background-color 140ms ease, color 140ms ease, padding 160ms ease;
+}
+.bx-nav-item .nav-ic {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.bx-nav-item .nav-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bx-nav-item.is-extra-hidden,
+.bx-nav-group-label.is-extra-hidden {
+  display: none;
+}
+.bx-nav-more-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fx-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bx-nav-more-btn:hover {
+  background: var(--fx-surface-3);
+  color: var(--fx-text);
+}
+/* Clean 64px Icon Rail when collapsed — zero leaking badges, zero blank pill */
+.app-shell.nav-collapsed .bx-sidebar {
+  width: 64px !important;
+}
+.app-shell.nav-collapsed .bx-company-pill {
+  display: none !important;
+}
+.app-shell.nav-collapsed .bx-nav {
+  padding: 10px 8px;
+  align-items: center;
+}
+.app-shell.nav-collapsed .bx-nav-group-label,
+.app-shell.nav-collapsed .bx-sub-tree,
+.app-shell.nav-collapsed .bx-nav-chev,
+.app-shell.nav-collapsed .bx-nav-item .nav-lbl,
+.app-shell.nav-collapsed .bx-nav-more-btn .nav-lbl,
+.app-shell.nav-collapsed .bx-map-shortcut span {
+  display: none !important;
+}
+.app-shell.nav-collapsed .bx-nav-item.is-extra-hidden {
+  display: flex !important;
+}
+.app-shell.nav-collapsed .bx-nav-more-btn {
+  display: none !important;
+}
+.app-shell.nav-collapsed .bx-nav-item {
+  width: 44px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 10px;
+  margin: 1px auto;
+}
+.app-shell.nav-collapsed .bx-nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+  border-radius: 999px;
+  background: var(--fx-accent);
+  color: #0e1e17;
+  font-weight: 700;
+}
+html[data-theme="light"] .app-shell.nav-collapsed .bx-nav-badge {
+  background: #182230;
+  color: #ffffff;
+}
+.app-shell.nav-collapsed .bx-sidebar-foot {
+  padding: 10px 8px;
+  display: flex;
+  justify-content: center;
+}
+.app-shell.nav-collapsed .bx-map-shortcut {
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 10px;
+}
+/* Bitrix24-inspired unified pill sub-navbar (both Dark & Light templates!) */
+.fx-topbar {
+  height: 52px;
+  background: var(--fx-surface);
+  border-bottom: 1px solid var(--fx-border);
+}
+html[data-theme="dark"] .fx-topbar {
+  background: #1e2227;
+  border-bottom-color: #2c3138;
+}
+.fx-subnav {
+  height: 46px;
+  background: var(--fx-surface);
+  border-bottom: 1px solid var(--fx-border);
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+html[data-theme="dark"] .fx-subnav {
+  background: #212529;
+  border-bottom-color: #2f343a;
+}
+.fx-subnav-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  padding: 3px 0;
+}
+.fx-subtab {
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fx-muted);
+  background: transparent;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.fx-subtab:hover {
+  color: var(--fx-text);
+  background: var(--fx-surface-3);
+}
+.fx-subtab.active {
+  border-bottom: 1px solid transparent;
+  color: #112138;
+  background: #eef3f8;
+  border-color: #d6e0ea;
+  font-weight: 600;
+}
+html[data-theme="dark"] .fx-subtab {
+  color: #a8b0ba;
+}
+html[data-theme="dark"] .fx-subtab:hover {
+  color: #eff2f5;
+  background: #2a2f35;
+}
+html[data-theme="dark"] .fx-subtab.active {
+  color: #eff2f5;
+  background: rgba(66, 184, 131, 0.16);
+  border-color: rgba(66, 184, 131, 0.34);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bx-sidebar, .bx-nav-item, .fx-subtab { transition: none !important; }
+}
