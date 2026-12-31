@@ -26,7 +26,8 @@ from src.services.scraper import normalize_and_validate_url
 
 logger = get_logger("inventory_sync")
 
-_CRED_FILE = "channel_credentials.json"
+_CRED_FILE = os.path.join("logs", "channel_credentials.json")
+_LEGACY_CRED_FILE = "channel_credentials.json"
 
 
 def _cred_path() -> str:
@@ -37,7 +38,11 @@ def load_channel_credentials() -> dict[str, dict]:
   """Load gitignored channel API credentials from logs/channel_credentials.json."""
   path = _cred_path()
   if not os.path.isfile(path):
-    return {}
+    legacy = get_data_path(_LEGACY_CRED_FILE)
+    if os.path.isfile(legacy):
+      path = legacy
+    else:
+      return {}
   try:
     with open(path, "r", encoding="utf-8") as f:
       data = json.load(f)
@@ -377,18 +382,24 @@ def check_website_channel(db, channel: dict) -> tuple[bool, str, dict]:
   try:
     t0 = time.perf_counter()
     resp = requests.get(safe_url, headers={"User-Agent": "Findix24-ChannelCheck/1.0"}, timeout=10)
+    if not normalize_and_validate_url(resp.url):
+      msg = "Connection redirected to a disallowed non-public or unsafe URL."
+      db.update_sales_channel_sync_status(cslug, msg)
+      return False, msg, {}
     ms = int(round((time.perf_counter() - t0) * 1000))
     from src.services.traffic_engine import traffic_engine
     cms = traffic_engine.detect_cms(resp.text, dict(resp.headers))
     woo_products = None
     if ctype == "woocommerce" or "WooCommerce" in " ".join(cms.get("technologies") or []):
       base_root = f"{urllib.parse.urlparse(resp.url).scheme}://{urllib.parse.urlparse(resp.url).netloc}"
-      try:
-        wr = requests.get(f"{base_root}/wp-json/wc/store/v1/products?per_page=10", headers={"User-Agent": "Findix24/3.4"}, timeout=6)
-        if wr.status_code == 200 and isinstance(wr.json(), list):
-          woo_products = len(wr.json())
-      except Exception:
-        pass
+      woo_url = f"{base_root}/wp-json/wc/store/v1/products?per_page=10"
+      if normalize_and_validate_url(woo_url):
+        try:
+          wr = requests.get(woo_url, headers={"User-Agent": "Findix24/3.4"}, timeout=6)
+          if normalize_and_validate_url(wr.url) and wr.status_code == 200 and isinstance(wr.json(), list):
+            woo_products = len(wr.json())
+        except Exception:
+          pass
     ok = resp.status_code < 400
     msg = (
       f"Connected to {urllib.parse.urlparse(resp.url).netloc} (HTTP {resp.status_code}, {ms} ms, Stack: {cms['cms']})"

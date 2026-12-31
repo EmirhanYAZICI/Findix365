@@ -9,6 +9,7 @@ Centralized logging configuration.
 import logging
 from logging.handlers import RotatingFileHandler
 import os
+import sys
 
 from src.core.paths import get_data_path
 
@@ -27,6 +28,14 @@ _NOISY_LOGGERS = (
 )
 
 _configured = False
+
+
+def _pick_console_stream():
+  """Return a writable console stream, or None in windowed PyInstaller builds."""
+  for candidate in (sys.stderr, sys.stdout):
+    if candidate is not None and hasattr(candidate, "write"):
+      return candidate
+  return None
 
 
 def get_logger(name: str) -> logging.Logger:
@@ -48,17 +57,18 @@ def get_logger(name: str) -> logging.Logger:
       "%(asctime)s [%(levelname)-8s] %(name)s: %(message)s",
       datefmt="%Y-%m-%d %H:%M:%S",
     ))
-
-    env_lvl = os.getenv("LOG_LEVEL", "WARNING").strip().upper()
-    console_level = getattr(logging, env_lvl, logging.WARNING)
-    ch = logging.StreamHandler()
-    ch.setLevel(console_level)
-    ch.setFormatter(logging.Formatter(
-      "[%(levelname)s] %(name)s: %(message)s"
-    ))
-
     root.addHandler(fh)
-    root.addHandler(ch)
+
+    stream = _pick_console_stream()
+    if stream is not None:
+      env_lvl = os.getenv("LOG_LEVEL", "WARNING").strip().upper()
+      console_level = getattr(logging, env_lvl, logging.WARNING)
+      ch = logging.StreamHandler(stream)
+      ch.setLevel(console_level)
+      ch.setFormatter(logging.Formatter(
+        "[%(levelname)s] %(name)s: %(message)s"
+      ))
+      root.addHandler(ch)
 
     for noisy in _NOISY_LOGGERS:
       logging.getLogger(noisy).setLevel(logging.WARNING)
