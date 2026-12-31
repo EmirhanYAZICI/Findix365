@@ -255,6 +255,24 @@ class Database:
           cursor.execute("ALTER TABLE tasks ADD COLUMN pos_y REAL")
         if "node_color" not in task_cols:
           cursor.execute("ALTER TABLE tasks ADD COLUMN node_color TEXT DEFAULT ''")
+        if "start_time" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN start_time TEXT DEFAULT ''")
+        if "end_time" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN end_time TEXT DEFAULT ''")
+        if "activity_type" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN activity_type TEXT DEFAULT 'task'")
+        if "location" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN location TEXT DEFAULT ''")
+        if "meeting_url" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN meeting_url TEXT DEFAULT ''")
+        if "participants" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN participants TEXT DEFAULT ''")
+        if "reminder_minutes" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN reminder_minutes INTEGER DEFAULT 0")
+        if "reminder_fired" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN reminder_fired INTEGER DEFAULT 0")
+        if "recurrence" not in task_cols:
+          cursor.execute("ALTER TABLE tasks ADD COLUMN recurrence TEXT DEFAULT 'none'")
 
         cursor.execute('''
           CREATE TABLE IF NOT EXISTS task_links (
@@ -1042,11 +1060,25 @@ class Database:
     pos_x: float | None = None,
     pos_y: float | None = None,
     node_color: str = "",
+    start_time: str = "",
+    end_time: str = "",
+    activity_type: str = "task",
+    location: str = "",
+    meeting_url: str = "",
+    participants: str = "",
+    reminder_minutes: int = 0,
+    recurrence: str = "none",
   ) -> int | None:
     clean_title = (title or "").strip()
     if not clean_title:
       return None
     prio = priority if priority in ("Low", "Normal", "High") else "Normal"
+    act = activity_type if activity_type in ("task", "call", "meeting", "email", "visit", "whatsapp") else "task"
+    rec = recurrence if recurrence in ("none", "daily", "weekly", "monthly") else "none"
+    try:
+      rem_min = max(0, min(10080, int(reminder_minutes or 0)))
+    except (TypeError, ValueError):
+      rem_min = 0
     px = float(pos_x) if pos_x is not None else None
     py = float(pos_y) if pos_y is not None else None
     try:
@@ -1055,9 +1087,11 @@ class Database:
           '''
           INSERT INTO tasks (
             title, company, due_date, priority, status, note, owner_user,
-            group_name, lead_name, pos_x, pos_y, node_color
+            group_name, lead_name, pos_x, pos_y, node_color,
+            start_time, end_time, activity_type, location, meeting_url,
+            participants, reminder_minutes, reminder_fired, recurrence
           )
-          VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
           ''',
           (
             clean_title,
@@ -1071,6 +1105,14 @@ class Database:
             px,
             py,
             (node_color or "").strip()[:24],
+            (start_time or "").strip()[:8],
+            (end_time or "").strip()[:8],
+            act,
+            (location or "").strip()[:240],
+            (meeting_url or "").strip()[:360],
+            (participants or "").strip()[:360],
+            rem_min,
+            rec,
           ),
         )
         conn.commit()
@@ -1093,9 +1135,19 @@ class Database:
       "pos_x",
       "pos_y",
       "node_color",
+      "start_time",
+      "end_time",
+      "activity_type",
+      "location",
+      "meeting_url",
+      "participants",
+      "reminder_minutes",
+      "reminder_fired",
+      "recurrence",
     }
     sets: list[str] = []
     params: list = []
+    reset_alarm = False
     for k, v in fields.items():
       if k not in allowed or v is None:
         continue
@@ -1105,6 +1157,20 @@ class Database:
       elif k == "status":
         val = str(v).strip()
         val = val if val in ("Pending", "In Progress", "Completed") else "Pending"
+      elif k == "activity_type":
+        val = str(v).strip()
+        val = val if val in ("task", "call", "meeting", "email", "visit", "whatsapp") else "task"
+      elif k == "recurrence":
+        val = str(v).strip()
+        val = val if val in ("none", "daily", "weekly", "monthly") else "none"
+      elif k == "reminder_minutes":
+        try:
+          val = max(0, min(10080, int(v)))
+        except (TypeError, ValueError):
+          continue
+        reset_alarm = True
+      elif k == "reminder_fired":
+        val = 1 if int(bool(v)) else 0
       elif k in ("pos_x", "pos_y"):
         try:
           val = float(v)
@@ -1116,8 +1182,18 @@ class Database:
           continue
         if k == "node_color":
           val = val[:24]
+        elif k in ("start_time", "end_time"):
+          val = val[:8]
+        elif k == "location":
+          val = val[:240]
+        elif k in ("meeting_url", "participants"):
+          val = val[:360]
+        if k in ("due_date", "start_time"):
+          reset_alarm = True
       sets.append(f"{k}=?")
       params.append(val)
+    if reset_alarm and "reminder_fired" not in fields:
+      sets.append("reminder_fired=0")
     if not sets:
       return False
     params.append(int(task_id))
@@ -1129,6 +1205,87 @@ class Database:
     except Exception as exc:
       logger.error("Task update error: %s", exc)
       return False
+
+  def get_due_reminders(self, now_dt=None) -> list[dict]:
+    """Return pending tasks whose scheduled alarm window has arrived (local time)."""
+    import datetime as _dt
+    now = now_dt or _dt.datetime.now()
+    due_rows: list[dict] = []
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute(
+          "SELECT * FROM tasks WHERE status != 'Completed' AND reminder_minutes > 0 AND reminder_fired = 0 AND due_date != ''"
+        ).fetchall()
+      for r in rows:
+        item = dict(r)
+        raw_d = str(item.get("due_date") or "").strip()[:10]
+        raw_t = str(item.get("start_time") or "").strip()[:5] or "09:00"
+        try:
+          event_dt = _dt.datetime.strptime(f"{raw_d} {raw_t}", "%Y-%m-%d %H:%M")
+        except ValueError:
+          continue
+        rem_min = int(item.get("reminder_minutes") or 0)
+        trigger_dt = event_dt - _dt.timedelta(minutes=rem_min)
+        # Fire if trigger has arrived and event is not older than 7 days
+        if trigger_dt <= now and (now - event_dt).days <= 7:
+          item["trigger_at"] = trigger_dt.strftime("%Y-%m-%d %H:%M")
+          due_rows.append(item)
+      return due_rows
+    except Exception as exc:
+      logger.error("Get due reminders error: %s", exc)
+      return []
+
+  def mark_reminder_fired(self, task_id: int) -> bool:
+    return self.update_task(int(task_id), reminder_fired=1)
+
+  def advance_recurring_task(self, task_id: int) -> int | None:
+    """When a recurring task is completed, schedule its next occurrence automatically."""
+    import calendar as _cal
+    import datetime as _dt
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT * FROM tasks WHERE id=?", (int(task_id),)).fetchone()
+      if not row:
+        return None
+      t = dict(row)
+      rec = str(t.get("recurrence") or "none").strip()
+      raw_d = str(t.get("due_date") or "").strip()[:10]
+      if rec not in ("daily", "weekly", "monthly") or not raw_d:
+        return None
+      try:
+        base = _dt.date.fromisoformat(raw_d)
+      except ValueError:
+        return None
+      if rec == "daily":
+        nxt = base + _dt.timedelta(days=1)
+      elif rec == "weekly":
+        nxt = base + _dt.timedelta(days=7)
+      else:
+        y = base.year + (1 if base.month == 12 else 0)
+        m = 1 if base.month == 12 else base.month + 1
+        d = min(base.day, _cal.monthrange(y, m)[1])
+        nxt = _dt.date(y, m, d)
+      return self.add_task(
+        title=t.get("title") or "",
+        company=t.get("company") or "",
+        due_date=nxt.isoformat(),
+        priority=t.get("priority") or "Normal",
+        note=t.get("note") or "",
+        owner_user=t.get("owner_user") or "",
+        group_name=t.get("group_name") or "",
+        lead_name=t.get("lead_name") or "",
+        start_time=t.get("start_time") or "",
+        end_time=t.get("end_time") or "",
+        activity_type=t.get("activity_type") or "task",
+        location=t.get("location") or "",
+        meeting_url=t.get("meeting_url") or "",
+        participants=t.get("participants") or "",
+        reminder_minutes=int(t.get("reminder_minutes") or 0),
+        recurrence=rec,
+      )
+    except Exception as exc:
+      logger.error("Advance recurring task error: %s", exc)
+      return None
 
   def save_task_positions(self, positions: list[dict]) -> int:
     if not positions:
