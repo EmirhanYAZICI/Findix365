@@ -378,6 +378,18 @@ def get_integrations_catalog() -> dict:
     }
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Block HTTP redirects pointing to loopback, private, link-local, or non-HTTP(S) targets."""
+
+    max_redirections = 3
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        safe_next = normalize_and_validate_url(newurl)
+        if not safe_next:
+            raise urllib.error.URLError("Unsafe redirect target blocked by SSRF policy.")
+        return super().redirect_request(req, fp, code, msg, headers, safe_next)
+
+
 def send_webhook_test(url: str, message: str = "Findix 24 webhook connectivity check.", timeout: int = 8) -> tuple[bool, str, int]:
     """Send an SSRF-guarded JSON POST payload to a Slack/Teams/generic webhook URL."""
     safe_url = normalize_and_validate_url(url)
@@ -400,8 +412,9 @@ def send_webhook_test(url: str, message: str = "Findix 24 webhook connectivity c
             "User-Agent": "Findix24/3.2",
         },
     )
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             status = int(getattr(resp, "status", 200))
             return (200 <= status < 300), f"Webhook responded with HTTP {status}.", status
     except urllib.error.HTTPError as exc:

@@ -306,7 +306,7 @@
   async function apiGet(url) {
     const res = await fetch(url, { cache: "no-store" });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
     return data;
   }
 
@@ -317,7 +317,7 @@
       body: JSON.stringify(body || {}),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
     return data;
   }
 
