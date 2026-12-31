@@ -20,6 +20,30 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Local--First-0f172a.svg" alt="Local-First Desktop" />
 </p>
 
+<p align="center">
+  <a href="https://github.com/EmirhanYAZICI/Findix365/releases/latest/download/Findix365.exe">
+    <img src="https://img.shields.io/badge/Download%20Windows%20EXE-Latest%20Release-0166f7?style=for-the-badge&amp;logo=windows" alt="Download Latest Findix365.exe" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/EmirhanYAZICI/Findix365/releases/latest">
+    <img src="https://img.shields.io/badge/Release%20Notes%20%26%20SHA--256-GitHub%20Releases-020d32?style=for-the-badge" alt="Latest Release Notes" />
+  </a>
+</p>
+
+---
+
+## Quick Start — Windows EXE (No Python Required)
+
+1. **Download:** Grab **[`Findix365.exe`](https://github.com/EmirhanYAZICI/Findix365/releases/latest/download/Findix365.exe)** (and optional [`SHA256SUMS.txt`](https://github.com/EmirhanYAZICI/Findix365/releases/latest/download/SHA256SUMS.txt)) from the [Latest Release](https://github.com/EmirhanYAZICI/Findix365/releases/latest).
+2. **Place in its own folder:** Put `Findix365.exe` inside a dedicated folder (for example, `C:\Findix365\` or `Desktop\Findix365\`). On first launch, it creates its local SQLite database and settings right next to the EXE.
+3. **Run & Verify:** Double-click `Findix365.exe`. If Windows SmartScreen warns about an unsigned open-source binary, choose **More info -> Run anyway**. You can verify file integrity anytime in PowerShell:
+
+```powershell
+Get-FileHash .\Findix365.exe -Algorithm SHA256
+```
+
+> **Safe Upgrades:** Replacing only `Findix365.exe` with a newer release keeps your `.env`, `profiles.json`, `api_config.json`, `logs/channel_credentials.json`, and `logs/crm_database.db` untouched.
+
 ---
 
 ## 1. Project Overview
@@ -115,6 +139,10 @@ Small and growing businesses frequently juggle spreadsheets for leads, separate 
   7. Tranco Top 1M research ranking lookup
   8. `crt.sh` Certificate Transparency subdomain footprint
 - Stores historical snapshots in `seo_site_audits` and highlights score deltas over time.
+
+### Google Search Console Analytics & SEO Keyword Planner
+- **Google Search Console (`SEO & GEO Lab -> Google Search Console`):** Pull live Search Analytics (`Clicks`, `Impressions`, `CTR`, `Position`) via OAuth 2.0 Bearer token (`webmasters.readonly`), or import official Search Console CSV exports (English or Turkish headers) directly into SQLite (`gsc_snapshots`). Renders KPI cards, dual-axis SVG Clicks/Impressions area charts, filterable `Queries / Pages / Countries / Devices` tables, and CSV export.
+- **Keyword & Trend Planner (`SEO & GEO Lab -> Anahtar Kelime Planlayıcı`):** Expands seed terms via real Google Autocomplete suggestions (`TR/EN/DE/FR/GB/AE`), fetches 12-month relative trend curves and rising queries via `pytrends` (graceful fallback on `429` rate limits), classifies search intent (`Transactional`, `Commercial`, `Informational`), suggests content angles, saves plans in SQLite (`keyword_plans`), and exports CSV. *No synthetic search volumes are fabricated.*
 
 ---
 
