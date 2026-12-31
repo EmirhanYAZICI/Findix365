@@ -334,17 +334,32 @@
     return raw.startsWith("http") ? raw : `https://${raw}`;
   }
 
+  const STAGE_TR = {
+    "New": "Yeni",
+    "Interested": "İlgili",
+    "In Discussion": "Görüşmede",
+    "Proposal Sent": "Teklif Gönderildi",
+    "Follow-Up": "Takip",
+    "Won": "Kazanıldı",
+    "Lost": "Kaybedildi",
+  };
+  function stageLabel(stage) {
+    const s = stage || "New";
+    return currentLang() === "tr" ? (STAGE_TR[s] || s) : s;
+  }
+
   function scoreBadge(score) {
     const n = Number(score || 0);
-    if (n >= 70) return `<span class="badge badge-hot">Hot (${n})</span>`;
-    if (n >= 40) return `<span class="badge badge-info">Warm (${n})</span>`;
-    return `<span class="badge badge-muted">Cold (${n})</span>`;
+    const isTr = currentLang() === "tr";
+    if (n >= 70) return `<span class="badge badge-hot">${isTr ? "Sıcak" : "Hot"} (${n})</span>`;
+    if (n >= 40) return `<span class="badge badge-info">${isTr ? "Ilık" : "Warm"} (${n})</span>`;
+    return `<span class="badge badge-muted">${isTr ? "Soğuk" : "Cold"} (${n})</span>`;
   }
 
   function stageBadge(stage) {
     const colors = (state.bootstrap && state.bootstrap.stage_colors) || {};
     const color = colors[stage] || "#6b7d96";
-    return `<span class="badge" style="color:${color}">${esc(stage || "New")}</span>`;
+    return `<span class="badge" style="color:${color}">${esc(stageLabel(stage))}</span>`;
   }
 
   function filteredLeads() {
@@ -824,7 +839,7 @@
               <span class="bulk-bar-info">${selCount} ${esc(tr("crm_selected_suffix", "lead(s) selected"))}</span>
               <div class="toolbar-row">
                 <select id="bulkTargetStage">
-                  ${(bs.stages || []).map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}
+                  ${(bs.stages || []).map((s) => `<option value="${esc(s)}">${esc(stageLabel(s))}</option>`).join("")}
                 </select>
                 <button id="bulkMoveBtn" class="btn btn-primary btn-sm" type="button">${esc(tr("crm_move_stage", "Move Stage"))}</button>
                 <button id="bulkEnqueueBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("crm_enqueue_mail", "Enqueue Mail"))}</button>
@@ -854,7 +869,7 @@
               const totalValue = items.reduce((acc, row) => acc + (Number(row.estimated_value) || 0), 0);
               return `<div class="kanban-col" data-drop-stage="${esc(st)}">
                 <div class="kanban-col-head-bx" style="background:${color}">
-                  <span class="kanban-stage-title">${esc(st)}</span>
+                  <span class="kanban-stage-title">${esc(stageLabel(st))}</span>
                   <span class="kanban-count">${items.length}</span>
                 </div>
                 <div class="kanban-stage-meta">
@@ -1081,7 +1096,7 @@
     $("drawerStageBar").innerHTML = (state.bootstrap.stages || [])
       .map(
         (st) =>
-          `<button type="button" class="stage-pill ${(lead.stage || "New") === st ? "active" : ""}" data-dstage="${esc(st)}">${esc(st)}</button>`
+          `<button type="button" class="stage-pill ${(lead.stage || "New") === st ? "active" : ""}" data-dstage="${esc(st)}">${esc(stageLabel(st))}</button>`
       )
       .join("");
     $("drawerStageBar").querySelectorAll("[data-dstage]").forEach((btn) => {
@@ -1097,28 +1112,29 @@
       timeline = tl.timeline || [];
     } catch (_) {}
 
+    const isTr = currentLang() === "tr";
     $("drawerBody").innerHTML = `
       <div class="form-grid">
-        <label>Email<input id="drEmail" type="email" value="${esc(lead.email || "")}" /></label>
-        <label>Phone<input id="drPhone" type="text" value="${esc(lead.phone || "")}" /></label>
-        <label>Website<input id="drWeb" type="text" value="${esc(lead.website || "")}" /></label>
-        <label>Address<input id="drAddr" type="text" value="${esc(lead.address || "")}" /></label>
-        <label>Est. Value (USD)<input id="drValue" type="number" min="0" step="100" value="${esc(lead.estimated_value || 0)}" /></label>
-        <label>Tags<input id="drTags" type="text" value="${esc(lead.tags || "")}" placeholder="vip, commercial" /></label>
+        <label>${isTr ? "E-posta" : "Email"}<input id="drEmail" type="email" value="${esc(lead.email || "")}" /></label>
+        <label>${isTr ? "Telefon" : "Phone"}<input id="drPhone" type="text" value="${esc(lead.phone || "")}" /></label>
+        <label>${isTr ? "Web Sitesi" : "Website"}<input id="drWeb" type="text" value="${esc(lead.website || "")}" /></label>
+        <label>${isTr ? "Adres" : "Address"}<input id="drAddr" type="text" value="${esc(lead.address || "")}" /></label>
+        <label>${isTr ? "Tahmini Değer (₺)" : "Est. Value"}<input id="drValue" type="number" min="0" step="100" value="${esc(lead.estimated_value || 0)}" /></label>
+        <label>${isTr ? "Etiketler" : "Tags"}<input id="drTags" type="text" value="${esc(lead.tags || "")}" placeholder="${isTr ? "vip, kurumsal" : "vip, commercial"}" /></label>
       </div>
       <label class="full-label">
-        Account Notes
+        ${isTr ? "Müşteri Notları" : "Account Notes"}
         <textarea id="drNotes" rows="3">${esc(lead.notes || "")}</textarea>
       </label>
       <div class="toolbar-row" style="margin:12px 0">
-        <button id="drSaveBtn" class="btn btn-primary btn-sm" type="button">Save Changes</button>
-        <button id="drAssignTeamBtn" class="btn btn-teal btn-sm" type="button">Assign in Team Chat</button>
-        <button id="drWaBtn" class="btn btn-success btn-sm" type="button">WhatsApp Link</button>
-        <button id="drFocusMapBtn" class="btn btn-secondary btn-sm" type="button">Locate on Map</button>
-        <button id="drDelBtn" class="btn btn-danger btn-sm" type="button">Delete</button>
+        <button id="drSaveBtn" class="btn btn-primary btn-sm" type="button">${isTr ? "Kaydet" : "Save Changes"}</button>
+        <button id="drAssignTeamBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "Ekip Sohbetinde Ata" : "Assign in Team Chat"}</button>
+        <button id="drWaBtn" class="btn btn-success btn-sm" type="button">${isTr ? "WhatsApp Mesajı" : "WhatsApp Link"}</button>
+        <button id="drFocusMapBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Haritada Göster" : "Locate on Map"}</button>
+        <button id="drDelBtn" class="btn btn-danger btn-sm" type="button">${isTr ? "Sil" : "Delete"}</button>
       </div>
       <div class="card card-subtle" style="margin-top:12px">
-        <h4 class="card-title" style="margin-bottom:8px">Activity Timeline</h4>
+        <h4 class="card-title" style="margin-bottom:8px">${isTr ? "Etkinlik Geçmişi" : "Activity Timeline"}</h4>
         ${
           timeline.length
             ? timeline
@@ -1129,7 +1145,7 @@
                   </div>`
                 )
                 .join("")
-            : `<p class="approval-meta">No timeline events recorded yet.</p>`
+            : `<p class="approval-meta">${isTr ? "Henüz etkinlik kaydı yok." : "No timeline events recorded yet."}</p>`
         }
       </div>
     `;
@@ -2100,29 +2116,32 @@
 
   // ── 4. Tasks ────────────────────────────────────────────────
   function renderTasks(root) {
+    const isTr = currentLang() === "tr";
     const tasks = state.bootstrap.tasks || [];
+    const stLbl = (s) => (isTr ? ({ Pending: "Bekliyor", "In Progress": "Devam Ediyor", Completed: "Tamamlandı" }[s] || s) : s);
+    const prLbl = (p) => (isTr ? ({ Normal: "Normal", High: "Yüksek", Low: "Düşük" }[p] || p) : p);
     root.innerHTML = `
       <div class="grid-split">
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Create Follow-Up Task</h3></div>
+          <div class="card-head"><h3 class="card-title">${isTr ? "Takip Görevi Oluştur" : "Create Follow-Up Task"}</h3></div>
           <div class="form-grid">
-            <label>Task Title *<input id="tkTitle" type="text" placeholder="Send commercial proposal deck" /></label>
-            <label>Account / Company<input id="tkCompany" type="text" placeholder="Acme Architecture LLC" /></label>
-            <label>Due Date<input id="tkDue" type="date" /></label>
-            <label>Priority
+            <label>${isTr ? "Görev Başlığı *" : "Task Title *"}<input id="tkTitle" type="text" placeholder="${isTr ? "Teklif sunumunu gönder" : "Send commercial proposal deck"}" /></label>
+            <label>${isTr ? "Müşteri / Firma" : "Account / Company"}<input id="tkCompany" type="text" placeholder="${isTr ? "Örnek Mimarlık Ltd." : "Example Architecture LLC"}" /></label>
+            <label>${isTr ? "Bitiş Tarihi" : "Due Date"}<input id="tkDue" type="date" /></label>
+            <label>${isTr ? "Öncelik" : "Priority"}
               <select id="tkPrio">
-                <option value="Normal">Normal</option>
-                <option value="High">High</option>
-                <option value="Low">Low</option>
+                <option value="Normal">${isTr ? "Normal" : "Normal"}</option>
+                <option value="High">${isTr ? "Yüksek" : "High"}</option>
+                <option value="Low">${isTr ? "Düşük" : "Low"}</option>
               </select>
             </label>
           </div>
-          <label class="full-label">Notes<textarea id="tkNote" rows="2" placeholder="Optional context..."></textarea></label>
-          <button id="tkAddBtn" class="btn btn-primary" style="margin-top:10px" type="button">Add Task</button>
+          <label class="full-label">${isTr ? "Notlar" : "Notes"}<textarea id="tkNote" rows="2" placeholder="${isTr ? "İsteğe bağlı açıklama..." : "Optional context..."}"></textarea></label>
+          <button id="tkAddBtn" class="btn btn-primary" style="margin-top:10px" type="button">${isTr ? "Görev Ekle" : "Add Task"}</button>
         </div>
 
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Task Board (${tasks.length})</h3></div>
+          <div class="card-head"><h3 class="card-title">${isTr ? "Görev Panosu" : "Task Board"} (${tasks.length})</h3></div>
           <div class="rec-list">
             ${
               tasks
@@ -2130,19 +2149,19 @@
                   (t) => `<div class="approval-item">
                     <div>
                       <div class="approval-title">${esc(t.title)}</div>
-                      <div class="approval-meta">${esc(t.company || "General")} ${t.due_date ? "- Due " + esc(t.due_date) : ""} | Priority: ${esc(t.priority)}</div>
+                      <div class="approval-meta">${esc(t.company || (isTr ? "Genel" : "General"))} ${t.due_date ? (isTr ? "- Son: " : "- Due ") + esc(t.due_date) : ""} | ${isTr ? "Öncelik:" : "Priority:"} ${esc(prLbl(t.priority))}${t.owner_user ? " | @" + esc(t.owner_user) : ""}</div>
                     </div>
                     <div class="toolbar-row">
                       <select class="tk-status-sel" data-tid="${t.id}">
                         ${["Pending", "In Progress", "Completed"]
-                          .map((st) => `<option value="${st}" ${t.status === st ? "selected" : ""}>${st}</option>`)
+                          .map((st) => `<option value="${st}" ${t.status === st ? "selected" : ""}>${esc(stLbl(st))}</option>`)
                           .join("")}
                       </select>
-                      <button type="button" class="btn btn-danger btn-sm tk-del-btn" data-tid="${t.id}">Del</button>
+                      <button type="button" class="btn btn-danger btn-sm tk-del-btn" data-tid="${t.id}">${isTr ? "Sil" : "Del"}</button>
                     </div>
                   </div>`
                 )
-                .join("") || `<div class="empty-box">No tasks created yet.</div>`
+                .join("") || `<div class="empty-box">${isTr ? "Henüz görev oluşturulmadı." : "No tasks created yet."}</div>`
             }
           </div>
         </div>
@@ -2160,7 +2179,7 @@
         });
         state.bootstrap.tasks = res.tasks;
         state.bootstrap.open_task_count = res.open_count;
-        showToast("Task added.");
+        showToast(isTr ? "Görev eklendi." : "Task added.", "success");
         updateChrome();
         renderTasks(root);
       } catch (e) {
@@ -2169,10 +2188,15 @@
     };
     root.querySelectorAll(".tk-status-sel").forEach((s) => {
       s.onchange = async () => {
-        const res = await apiPost("/api/tasks/status", { id: Number(s.dataset.tid), status: s.value });
-        state.bootstrap.tasks = res.tasks;
-        state.bootstrap.open_task_count = res.open_count;
-        updateChrome();
+        try {
+          const res = await apiPost("/api/tasks/status", { id: Number(s.dataset.tid), status: s.value });
+          state.bootstrap.tasks = res.tasks;
+          state.bootstrap.open_task_count = res.open_count;
+          updateChrome();
+          renderTasks(root);
+        } catch (e) {
+          showToast(e.message, true);
+        }
       };
     });
     root.querySelectorAll(".tk-del-btn").forEach((b) => {
@@ -2390,7 +2414,7 @@
           <div class="toolbar-row">
             <select id="mapStageSel" aria-label="${isTr ? "Aşamaya göre filtrele" : "Filter map pins by stage"}">
               <option value="All">${esc(tr("map_all_stages", "All Stages"))}</option>
-              ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.mapStageFilter === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
+              ${(bs.stages || []).map((s) => `<option value="${esc(s)}" ${state.mapStageFilter === s ? "selected" : ""}>${esc(stageLabel(s))}</option>`).join("")}
             </select>
             <select id="mapFocusSel">
               <option value="">${esc(tr("map_focus_ph", "Select lead to focus..."))}</option>
@@ -2501,62 +2525,63 @@
 
   // ── 7. Mail Studio ──────────────────────────────────────────
   function renderMail(root) {
+    const isTr = currentLang() === "tr";
     const bs = state.bootstrap;
     const prof = activeProfile();
     const tpls = bs.sector_templates || {};
     const firstKey = Object.keys(tpls)[0] || "general";
     const curTpl = tpls[firstKey] || {};
-    const initialBody = formatTemplateBody(curTpl, prof.display_name || "Our Team");
+    const initialBody = formatTemplateBody(curTpl, prof.display_name || (isTr ? "Ekibimiz" : "Our Team"));
 
     root.innerHTML = `
       <div class="grid-split">
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Mail Composer</h3>
-            <span class="badge badge-info">Sender: ${esc(prof.smtp_email || "Configure in Settings")}</span>
+            <h3 class="card-title">${isTr ? "E-posta Editörü" : "Mail Composer"}</h3>
+            <span class="badge badge-info">${isTr ? "Gönderen:" : "Sender:"} ${esc(prof.smtp_email || (isTr ? "Ayarlardan tanımlayın" : "Configure in Settings"))}</span>
           </div>
           <div class="form-grid">
-            <label>Sector Template
+            <label>${isTr ? "Sektör Şablonu" : "Sector Template"}
               <select id="mlSector">
                 ${Object.values(tpls)
                   .map((t) => `<option value="${esc(t.key)}">${esc(t.label)}</option>`)
                   .join("")}
               </select>
             </label>
-            <label>Layout Format
+            <label>${isTr ? "Düzen Formatı" : "Layout Format"}
               <select id="mlFormat">
                 ${(bs.mail_formats || []).map((f) => `<option value="${esc(f)}" ${prof.default_mail_format === f ? "selected" : ""}>${esc(f)}</option>`).join("")}
               </select>
             </label>
           </div>
-          <label class="full-label">Subject Line<input id="mlSubject" type="text" placeholder="Leave blank for rotated spintax subject" /></label>
+          <label class="full-label">${isTr ? "Konu Satırı" : "Subject Line"}<input id="mlSubject" type="text" placeholder="${isTr ? "Otomatik spintax konu için boş bırakın" : "Leave blank for rotated spintax subject"}" /></label>
           <label class="full-label" style="margin-top:8px">
-            Email Body ({business_name} &amp; {option1|option2} supported)
+            ${isTr ? "E-posta İçeriği ({business_name} ve {seçenek1|seçenek2} desteklenir)" : "Email Body ({business_name} & {option1|option2} supported)"}
             <textarea id="mlBody" rows="9">${esc(initialBody)}</textarea>
           </label>
           <div class="toolbar-row" style="margin-top:10px">
-            <label class="check-line"><input id="mlLogo" type="checkbox" checked /> Attach inline logo</label>
-            <label class="check-line"><input id="mlPers" type="checkbox" checked /> Smart greeting</label>
-            <button id="mlSaveTplBtn" class="btn btn-secondary btn-sm" type="button">Save Template</button>
-            <button id="mlResetTplBtn" class="btn btn-secondary btn-sm" type="button">Reset Template</button>
+            <label class="check-line"><input id="mlLogo" type="checkbox" checked /> ${isTr ? "Logo ekle" : "Attach inline logo"}</label>
+            <label class="check-line"><input id="mlPers" type="checkbox" checked /> ${isTr ? "Akıllı hitap" : "Smart greeting"}</label>
+            <button id="mlSaveTplBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Şablonu Kaydet" : "Save Template"}</button>
+            <button id="mlResetTplBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Varsayılana Dön" : "Reset Template"}</button>
           </div>
           <div class="toolbar-row" style="margin-top:12px">
-            <button id="mlPreviewBtn" class="btn btn-primary btn-sm" type="button">Render Preview</button>
-            <button id="mlSpamBtn" class="btn btn-secondary btn-sm" type="button">Spam Risk Check</button>
-            <button id="mlReviseBtn" class="btn btn-secondary btn-sm" type="button">Polish Draft</button>
-            <button id="mlSmtpCheckBtn" class="btn btn-secondary btn-sm" type="button">Test SMTP</button>
-            <button id="mlTestBtn" class="btn btn-teal btn-sm" type="button">Send Test Email</button>
-            <button id="mlEnqueueAllBtn" class="btn btn-success btn-sm" type="button">Enqueue Eligible Leads</button>
+            <button id="mlPreviewBtn" class="btn btn-primary btn-sm" type="button">${isTr ? "Önizleme Oluştur" : "Render Preview"}</button>
+            <button id="mlSpamBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Spam Riski Kontrolü" : "Spam Risk Check"}</button>
+            <button id="mlReviseBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Metni İyileştir" : "Polish Draft"}</button>
+            <button id="mlSmtpCheckBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "SMTP Test" : "Test SMTP"}</button>
+            <button id="mlTestBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "Test Maili Gönder" : "Send Test Email"}</button>
+            <button id="mlEnqueueAllBtn" class="btn btn-success btn-sm" type="button">${isTr ? "Uygun Kayıtları Kuyruğa Al" : "Enqueue Eligible Leads"}</button>
           </div>
           <div id="mlDiagnostics" class="status-note" style="margin-top:10px"></div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Live HTML Preview</h3>
-            <button id="mlDnsBtn" class="btn btn-secondary btn-sm" type="button">Check Domain SPF/DMARC</button>
+            <h3 class="card-title">${isTr ? "Canlı HTML Önizleme" : "Live HTML Preview"}</h3>
+            <button id="mlDnsBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "SPF / DMARC Kontrol" : "Check Domain SPF/DMARC"}</button>
           </div>
-          <iframe id="mlPreviewFrame" class="mail-preview-frame" title="Email HTML preview"></iframe>
+          <iframe id="mlPreviewFrame" class="mail-preview-frame" title="${isTr ? "E-posta HTML önizleme" : "Email HTML preview"}"></iframe>
         </div>
       </div>
     `;
@@ -2707,6 +2732,7 @@
 
   // ── 8. Outbox Queue & IMAP Tracker ──────────────────────────
   function renderQueue(root) {
+    const isTr = currentLang() === "tr";
     const qs = state.bootstrap.queue_status || {};
     const qCounts = qs.counts || {};
     const qCfg = qs.config || {};
@@ -2717,30 +2743,30 @@
     root.innerHTML = `
       <div class="health-strip">
         <div class="health-metrics">
-          <div class="health-metric-item"><strong>${qCounts.pending || 0}</strong> Queued</div>
-          <div class="health-metric-item"><strong>${qCounts.sent || 0}</strong> Sent</div>
-          <div class="health-metric-item"><strong>${qCounts.failed || 0}</strong> Failed</div>
-          <div class="health-metric-item"><strong>${qCounts.bounced || 0}</strong> Bounced</div>
-          <div class="health-metric-item"><strong>${qCounts.sent_today || 0}/${qCfg.daily_limit || 80}</strong> Daily Quota</div>
+          <div class="health-metric-item"><strong>${qCounts.pending || 0}</strong> ${isTr ? "Kuyrukta" : "Queued"}</div>
+          <div class="health-metric-item"><strong>${qCounts.sent || 0}</strong> ${isTr ? "Gönderildi" : "Sent"}</div>
+          <div class="health-metric-item"><strong>${qCounts.failed || 0}</strong> ${isTr ? "Hatalı" : "Failed"}</div>
+          <div class="health-metric-item"><strong>${qCounts.bounced || 0}</strong> ${isTr ? "Geri Dönen" : "Bounced"}</div>
+          <div class="health-metric-item"><strong>${qCounts.sent_today || 0}/${qCfg.daily_limit || 80}</strong> ${isTr ? "Günlük Kota" : "Daily Quota"}</div>
         </div>
         <div class="toolbar-row">
-          <button id="qStartAutoBtn" class="btn btn-primary btn-sm" type="button" ${qState.running ? "disabled" : ""}>Start Auto Drip</button>
-          <button id="qPauseBtn" class="btn btn-secondary btn-sm" type="button" ${qState.running ? "" : "disabled"}>Pause</button>
-          <button id="qSendOneBtn" class="btn btn-teal btn-sm" type="button">Send Next One</button>
-          <button id="qRetryBtn" class="btn btn-secondary btn-sm" type="button">Retry Failed</button>
-          <button id="qClearBtn" class="btn btn-danger btn-sm" type="button">Clear Completed</button>
+          <button id="qStartAutoBtn" class="btn btn-primary btn-sm" type="button" ${qState.running ? "disabled" : ""}>${isTr ? "Oto Gönderim Başlat" : "Start Auto Drip"}</button>
+          <button id="qPauseBtn" class="btn btn-secondary btn-sm" type="button" ${qState.running ? "" : "disabled"}>${isTr ? "Duraklat" : "Pause"}</button>
+          <button id="qSendOneBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "Sıradakini Gönder" : "Send Next One"}</button>
+          <button id="qRetryBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Hatalıları Tekrar Dene" : "Retry Failed"}</button>
+          <button id="qClearBtn" class="btn btn-danger btn-sm" type="button">${isTr ? "Tamamlananları Temizle" : "Clear Completed"}</button>
         </div>
       </div>
 
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Outbox Queue</h3>
-            <a href="/api/mail/queue/eml" class="btn btn-secondary btn-sm">Download Next .EML</a>
+            <h3 class="card-title">${isTr ? "Giden E-posta Kuyruğu" : "Outbox Queue"}</h3>
+            <a href="/api/mail/queue/eml" class="btn btn-secondary btn-sm">${isTr ? "Sıradaki .EML İndir" : "Download Next .EML"}</a>
           </div>
           <div class="table-wrap">
             <table class="bx-table">
-              <thead><tr><th>Business</th><th>Email</th><th>Status</th><th>Detail</th></tr></thead>
+              <thead><tr><th>${esc(tr("th_business", "İşletme"))}</th><th>${esc(tr("th_email", "E-posta"))}</th><th>${isTr ? "Durum" : "Status"}</th><th>${isTr ? "Detay" : "Detail"}</th></tr></thead>
               <tbody>
                 ${items
                   .map(
@@ -2751,7 +2777,7 @@
                       <td class="approval-meta">${esc(it.error_msg || it.scheduled_at || "")}</td>
                     </tr>`
                   )
-                  .join("") || `<tr><td colspan="4">Outbox queue is empty. Enqueue leads from CRM or Mail Studio.</td></tr>`}
+                  .join("") || `<tr><td colspan="4">${isTr ? "Kuyruk boş. CRM veya Mail Stüdyosundan kayıt ekleyebilirsiniz." : "Outbox queue is empty. Enqueue leads from CRM or Mail Studio."}</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -2759,18 +2785,18 @@
 
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">IMAP Reply &amp; Bounce Tracker</h3>
-            <button id="imCheckBtn" class="btn btn-primary btn-sm" type="button">Check Inbox Now</button>
+            <h3 class="card-title">${isTr ? "IMAP Yanıt & Geri Dönüş Takibi" : "IMAP Reply & Bounce Tracker"}</h3>
+            <button id="imCheckBtn" class="btn btn-primary btn-sm" type="button">${isTr ? "Gelen Kutusunu Tara" : "Check Inbox Now"}</button>
           </div>
           <div class="kv-list">
-            <div class="kv-key">Last Poll</div><div class="kv-val">${esc(im.last_check || "Never")}</div>
-            <div class="kv-key">Detected Bounces</div><div class="kv-val">${im.bounces_marked || 0}</div>
-            <div class="kv-key">Detected Replies</div><div class="kv-val">${im.replies_found || 0}</div>
-            <div class="kv-key">Last Summary</div><div class="kv-val">${esc(im.last_summary || "Idle")}</div>
+            <div class="kv-key">${isTr ? "Son Tarama" : "Last Poll"}</div><div class="kv-val">${esc(im.last_check || (isTr ? "Henüz taranmadı" : "Never"))}</div>
+            <div class="kv-key">${isTr ? "Geri Dönen (Bounce)" : "Detected Bounces"}</div><div class="kv-val">${im.bounces_marked || 0}</div>
+            <div class="kv-key">${isTr ? "Bulunan Yanıtlar" : "Detected Replies"}</div><div class="kv-val">${im.replies_found || 0}</div>
+            <div class="kv-key">${isTr ? "Son Durum" : "Last Summary"}</div><div class="kv-val">${esc(im.last_summary === "Idle" && isTr ? "Hazır" : (im.last_summary || (isTr ? "Hazır" : "Idle")))}</div>
           </div>
           <div class="toolbar-row" style="margin-top:12px">
-            <button id="imTestBtn" class="btn btn-secondary btn-sm" type="button">Test IMAP Connection</button>
-            <button id="imToggleBtn" class="btn btn-secondary btn-sm" type="button">${im.auto_polling ? "Disable Auto-Poll" : "Enable Auto-Poll"}</button>
+            <button id="imTestBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "IMAP Bağlantı Testi" : "Test IMAP Connection"}</button>
+            <button id="imToggleBtn" class="btn btn-secondary btn-sm" type="button">${im.auto_polling ? (isTr ? "Oto Taramayı Kapat" : "Disable Auto-Poll") : (isTr ? "Oto Taramayı Aç" : "Enable Auto-Poll")}</button>
           </div>
         </div>
       </div>
@@ -2842,43 +2868,44 @@
 
   // ── 9. SEO & GEO Audit ──────────────────────────────────────
   function renderSeo(root) {
+    const isTr = currentLang() === "tr";
     const defUrl = defaultSiteDomain();
     const s = state.lastSeoData;
     const g = state.lastGeoData;
 
     root.innerHTML = `
       <div class="card" style="margin-bottom:14px">
-        <div class="card-head"><h3 class="card-title">Technical SEO &amp; GEO Readiness Audit</h3></div>
+        <div class="card-head"><h3 class="card-title">${isTr ? "Teknik SEO & GEO Hazırlık Denetimi" : "Technical SEO & GEO Readiness Audit"}</h3></div>
         <div class="toolbar-row">
-          <input id="seoUrlInput" type="url" value="${esc(defUrl)}" style="flex:1;min-width:260px" placeholder="https://company.example" />
-          <button id="seoRunBtn" class="btn btn-primary" type="button">Analyze SEO + GEO</button>
+          <input id="seoUrlInput" type="url" value="${esc(defUrl)}" style="flex:1;min-width:260px" placeholder="https://sirket.com" />
+          <button id="seoRunBtn" class="btn btn-primary" type="button">${isTr ? "SEO + GEO Analiz Et" : "Analyze SEO + GEO"}</button>
         </div>
       </div>
       <div class="grid-2">
         <div class="card">
-          <h4 class="card-title">Technical SEO Signals</h4>
+          <h4 class="card-title">${isTr ? "Teknik SEO Sinyalleri" : "Technical SEO Signals"}</h4>
           ${
             s
               ? `<div class="kv-list" style="margin-top:10px">
-                  <div class="kv-key">Title</div><div class="kv-val">${esc(s.title || "-")}</div>
-                  <div class="kv-key">Trust Score</div><div class="kv-val"><strong>${s.trust_score || 0}/100</strong></div>
-                  <div class="kv-key">Tech Stack</div><div class="kv-val">${esc((s.tech_stack || []).join(", ") || "Standard HTML")}</div>
-                  <div class="kv-key">Headings (H1)</div><div class="kv-val">${esc((s.h1 || []).slice(0, 3).join(" | ") || "-")}</div>
-                  <div class="kv-key">Sector Hint</div><div class="kv-val">${esc(s.sector || "General")}</div>
+                  <div class="kv-key">${isTr ? "Başlık" : "Title"}</div><div class="kv-val">${esc(s.title || "-")}</div>
+                  <div class="kv-key">${isTr ? "Güven Skoru" : "Trust Score"}</div><div class="kv-val"><strong>${s.trust_score || 0}/100</strong></div>
+                  <div class="kv-key">${isTr ? "Altyapı" : "Tech Stack"}</div><div class="kv-val">${esc((s.tech_stack || []).join(", ") || (isTr ? "Standart HTML" : "Standard HTML"))}</div>
+                  <div class="kv-key">${isTr ? "Ana Başlıklar (H1)" : "Headings (H1)"}</div><div class="kv-val">${esc((s.h1 || []).slice(0, 3).join(" | ") || "-")}</div>
+                  <div class="kv-key">${isTr ? "Sektör Tahmini" : "Sector Hint"}</div><div class="kv-val">${esc(s.sector || (isTr ? "Genel" : "General"))}</div>
                 </div>`
-              : `<p class="approval-meta">Run an audit to inspect meta headers, H1 structure, tech stack, and trust score.</p>`
+              : `<p class="approval-meta">${isTr ? "Meta başlıklar, H1 yapısı, altyapı ve güven skorunu görmek için analiz başlatın." : "Run an audit to inspect meta headers, H1 structure, tech stack, and trust score."}</p>`
           }
         </div>
         <div class="card">
-          <h4 class="card-title">AI Search &amp; GEO Readiness</h4>
+          <h4 class="card-title">${isTr ? "Yapay Zeka Aramaları & GEO Uyumu" : "AI Search & GEO Readiness"}</h4>
           ${
             g
               ? `<div class="kv-list" style="margin-top:10px">
-                  <div class="kv-key">GEO Score</div><div class="kv-val"><strong>${g.geo_score ?? 0}/100</strong> (${esc(g.grade || "-")})</div>
-                  <div class="kv-key">Schemas</div><div class="kv-val">${esc((g.schema_types || []).join(", ") || "None detected")}</div>
-                  <div class="kv-key">Recommendations</div><div class="kv-val">${esc((g.recommendations || []).slice(0, 3).join(" | ") || "Clean structure")}</div>
+                  <div class="kv-key">${isTr ? "GEO Skoru" : "GEO Score"}</div><div class="kv-val"><strong>${g.geo_score ?? 0}/100</strong> (${esc(g.grade || "-")})</div>
+                  <div class="kv-key">${isTr ? "Şema Türleri" : "Schemas"}</div><div class="kv-val">${esc((g.schema_types || []).join(", ") || (isTr ? "Tespit edilmedi" : "None detected"))}</div>
+                  <div class="kv-key">${isTr ? "Öneriler" : "Recommendations"}</div><div class="kv-val">${esc((g.recommendations || []).slice(0, 3).join(" | ") || (isTr ? "Temiz yapı" : "Clean structure"))}</div>
                 </div>`
-              : `<p class="approval-meta">Evaluates JSON-LD Schema, llms.txt availability, answer density, and citation structure.</p>`
+              : `<p class="approval-meta">${isTr ? "JSON-LD Şema, llms.txt dosyası ve yapay zeka kaynakça uyumunu ölçer." : "Evaluates JSON-LD Schema, llms.txt availability, answer density, and citation structure."}</p>`
           }
         </div>
       </div>
@@ -2903,37 +2930,38 @@
 
   // ── 10. Company Compare ─────────────────────────────────────
   function renderCompare(root) {
+    const isTr = currentLang() === "tr";
     const c = state.lastCompareData;
     root.innerHTML = `
       <div class="card" style="margin-bottom:14px">
-        <div class="card-head"><h3 class="card-title">Side-by-Side Company Benchmark</h3></div>
+        <div class="card-head"><h3 class="card-title">${isTr ? "Karşılıklı Firma Karşılaştırması" : "Side-by-Side Company Benchmark"}</h3></div>
         <div class="form-grid">
-          <label>Company A URL<input id="cmpUrlA" type="url" value="${esc(defaultSiteDomain())}" /></label>
-          <label>Company B URL<input id="cmpUrlB" type="url" value="https://example.org" /></label>
+          <label>${isTr ? "Firma A Web Sitesi" : "Company A URL"}<input id="cmpUrlA" type="url" value="${esc(defaultSiteDomain())}" /></label>
+          <label>${isTr ? "Firma B Web Sitesi" : "Company B URL"}<input id="cmpUrlB" type="url" value="https://example.org" /></label>
         </div>
         <div class="toolbar-row">
-          <input id="cmpKw" type="text" placeholder="Optional target keyword (e.g. modular office partitions)" style="flex:1" />
-          <button id="cmpRunBtn" class="btn btn-primary" type="button">Compare Websites</button>
+          <input id="cmpKw" type="text" placeholder="${isTr ? "İsteğe bağlı hedef anahtar kelime" : "Optional target keyword"}" style="flex:1" />
+          <button id="cmpRunBtn" class="btn btn-primary" type="button">${isTr ? "Siteleri Karşılaştır" : "Compare Websites"}</button>
         </div>
       </div>
       ${
         c && c.a && c.b
           ? `<div class="compare-hero">
               <div class="card compare-side">
-                <div class="compare-domain">${esc(c.a.domain || "Company A")}</div>
+                <div class="compare-domain">${esc(c.a.domain || (isTr ? "Firma A" : "Company A"))}</div>
                 <div class="compare-score-big">${c.a.overall_score ?? "-"}</div>
               </div>
               <div class="compare-vs">VS</div>
               <div class="card compare-side">
-                <div class="compare-domain">${esc(c.b.domain || "Company B")}</div>
+                <div class="compare-domain">${esc(c.b.domain || (isTr ? "Firma B" : "Company B"))}</div>
                 <div class="compare-score-big">${c.b.overall_score ?? "-"}</div>
               </div>
             </div>
             <div class="card">
-              <h4 class="card-title" style="margin-bottom:10px">Head-to-Head Scorecard: <span class="winner">${esc(c.summary_winner || "Balanced")}</span></h4>
+              <h4 class="card-title" style="margin-bottom:10px">${isTr ? "Karşılaştırma Özeti:" : "Head-to-Head Scorecard:"} <span class="winner">${esc(c.summary_winner || (isTr ? "Dengeli" : "Balanced"))}</span></h4>
               <div class="table-wrap">
                 <table class="bx-table">
-                  <thead><tr><th>Metric</th><th>${esc(c.a.domain)}</th><th>${esc(c.b.domain)}</th><th>Winner</th></tr></thead>
+                  <thead><tr><th>${isTr ? "Ölçüt" : "Metric"}</th><th>${esc(c.a.domain)}</th><th>${esc(c.b.domain)}</th><th>${isTr ? "Öne Çıkan" : "Winner"}</th></tr></thead>
                   <tbody>
                     ${(c.matrix || [])
                       .map(
@@ -2941,7 +2969,7 @@
                           <td><strong>${esc(m.metric)}</strong></td>
                           <td class="${m.winner === "a" ? "win-cell-a" : ""}">${esc(m.a)}</td>
                           <td class="${m.winner === "b" ? "win-cell-b" : ""}">${esc(m.b)}</td>
-                          <td>${esc(m.winner === "a" ? c.a.domain : m.winner === "b" ? c.b.domain : "Tie")}</td>
+                          <td>${esc(m.winner === "a" ? c.a.domain : m.winner === "b" ? c.b.domain : (isTr ? "Eşit" : "Tie"))}</td>
                         </tr>`
                       )
                       .join("")}
@@ -2949,7 +2977,7 @@
                 </table>
               </div>
             </div>`
-          : `<div class="empty-box">${esc((c && c.error) || "Enter two domains to compare authority, speed, GEO readiness, and SEO metadata side-by-side.")}</div>`
+          : `<div class="empty-box">${esc((c && c.error) || (isTr ? "Otorite, hız, GEO uyumu ve SEO meta verilerini yan yana kıyaslamak için iki web sitesi girin." : "Enter two domains to compare authority, speed, GEO readiness, and SEO metadata side-by-side."))}</div>`
       }
     `;
 
@@ -2971,6 +2999,7 @@
 
   // ── 11. Domain & Open-Source People/Authority Intelligence ──
   function renderDomain(root) {
+    const isTr = currentLang() === "tr";
     const d = state.lastDomainData;
     const p = (d && d.people_intel) || state.lastPeopleIntel;
     const tr = (d && d.traffic) || {};
@@ -2981,30 +3010,30 @@
     root.innerHTML = `
       <div class="card" style="margin-bottom:14px">
         <div class="card-head">
-          <h3 class="card-title">Open-Source Domain &amp; People Intelligence</h3>
-          <span class="approval-meta">Zero synthetic estimates — live RDAP, Tranco Top 1M, crt.sh CT logs, CommonCrawl &amp; Schema.org JSON-LD extraction</span>
+          <h3 class="card-title">${isTr ? "Açık Kaynak Alan Adı & Kişi İstihbaratı" : "Open-Source Domain & People Intelligence"}</h3>
+          <span class="approval-meta">${isTr ? "Canlı RDAP, Tranco 1M, crt.sh SSL kayıtları, CommonCrawl ve Schema.org JSON-LD verileri" : "Live RDAP, Tranco Top 1M, crt.sh CT logs, CommonCrawl & Schema.org JSON-LD extraction"}</span>
         </div>
         <div class="toolbar-row">
-          <input id="domUrl" type="url" value="${esc(defaultSiteDomain())}" style="flex:1" />
-          <input id="domKw" type="text" placeholder="SERP keyword (optional)" style="width:240px" />
-          <button id="domRunBtn" class="btn btn-primary" type="button">Inspect Live Open Data</button>
-          <button id="domPeopleBtn" class="btn btn-teal" type="button">Extract People &amp; Contacts</button>
+          <input id="domUrl" type="url" value="${esc(defaultSiteDomain())}" style="flex:1;min-width:220px" />
+          <input id="domKw" type="text" placeholder="${isTr ? "Anahtar kelime (isteğe bağlı)" : "SERP keyword (optional)"}" style="width:240px" />
+          <button id="domRunBtn" class="btn btn-primary" type="button">${isTr ? "Canlı Verileri İncele" : "Inspect Live Open Data"}</button>
+          <button id="domPeopleBtn" class="btn btn-teal" type="button">${isTr ? "Kişi & İletişim Çıkar" : "Extract People & Contacts"}</button>
         </div>
       </div>
       ${
         d
           ? `<div class="kpi-grid">
-              <div class="kpi-card"><div class="kpi-label">Technical Authority</div><div class="kpi-value">${(d.authority && d.authority.da_score) ?? 0}</div><p class="approval-meta">${esc((d.authority && d.authority.level) || "")}</p></div>
-              <div class="kpi-card"><div class="kpi-label">RDAP / Archive Age</div><div class="kpi-value">${(d.age && d.age.age_years) ?? 0} yrs</div><p class="approval-meta">${esc((d.age && d.age.first_seen) || "Unknown")} (${esc((d.age && d.age.source) || "")})</p></div>
-              <div class="kpi-card"><div class="kpi-label">CommonCrawl Blocks</div><div class="kpi-value">${bl.commoncrawl_urls ?? bl.estimated_backlinks ?? 0}</div><p class="approval-meta">CMS: ${esc(tr.cms || "Measured")}</p></div>
-              <div class="kpi-card"><div class="kpi-label">crt.sh Subdomains</div><div class="kpi-value">${bl.ct_subdomains ?? crt.subdomain_count ?? 0}</div><p class="approval-meta">${crt.cert_count || 0} SSL certs indexed</p></div>
-              <div class="kpi-card"><div class="kpi-label">Tranco 1M Rank</div><div class="kpi-value">${tranco.ranked ? "#" + tranco.rank : "Unranked"}</div><p class="approval-meta">Sitemap: ${tr.sitemap_urls || 0} URLs</p></div>
+              <div class="kpi-card"><div class="kpi-label">${isTr ? "Teknik Otorite" : "Technical Authority"}</div><div class="kpi-value">${(d.authority && d.authority.da_score) ?? 0}</div><p class="approval-meta">${esc((d.authority && d.authority.level) || "")}</p></div>
+              <div class="kpi-card"><div class="kpi-label">${isTr ? "Alan Adı Yaşı" : "RDAP / Archive Age"}</div><div class="kpi-value">${(d.age && d.age.age_years) ?? 0} ${isTr ? "yıl" : "yrs"}</div><p class="approval-meta">${esc((d.age && d.age.first_seen) || (isTr ? "Bilinmiyor" : "Unknown"))} (${esc((d.age && d.age.source) || "")})</p></div>
+              <div class="kpi-card"><div class="kpi-label">${isTr ? "CommonCrawl Kayıtları" : "CommonCrawl Blocks"}</div><div class="kpi-value">${bl.commoncrawl_urls ?? bl.estimated_backlinks ?? 0}</div><p class="approval-meta">CMS: ${esc(tr.cms || (isTr ? "Ölçüldü" : "Measured"))}</p></div>
+              <div class="kpi-card"><div class="kpi-label">${isTr ? "crt.sh Alt Alan Adı" : "crt.sh Subdomains"}</div><div class="kpi-value">${bl.ct_subdomains ?? crt.subdomain_count ?? 0}</div><p class="approval-meta">${crt.cert_count || 0} ${isTr ? "SSL sertifikası" : "SSL certs"}</p></div>
+              <div class="kpi-card"><div class="kpi-label">${isTr ? "Tranco 1M Sırası" : "Tranco 1M Rank"}</div><div class="kpi-value">${tranco.ranked ? "#" + tranco.rank : (isTr ? "Sırasız" : "Unranked")}</div><p class="approval-meta">Sitemap: ${tr.sitemap_urls || 0} URL</p></div>
             </div>
             <div class="card" style="margin-bottom:14px">
-              <div class="card-head"><h3 class="card-title">Verified Open-Source Signals</h3></div>
-              <ul class="rec-list">${(bl.sources || []).map((s) => `<li>${esc(s)}</li>`).join("") || `<li>No external signals recorded yet.</li>`}</ul>
+              <div class="card-head"><h3 class="card-title">${isTr ? "Doğrulanmış Açık Kaynak Sinyalleri" : "Verified Open-Source Signals"}</h3></div>
+              <ul class="rec-list">${(bl.sources || []).map((s) => `<li>${esc(s)}</li>`).join("") || `<li>${isTr ? "Henüz dış sinyal kaydedilmedi." : "No external signals recorded yet."}</li>`}</ul>
             </div>`
-          : `<div class="empty-box" style="margin-bottom:14px">Run a live lookup to inspect RDAP registration age, Tranco rank, crt.sh SSL subdomains, CommonCrawl footprint, and verified team contacts.</div>`
+          : `<div class="empty-box" style="margin-bottom:14px">${isTr ? "RDAP kayıt yaşı, Tranco sırası, crt.sh SSL alt alan adları, CommonCrawl verisi ve iletişim kişilerini incelemek için canlı sorgu çalıştırın." : "Run a live lookup to inspect RDAP registration age, Tranco rank, crt.sh SSL subdomains, CommonCrawl footprint, and verified team contacts."}</div>`
       }
       ${
         p && !p.error
@@ -3159,12 +3188,13 @@
 
   // ── 13. AI Site Chat ────────────────────────────────────────
   function renderChat(root) {
+    const isTr = currentLang() === "tr";
     root.innerHTML = `
       <div class="card" style="margin-bottom:14px">
-        <div class="card-head"><h3 class="card-title">AI Website Research Assistant</h3></div>
+        <div class="card-head"><h3 class="card-title">${isTr ? "AI Web Sitesi Araştırma Asistanı" : "AI Website Research Assistant"}</h3></div>
         <div class="toolbar-row">
-          <input id="chUrl" type="url" value="${esc(state.loadedChatUrl || defaultSiteDomain())}" style="flex:1" />
-          <button id="chLoadBtn" class="btn btn-primary" type="button">Load Website Text</button>
+          <input id="chUrl" type="url" value="${esc(state.loadedChatUrl || defaultSiteDomain())}" style="flex:1" placeholder="https://hedeffirma.com" />
+          <button id="chLoadBtn" class="btn btn-primary" type="button">${isTr ? "Site İçeriğini Yükle" : "Load Website Text"}</button>
         </div>
       </div>
       <div class="card">
@@ -3173,16 +3203,16 @@
             .map(
               (m) => `<div class="approval-item">
                 <div>
-                  <div class="approval-meta">${m.role === "user" ? "YOU" : "AI ASSISTANT"}</div>
+                  <div class="approval-meta">${m.role === "user" ? (isTr ? "SİZ" : "YOU") : (isTr ? "AI ASİSTAN" : "AI ASSISTANT")}</div>
                   <div class="timeline-text">${esc(m.content)}</div>
                 </div>
               </div>`
             )
-            .join("") || `<div class="empty-box">Load a target company URL and ask strategic B2B sales or positioning questions.</div>`}
+            .join("") || `<div class="empty-box">${isTr ? "Bir firma adresi yükleyin ve hizmetleri, hedef kitlesi veya satış stratejisi hakkında sorular sorun." : "Load a target company URL and ask strategic B2B sales or positioning questions."}</div>`}
         </div>
         <div class="toolbar-row">
-          <input id="chAskInput" type="text" placeholder="What services does this firm offer and how should we pitch them?" style="flex:1" />
-          <button id="chAskBtn" class="btn btn-teal" type="button">Ask AI</button>
+          <input id="chAskInput" type="text" placeholder="${isTr ? "Bu firma ne hizmet veriyor, nasıl teklif sunmalıyız?" : "What services does this firm offer and how should we pitch them?"}" style="flex:1" />
+          <button id="chAskBtn" class="btn btn-teal" type="button">${isTr ? "AI'a Sor" : "Ask AI"}</button>
         </div>
       </div>
     `;
@@ -3191,12 +3221,14 @@
       try {
         const res = await apiPost("/api/chat/load-site", { url: $("chUrl").value });
         state.loadedChatUrl = res.url;
-        showToast(`Loaded ${res.char_count} characters from ${res.title}`);
+        state.chatHistory = [];
+        showToast(isTr ? `${res.title} sayfasından ${res.char_count} karakter yüklendi.` : `Loaded ${res.char_count} characters from ${res.title}`, "success");
+        renderChat(root);
       } catch (e) {
         showToast(e.message, true);
       }
     };
-    $("chAskBtn").onclick = async () => {
+    const sendAsk = async () => {
       const q = $("chAskInput").value.trim();
       if (!q) return;
       try {
@@ -3210,6 +3242,13 @@
         renderChat(root);
       } catch (e) {
         showToast(e.message, true);
+      }
+    };
+    $("chAskBtn").onclick = sendAsk;
+    $("chAskInput").onkeydown = (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        sendAsk();
       }
     };
   }
