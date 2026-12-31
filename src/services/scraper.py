@@ -90,6 +90,53 @@ def _request_headers() -> dict:
   }
 
 
+_DNS_HOST_SAFETY_CACHE: dict[str, bool] = {}
+
+
+def _is_unsafe_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+  mapped = getattr(ip_obj, "ipv4_mapped", None)
+  target = mapped if mapped is not None else ip_obj
+  return bool(
+    target.is_private
+    or target.is_loopback
+    or target.is_link_local
+    or target.is_reserved
+    or target.is_multicast
+    or target.is_unspecified
+  )
+
+
+def _hostname_resolves_to_unsafe_ip(host: str) -> bool:
+  """Return True if DNS resolves `host` to any loopback/private/link-local/reserved IP."""
+  if host.endswith((".example", ".invalid", ".test")):
+    return False
+  cached = _DNS_HOST_SAFETY_CACHE.get(host)
+  if cached is not None:
+    return cached
+  import socket
+  unsafe = False
+  try:
+    infos = socket.getaddrinfo(host, None)
+    for info in infos:
+      sockaddr = info[4]
+      if not sockaddr:
+        continue
+      raw_ip = str(sockaddr[0]).split("%", 1)[0]
+      try:
+        if _is_unsafe_ip(ipaddress.ip_address(raw_ip)):
+          unsafe = True
+          break
+      except ValueError:
+        continue
+  except (socket.gaierror, OSError):
+    # Offline or unresolvable domains pass syntax validation and fail cleanly at HTTP request time
+    return False
+  if len(_DNS_HOST_SAFETY_CACHE) > 512:
+    _DNS_HOST_SAFETY_CACHE.clear()
+  _DNS_HOST_SAFETY_CACHE[host] = unsafe
+  return unsafe
+
+
 def normalize_and_validate_url(raw_url: str) -> str | None:
   """
   Normalize an external URL and reject loopback, private network,
@@ -111,16 +158,22 @@ def normalize_and_validate_url(raw_url: str) -> str | None:
   if parsed.scheme.lower() not in ("http", "https"):
     return None
 
-  host = (parsed.hostname or "").strip().lower()
-  if not host or host in ("localhost", "0.0.0.0") or host.endswith(".local"):
+  host = (parsed.hostname or "").strip().lower().strip("[]")
+  if (
+    not host
+    or host in ("localhost", "0.0.0.0", "metadata.google.internal")
+    or host.endswith((".local", ".localhost", ".internal"))
+  ):
     return None
 
   try:
     ip = ipaddress.ip_address(host)
-    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+    if _is_unsafe_ip(ip):
       return None
   except ValueError:
     if "." not in host:
+      return None
+    if _hostname_resolves_to_unsafe_ip(host):
       return None
 
   return candidate
@@ -176,32 +229,82 @@ def extract_emails_from_html(html_text: str) -> list[str]:
   return clean
 
 
-def fetch_html_limited(session: requests.Session, url: str, timeout: int = 7) -> str:
-  """Fetch HTML safely while enforcing content type and maximum byte size."""
-  safe_url = normalize_and_validate_url(url)
+class FetchedHtml(str):
+  """String subclass carrying `.text`, `.url`, and `.status_code` for both str and response-style callers."""
+
+  url: str
+  status_code: int
+
+  def __new__(cls, text: str, url: str = "", status_code: int = 0) -> "FetchedHtml":
+    obj = super().__new__(cls, text)
+    obj.url = url
+    obj.status_code = status_code
+    return obj
+
+  @property
+  def text(self) -> str:
+    return str(self)
+
+
+def fetch_html_limited(
+  session_or_url: requests.Session | str,
+  url: str | None = None,
+  timeout: int = 7,
+  max_bytes: int = _MAX_HTML_BYTES,
+) -> FetchedHtml:
+  """
+  Fetch HTML safely while enforcing SSRF checks (pre- and post-redirect),
+  content type, and maximum byte size.
+
+  Supports both `fetch_html_limited(session, url, ...)` and
+  `fetch_html_limited(url, timeout=..., max_bytes=...)`.
+  """
+  owns_session = False
+  if isinstance(session_or_url, str) and url is None:
+    target_raw_url = session_or_url
+    session = requests.Session()
+    session.headers.update(_request_headers())
+    owns_session = True
+  else:
+    session = session_or_url  # type: ignore[assignment]
+    target_raw_url = url or ""
+
+  safe_url = normalize_and_validate_url(target_raw_url)
   if not safe_url:
-    return ""
-  with session.get(safe_url, timeout=timeout, allow_redirects=True, stream=True) as resp:
-    if resp.status_code != 200:
-      return ""
-    final_safe = normalize_and_validate_url(resp.url)
-    if not final_safe:
-      return ""
-    ctype = (resp.headers.get("Content-Type") or "").lower()
-    if ctype and not any(t in ctype for t in ("text/html", "text/plain", "application/xhtml")):
-      return ""
-    chunks: list[bytes] = []
-    read_bytes = 0
-    for chunk in resp.iter_content(chunk_size=32768):
-      if not chunk:
-        continue
-      chunks.append(chunk)
-      read_bytes += len(chunk)
-      if read_bytes >= _MAX_HTML_BYTES:
-        break
-    raw_bytes = b"".join(chunks)
-    encoding = resp.encoding or "utf-8"
-    return raw_bytes.decode(encoding, errors="replace")
+    if owns_session:
+      session.close()
+    return FetchedHtml("", "", 0)
+
+  byte_cap = max(1024, int(max_bytes or _MAX_HTML_BYTES))
+  try:
+    with session.get(safe_url, timeout=timeout, allow_redirects=True, stream=True) as resp:
+      if resp.status_code != 200:
+        return FetchedHtml("", "", int(resp.status_code or 0))
+      final_safe = normalize_and_validate_url(resp.url or safe_url)
+      if not final_safe:
+        return FetchedHtml("", "", 0)
+      ctype = (resp.headers.get("Content-Type") or "").lower()
+      if ctype and not any(t in ctype for t in ("text/html", "text/plain", "application/xhtml")):
+        return FetchedHtml("", final_safe, int(resp.status_code or 200))
+      chunks: list[bytes] = []
+      read_bytes = 0
+      for chunk in resp.iter_content(chunk_size=32768):
+        if not chunk:
+          continue
+        chunks.append(chunk)
+        read_bytes += len(chunk)
+        if read_bytes >= byte_cap:
+          break
+      raw_bytes = b"".join(chunks)[:byte_cap]
+      encoding = resp.encoding or "utf-8"
+      decoded = raw_bytes.decode(encoding, errors="replace")
+      return FetchedHtml(decoded, final_safe, int(resp.status_code or 200))
+  except Exception as exc:
+    logger.debug("fetch_html_limited failed (%s): %s", safe_url, exc)
+    return FetchedHtml("", "", 0)
+  finally:
+    if owns_session:
+      session.close()
 
 
 def find_contact_subpages(base_url: str, html_text: str, limit: int = 2) -> list[str]:

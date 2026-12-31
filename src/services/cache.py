@@ -88,11 +88,19 @@ class MapsCacheService:
       self._save()
     logger.debug("Cache updated: %s...", url[:50])
 
+  @property
+  def cache_file(self) -> str:
+    return self._file
+
   def clear(self) -> None:
-    """Clear all cached entries."""
+    """Clear all cached entries and remove or reset the backing cache file."""
     with self._lock:
       self._data.clear()
-      self._save()
+      try:
+        if os.path.isfile(self._file):
+          os.remove(self._file)
+      except OSError:
+        self._save()
     logger.info("Maps cache cleared.")
 
   def stats(self) -> dict:
