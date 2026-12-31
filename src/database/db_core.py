@@ -291,6 +291,37 @@ class Database:
           cursor.execute("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''")
         if "department" not in user_cols:
           cursor.execute("ALTER TABLE users ADD COLUMN department TEXT DEFAULT 'General'")
+        if "email_verified" not in user_cols:
+          cursor.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0")
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS authorized_emails (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT UNIQUE NOT NULL,
+            display_name TEXT DEFAULT '',
+            department TEXT DEFAULT 'General',
+            role TEXT DEFAULT 'member',
+            status TEXT DEFAULT 'pending',
+            invited_by TEXT DEFAULT '',
+            verified_at TEXT DEFAULT '',
+            last_login_at TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS email_verification_codes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            code_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            expires_at REAL NOT NULL,
+            attempts INTEGER DEFAULT 0,
+            used INTEGER DEFAULT 0,
+            created_at REAL NOT NULL
+          )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_otp_email ON email_verification_codes(email)")
 
         cursor.execute('''
           CREATE TABLE IF NOT EXISTS user_sessions (
@@ -1242,6 +1273,261 @@ class Database:
         return int(row[0]) if row else 0
     except Exception:
       return 0
+
+  # ── Admin Email Allowlist & 6-Digit Email OTP Verification ────────────────
+  def is_email_only_auth(self) -> bool:
+    return (self.get_setting("auth_email_only_mode", "false") or "").strip().lower() in ("1", "true", "yes", "on")
+
+  def set_email_only_auth(self, enabled: bool) -> bool:
+    self.set_setting("auth_email_only_mode", "true" if enabled else "false")
+    return self.is_email_only_auth()
+
+  @staticmethod
+  def _normalize_email(email: str) -> str:
+    return str(email or "").strip().lower()
+
+  @staticmethod
+  def _valid_email_addr(email: str) -> bool:
+    return bool(re.match(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$", email or ""))
+
+  def list_authorized_emails(self) -> list[dict]:
+    try:
+      with self._get_connection() as conn:
+        rows = conn.execute(
+          "SELECT id, email, display_name, department, role, status, invited_by, verified_at, last_login_at, created_at FROM authorized_emails ORDER BY id DESC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as exc:
+      logger.error("List authorized emails error: %s", exc)
+      return []
+
+  def get_authorized_email(self, email: str) -> dict | None:
+    clean = self._normalize_email(email)
+    if not clean:
+      return None
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute("SELECT * FROM authorized_emails WHERE email=?", (clean,)).fetchone()
+        return dict(row) if row else None
+    except Exception:
+      return None
+
+  def add_authorized_email(
+    self,
+    email: str,
+    display_name: str = "",
+    department: str = "General",
+    role: str = "member",
+    invited_by: str = "",
+  ) -> tuple[bool, str, dict | None]:
+    clean_email = self._normalize_email(email)
+    if not self._valid_email_addr(clean_email):
+      return False, "Please enter a valid email address.", None
+    clean_role = role if role in ("admin", "member") else "member"
+    clean_disp = (display_name or clean_email.split("@", 1)[0]).strip()[:120]
+    clean_dept = (department or "General").strip()[:80]
+    try:
+      with self._get_connection() as conn:
+        existing = conn.execute("SELECT * FROM authorized_emails WHERE email=?", (clean_email,)).fetchone()
+        if existing:
+          conn.execute(
+            "UPDATE authorized_emails SET display_name=?, department=?, role=?, status=CASE WHEN status='revoked' THEN 'pending' ELSE status END WHERE email=?",
+            (clean_disp, clean_dept, clean_role, clean_email),
+          )
+          conn.commit()
+          row = conn.execute("SELECT * FROM authorized_emails WHERE email=?", (clean_email,)).fetchone()
+          return True, "Authorized email updated.", dict(row) if row else None
+        plan = self.get_plan_state()
+        cur_rows = conn.execute("SELECT COUNT(*) FROM authorized_emails WHERE status != 'revoked'").fetchone()
+        active_allow = int(cur_rows[0]) if cur_rows else 0
+        if active_allow >= int(plan.get("seat_limit") or 5):
+          return False, f"SEAT_LIMIT_REACHED:{active_allow}/{plan.get('seat_limit', 5)}", None
+        conn.execute(
+          '''
+          INSERT INTO authorized_emails (email, display_name, department, role, status, invited_by)
+          VALUES (?, ?, ?, ?, 'pending', ?)
+          ''',
+          (clean_email, clean_disp, clean_dept, clean_role, (invited_by or "").strip()),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM authorized_emails WHERE email=?", (clean_email,)).fetchone()
+        return True, f"Email '{clean_email}' authorized for verified login.", dict(row) if row else None
+    except Exception as exc:
+      logger.error("Add authorized email error: %s", exc)
+      return False, str(exc), None
+
+  def set_authorized_email_status(self, email: str, status: str) -> tuple[bool, str, dict | None]:
+    clean_email = self._normalize_email(email)
+    clean_st = (status or "").strip().lower()
+    if clean_st not in ("pending", "active", "revoked"):
+      return False, "Invalid status.", None
+    try:
+      with self._get_connection() as conn:
+        cur = conn.execute("UPDATE authorized_emails SET status=? WHERE email=?", (clean_st, clean_email))
+        if not cur.rowcount:
+          return False, "Authorized email not found.", None
+        if clean_st == "revoked":
+          u_rows = conn.execute("SELECT username FROM users WHERE LOWER(email)=?", (clean_email,)).fetchall()
+          for ur in u_rows:
+            conn.execute("DELETE FROM user_sessions WHERE username=?", (ur["username"],))
+            conn.execute("UPDATE users SET is_active=0 WHERE username=?", (ur["username"],))
+        conn.commit()
+        row = conn.execute("SELECT * FROM authorized_emails WHERE email=?", (clean_email,)).fetchone()
+        return True, f"Status updated to '{clean_st}'.", dict(row) if row else None
+    except Exception as exc:
+      logger.error("Update authorized email status error: %s", exc)
+      return False, str(exc), None
+
+  def delete_authorized_email(self, email: str) -> bool:
+    clean_email = self._normalize_email(email)
+    try:
+      with self._get_connection() as conn:
+        conn.execute("DELETE FROM email_verification_codes WHERE email=?", (clean_email,))
+        cur = conn.execute("DELETE FROM authorized_emails WHERE email=?", (clean_email,))
+        conn.commit()
+        return bool(cur.rowcount)
+    except Exception as exc:
+      logger.error("Delete authorized email error: %s", exc)
+      return False
+
+  @staticmethod
+  def _hash_otp(code: str, salt_hex: str) -> str:
+    return hashlib.sha256(f"{salt_hex}:{code}".encode("utf-8")).hexdigest()
+
+  def create_email_verification_code(
+    self,
+    email: str,
+    ttl_seconds: int = 600,
+    cooldown_seconds: int = 30,
+  ) -> tuple[bool, str, str | None]:
+    clean_email = self._normalize_email(email)
+    if not self._valid_email_addr(clean_email):
+      return False, "Please enter a valid email address.", None
+    allow = self.get_authorized_email(clean_email)
+    if not allow or allow.get("status") == "revoked":
+      return False, "UNAUTHORIZED_EMAIL: This email address is not authorized by the main admin.", None
+    now_ts = time.time()
+    try:
+      with self._get_connection() as conn:
+        last = conn.execute(
+          "SELECT created_at FROM email_verification_codes WHERE email=? ORDER BY id DESC LIMIT 1",
+          (clean_email,),
+        ).fetchone()
+        if last and (now_ts - float(last["created_at"])) < float(cooldown_seconds):
+          wait_s = max(1, int(cooldown_seconds - (now_ts - float(last["created_at"]))))
+          return False, f"COOLDOWN: Please wait {wait_s} seconds before requesting a new code.", None
+        # Invalidate previous unused codes for this email
+        conn.execute("UPDATE email_verification_codes SET used=1 WHERE email=? AND used=0", (clean_email,))
+        code = f"{secrets.randbelow(900000) + 100000:06d}"
+        salt_hex = secrets.token_hex(12)
+        c_hash = self._hash_otp(code, salt_hex)
+        conn.execute(
+          '''
+          INSERT INTO email_verification_codes (email, code_hash, salt, expires_at, attempts, used, created_at)
+          VALUES (?, ?, ?, ?, 0, 0, ?)
+          ''',
+          (clean_email, c_hash, salt_hex, now_ts + float(ttl_seconds), now_ts),
+        )
+        conn.commit()
+        return True, "Verification code created.", code
+    except Exception as exc:
+      logger.error("Create OTP error: %s", exc)
+      return False, str(exc), None
+
+  def verify_email_code(
+    self,
+    email: str,
+    code: str,
+    new_password: str = "",
+  ) -> tuple[bool, str, dict | None]:
+    clean_email = self._normalize_email(email)
+    clean_code = re.sub(r"\s+", "", str(code or ""))
+    if not re.match(r"^\d{6}$", clean_code):
+      return False, "Please enter the 6-digit numeric verification code.", None
+    allow = self.get_authorized_email(clean_email)
+    if not allow or allow.get("status") == "revoked":
+      return False, "This email address is not authorized or has been revoked.", None
+    now_ts = time.time()
+    try:
+      with self._get_connection() as conn:
+        row = conn.execute(
+          "SELECT * FROM email_verification_codes WHERE email=? AND used=0 ORDER BY id DESC LIMIT 1",
+          (clean_email,),
+        ).fetchone()
+        if not row:
+          return False, "No active verification code found. Please request a new code.", None
+        if float(row["expires_at"]) < now_ts:
+          conn.execute("UPDATE email_verification_codes SET used=1 WHERE id=?", (row["id"],))
+          conn.commit()
+          return False, "Verification code expired. Please request a new code.", None
+        if int(row["attempts"]) >= 5:
+          conn.execute("UPDATE email_verification_codes SET used=1 WHERE id=?", (row["id"],))
+          conn.commit()
+          return False, "Too many wrong attempts. Please request a new verification code.", None
+        expected = self._hash_otp(clean_code, row["salt"])
+        if not hmac.compare_digest(expected, row["code_hash"]):
+          conn.execute("UPDATE email_verification_codes SET attempts=attempts+1 WHERE id=?", (row["id"],))
+          conn.commit()
+          return False, "Invalid verification code.", None
+
+        # Valid single-use code: burn it and mark allowlist verified!
+        conn.execute("UPDATE email_verification_codes SET used=1 WHERE id=?", (row["id"],))
+        now_iso = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute(
+          "UPDATE authorized_emails SET status='active', verified_at=CASE WHEN verified_at='' THEN ? ELSE verified_at END, last_login_at=? WHERE email=?",
+          (now_iso, now_iso, clean_email),
+        )
+        u_row = conn.execute("SELECT * FROM users WHERE LOWER(email)=?", (clean_email,)).fetchone()
+        if u_row:
+          uname = u_row["username"]
+          conn.execute(
+            "UPDATE users SET is_active=1, email_verified=1, last_login_at=?, role=?, department=? WHERE username=?",
+            (now_iso, allow.get("role") or u_row["role"], allow.get("department") or u_row["department"], uname),
+          )
+          if new_password and len(new_password) >= 6:
+            pw_h, s_h = self._hash_password(new_password)
+            conn.execute("UPDATE users SET password_hash=?, salt=? WHERE username=?", (pw_h, s_h, uname))
+          conn.commit()
+          out_user = conn.execute(
+            "SELECT id, username, display_name, email, phone, department, role, is_active, email_verified, last_login_at, created_at FROM users WHERE username=?",
+            (uname,),
+          ).fetchone()
+          return True, "Email verified. Workspace unlocked.", dict(out_user) if out_user else None
+
+        # Provision matching local operator account automatically on first verified email login
+        base_u = re.sub(r"[^a-z0-9._-]+", "", clean_email.split("@", 1)[0].lower()) or "member"
+        uname = base_u[:28]
+        suffix = 1
+        while conn.execute("SELECT 1 FROM users WHERE username=?", (uname,)).fetchone():
+          suffix += 1
+          uname = f"{base_u[:22]}_{suffix}"
+        pw_raw = new_password if (new_password and len(new_password) >= 6) else secrets.token_urlsafe(18)
+        pw_h, s_h = self._hash_password(pw_raw)
+        conn.execute(
+          '''
+          INSERT INTO users (username, display_name, email, phone, department, role, password_hash, salt, is_active, email_verified, last_login_at)
+          VALUES (?, ?, ?, '', ?, ?, ?, ?, 1, 1, ?)
+          ''',
+          (
+            uname,
+            allow.get("display_name") or base_u.title(),
+            clean_email,
+            allow.get("department") or "General",
+            allow.get("role") or "member",
+            pw_h,
+            s_h,
+            now_iso,
+          ),
+        )
+        conn.commit()
+        out_user = conn.execute(
+          "SELECT id, username, display_name, email, phone, department, role, is_active, email_verified, last_login_at, created_at FROM users WHERE username=?",
+          (uname,),
+        ).fetchone()
+        return True, "Email verified and operator account activated.", dict(out_user) if out_user else None
+    except Exception as exc:
+      logger.error("Verify OTP error: %s", exc)
+      return False, str(exc), None
 
   # ── Local Operators & Salted PBKDF2 Authentication ────────────────────────
   @staticmethod

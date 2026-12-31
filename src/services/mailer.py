@@ -83,6 +83,16 @@ MAIL_PROVIDER_PRESETS: dict[str, dict] = {
     "use_ssl": True,
     "note": "Use an App Password generated in Yandex ID Security settings.",
   },
+  "roundcube": {
+    "id": "roundcube",
+    "label": "Roundcube / Own Domain",
+    "smtp_host": "",
+    "smtp_port": 465,
+    "imap_host": "",
+    "imap_port": 993,
+    "use_ssl": True,
+    "note": "Roundcube is a webmail UI: enter mail.yourdomain.com (SSL 465 / IMAP 993 or TLS 587) with your mailbox password.",
+  },
   "custom": {
     "id": "custom",
     "label": "Custom SMTP / IMAP",
@@ -148,6 +158,79 @@ def resolve_mail_defaults(sender: str = "", host: str = "", port=None, ssl: bool
       use_ssl = port_int == 465
 
   return host_str, port_int, bool(use_ssl)
+
+
+def send_verification_code_email(
+  to_email: str,
+  code: str,
+  company_name: str = "Findix365",
+  profile: dict | None = None,
+) -> tuple[bool, str]:
+  """Deliver a 6-digit login verification code via the configured SMTP / Roundcube server."""
+  prof = profile if isinstance(profile, dict) else active_profile()
+  sender = str(prof.get("smtp_email") or "").strip()
+  password = str(prof.get("smtp_password") or "").strip()
+  if not sender or not password:
+    return False, "SMTP_NOT_CONFIGURED: Configure your company SMTP / Roundcube credentials in Settings -> Mail & Templates."
+
+  host, port, use_ssl = resolve_mail_defaults(
+    sender=sender,
+    host=str(prof.get("smtp_host") or ""),
+    port=prof.get("smtp_port"),
+    ssl=prof.get("smtp_ssl"),
+  )
+  if not host:
+    return False, "SMTP_NOT_CONFIGURED: SMTP host is empty. Set mail.yourdomain.com or pick a mail preset."
+
+  clean_to = str(to_email or "").strip().lower()
+  brand = str(company_name or prof.get("display_name") or "Findix365").strip()
+  subj = f"{brand} — Login Verification Code / Giriş Doğrulama Kodu"
+
+  msg = MIMEMultipart("alternative")
+  msg["From"] = formataddr((encode_header_safe(brand), sender))
+  msg["To"] = clean_to
+  msg["Date"] = formatdate(localtime=True)
+  msg["Message-ID"] = make_msgid(domain=sender.split("@", 1)[1] if "@" in sender else "findix365.local")
+  msg["Subject"] = encode_header_safe(subj)
+
+  plain = (
+    f"{brand} — Findix365 Verification Code\n\n"
+    f"Your 6-digit sign-in code / 6 haneli giriş kodunuz: {code}\n\n"
+    "This code expires in 10 minutes and can only be used once.\n"
+    "Bu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir.\n"
+  )
+  html = (
+    f'<div style="font-family:Inter,Arial,sans-serif;max-width:460px;margin:0 auto;padding:24px;'
+    f'border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;color:#0f172a">'
+    f'<div style="font-size:20px;font-weight:800;margin-bottom:8px">{brand}</div>'
+    f'<p style="font-size:13px;color:#475569;margin:0 0 14px">'
+    f'Use the code below to verify your authorized email and unlock Findix365:<br/>'
+    f'Yetkili e-posta adresinizi doğrulayıp Findix365 oturumunu açmak için aşağıdaki kodu girin:</p>'
+    f'<div style="font-size:30px;font-weight:800;letter-spacing:0.22em;text-align:center;'
+    f'padding:14px;border-radius:8px;background:#f4f8f7;border:1px solid #cde0de;color:#1b6f6a">{code}</div>'
+    f'<p style="font-size:11.5px;color:#64748b;margin:14px 0 0">'
+    f'Expires in 10 minutes · Single-use code · 10 dakika geçerlidir.</p></div>'
+  )
+  msg.attach(MIMEText(plain, "plain", "utf-8"))
+  msg.attach(MIMEText(html, "html", "utf-8"))
+
+  ctx = ssl_lib.create_default_context()
+  try:
+    if use_ssl:
+      with smtplib.SMTP_SSL(host, port, timeout=15, context=ctx) as server:
+        server.login(sender, password)
+        server.sendmail(sender, [clean_to], msg.as_string())
+    else:
+      with smtplib.SMTP(host, port, timeout=15) as server:
+        server.ehlo()
+        server.starttls(context=ctx)
+        server.ehlo()
+        server.login(sender, password)
+        server.sendmail(sender, [clean_to], msg.as_string())
+    return True, f"Verification email sent to {clean_to}."
+  except Exception as exc:
+    logger.warning("Verification OTP send failed for %s: %s", clean_to, exc)
+    return False, f"SMTP send failed: {exc}"
 
 
 def encode_header_safe(text: str) -> str:

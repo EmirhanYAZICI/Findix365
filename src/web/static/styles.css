@@ -5048,6 +5048,57 @@ html[data-theme="dark"] .tour-dot.active { background: #4ab0aa; }
 html[data-theme="dark"] .tour-highlight {
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.66), 0 0 0 2px #4ab0aa;
 }
+
+/* ── v4.7.0: Distinctive Architectural Wordmark Stance (Same Crisp Colors!) + OTP Auth ── */
+.fx-wordmark,
+.fx-dialog-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: "Outfit", var(--font-display);
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.fx-wordmark-text {
+  font-weight: 800;
+  font-size: 25px;
+  letter-spacing: -0.055em;
+  transform: skewX(-4deg);
+  display: inline-block;
+}
+.fx-wordmark-num {
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  transform: translateY(-4px) skewX(-4deg);
+  border-bottom: 2px solid #4ab0aa;
+  padding-bottom: 1px;
+  display: inline-block;
+}
+.fx-dialog-wordmark {
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  transform: skewX(-4deg);
+}
+.fx-dialog-wordmark span {
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  transform: translateY(-4px);
+  border-bottom: 2px solid #4ab0aa;
+  padding-bottom: 1px;
+  margin-left: 2px;
+  display: inline-block;
+}
+.otp-code-input {
+  letter-spacing: 0.34em;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 17px !important;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 html[data-theme="dark"] .kanban-card-title { color: #f4f4f5; }
 .kanban-stage-title { gap: 7px; }
 .kanban-stage-dot {
