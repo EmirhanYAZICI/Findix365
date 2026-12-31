@@ -666,7 +666,7 @@
               .map((s) => {
                 const pct = Math.round((s.count / maxCount) * 100);
                 return `<div class="meter-row">
-                  <div class="meter-head"><span>${esc(s.stage)}</span><strong>${s.count}</strong></div>
+                  <div class="meter-head"><span>${esc(stageLabel(s.stage))}</span><strong>${s.count}</strong></div>
                   <div class="meter-track"><div class="meter-fill" style="width:${pct}%;background:${s.color}"></div></div>
                 </div>`;
               })
