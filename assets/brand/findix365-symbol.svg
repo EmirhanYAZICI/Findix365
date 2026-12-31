@@ -1,10 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="tSym50">
-  <title id="tSym50">Findix365 Brand Symbol</title>
-  <rect x="6" y="6" width="244" height="244" rx="54" fill="#323840"/>
-  <rect x="10" y="10" width="236" height="236" rx="50" fill="#1e2227"/>
-  <!-- Bold architectural F (left-balanced so clock ring occupies upper-right cleanly) -->
-  <path fill="#f1f4f8" d="M52 56 H156 V90 H88 V116 H140 V148 H88 V202 H52 Z"/>
-  <!-- Original 365/Clock Ring badge (top-right): ring via evenodd fill, zero stroke! -->
-  <path fill="#42b883" fill-rule="evenodd" d="M180 56 A32 32 0 1 1 179.99 56 Z M180 68 A20 20 0 1 0 180.01 68 Z"/>
-  <path fill="#42b883" d="M175 74 H185 V88 L195 94 L190 102 L175 93 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="tM52">
+  <title id="tM52">Findix365 Brand Symbol</title>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#2f363f"/>
+  <rect x="10.5" y="10.5" width="235" height="235" rx="53.5" fill="#1d2126"/>
+  <!-- Balanced optical geometric F (22px vertical stem, 20px top arm, 18.5px mid arm, soft rx=5.5) -->
+  <g fill="#f2f5f8">
+    <rect x="66" y="66" width="22" height="124" rx="6"/>
+    <rect x="66" y="66" width="84" height="20" rx="6"/>
+    <rect x="66" y="117" width="64" height="18.5" rx="5.5"/>
+  </g>
+  <!-- Delicate clock-ring emblem (outer r=24, ring thickness=4.5px, exact centered round hands) -->
+  <path fill="#42b883" fill-rule="evenodd" d="M180 62 A24 24 0 1 1 179.99 62 Z M180 66.5 A19.5 19.5 0 1 0 180.01 66.5 Z"/>
+  <path fill="#42b883" d="M177.9 73.5 A2.1 2.1 0 0 1 182.1 73.5 V84.9 L190 89.4 A2.1 2.1 0 0 1 187.9 93.1 L178.95 87.9 A2.1 2.1 0 0 1 177.9 86.1 Z"/>
 </svg>
