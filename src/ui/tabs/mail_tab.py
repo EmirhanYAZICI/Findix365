@@ -79,7 +79,7 @@ class MailTabMixin:
         warnings = "\n".join(f"- {w}" for w in res.get("warnings", [])) or "No spam triggers found."
         messagebox.showinfo(
             "Spam Risk Analysis",
-            f"Risk Level: {res.get('risk_level')} (Score: {res.get('score')}/100)\n\n{warnings}",
+            f"Risk Level: {res.get('level', 'Low')} (Risk Score: {res.get('risk_score', 0)}/100)\n\n{warnings}",
         )
 
     def _send_test_mail(self) -> None:

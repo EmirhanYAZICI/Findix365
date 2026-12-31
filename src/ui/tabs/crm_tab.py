@@ -171,13 +171,38 @@ class CRMTabMixin:
         path = filedialog.askopenfilename(filetypes=[("Excel Files", "*.xlsx")])
         if not path:
             return
-        rows = ExporterService.import_from_excel(path)
-        for item in rows:
-            if (item.get("business_name") or "").strip():
-                self.db.upsert_lead({**item, "company": app_config.ACTIVE_COMPANY})
+        ok, df_or_err = ExporterService.import_from_excel(path)
+        if not ok:
+            messagebox.showerror("Import Error", f"Failed to import Excel file:\n{df_or_err}")
+            return
+        col_aliases = {
+            "business name": "business_name",
+            "business_name": "business_name",
+            "company": "business_name",
+            "name": "business_name",
+            "stage": "stage",
+            "score": "score",
+            "email": "email",
+            "phone": "phone",
+            "website": "website",
+            "address": "address",
+            "notes": "notes",
+            "rating": "rating",
+        }
+        records = df_or_err.to_dict(orient="records") if hasattr(df_or_err, "to_dict") else list(df_or_err)
+        imported = 0
+        for raw_row in records:
+            item = {
+                col_aliases.get(str(k).strip().lower(), str(k).strip().lower()): v
+                for k, v in raw_row.items()
+            }
+            bname = str(item.get("business_name") or "").strip()
+            if bname:
+                self.db.upsert_lead({**item, "business_name": bname, "company": app_config.ACTIVE_COMPANY})
+                imported += 1
         self._load_crm_table()
         self._refresh_dashboard()
-        messagebox.showinfo("Import", f"Imported {len(rows)} lead records.")
+        messagebox.showinfo("Import", f"Imported {imported} lead records.")
 
     def _crm_export_excel(self) -> None:
         leads = self.db.get_leads()

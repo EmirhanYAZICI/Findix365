@@ -16,7 +16,7 @@ class ApiTabMixin:
     def _build_api_tab(self, parent: ttk.Frame) -> None:
         prof = app_config.active_profile()
 
-        prof_box = ttk.LabelFrame(parent, text="Active Company Profile (.env backed)", padding=10)
+        prof_box = ttk.LabelFrame(parent, text="Active Company Profile (.env defaults + local overrides)", padding=10)
         prof_box.pack(fill="x", padx=10, pady=8)
 
         self._api_prof_vars = {
@@ -47,11 +47,11 @@ class ApiTabMixin:
         prof_box.columnconfigure(1, weight=1)
         prof_box.columnconfigure(3, weight=1)
 
-        ttk.Button(prof_box, text="Save Company Profile to .env", command=self._save_profile_settings).grid(
+        ttk.Button(prof_box, text="Save Company Profile", command=self._save_profile_settings).grid(
             row=4, column=0, columnspan=2, sticky="w", padx=6, pady=(8, 0)
         )
 
-        keys_box = ttk.LabelFrame(parent, text="OpenRouter Models & Masked API Keys (.env backed)", padding=10)
+        keys_box = ttk.LabelFrame(parent, text="OpenRouter Models & Masked API Keys (.env defaults + local overrides)", padding=10)
         keys_box.pack(fill="x", padx=10, pady=8)
 
         self._api_key_vars: dict[str, tuple[tk.StringVar, tk.StringVar]] = {}
@@ -69,7 +69,7 @@ class ApiTabMixin:
 
         bottom = ttk.Frame(parent, padding=10)
         bottom.pack(fill="x")
-        ttk.Button(bottom, text="Save AI Keys to .env", command=self._save_api_key_settings).pack(side="left", padx=4)
+        ttk.Button(bottom, text="Save AI Models & Keys", command=self._save_api_key_settings).pack(side="left", padx=4)
         ttk.Button(bottom, text="Clear Maps Cache", command=self._clear_local_cache).pack(side="left", padx=4)
 
     def _save_profile_settings(self) -> None:
@@ -88,7 +88,7 @@ class ApiTabMixin:
                 prof[key] = val
         app_config.save_profiles()
         self._refresh_dashboard()
-        messagebox.showinfo("Settings", "Company profile saved cleanly to local .env.")
+        messagebox.showinfo("Settings", "Company profile saved cleanly to local profile overrides.")
 
     def _save_api_key_settings(self) -> None:
         for role, (model_var, key_var) in self._api_key_vars.items():
@@ -99,14 +99,11 @@ class ApiTabMixin:
                     app_config.API_KEYS[role]["key"] = new_key
                     key_var.set("")
         app_config.save_api_keys()
-        messagebox.showinfo("Settings", "OpenRouter models and keys saved cleanly to local .env.")
+        messagebox.showinfo("Settings", "OpenRouter models and keys saved cleanly to local overrides.")
 
     def _clear_local_cache(self) -> None:
         try:
-            cache_file = Path(maps_cache.cache_file)
-            if cache_file.is_file():
-                cache_file.unlink()
-            maps_cache.data = {}
+            maps_cache.clear()
             messagebox.showinfo("Cache", "Local discovery cache cleared.")
         except Exception as exc:
             messagebox.showerror("Cache", str(exc))
