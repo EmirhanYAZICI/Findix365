@@ -281,9 +281,14 @@ class LocalMapServer:
       self._scrape_points = list(points)
       self._bump()
 
-  def set_competitor_data(self, center: dict | None, points: list[dict]) -> None:
+  def set_competitor_data(self, center: dict | list | tuple | None, points: list[dict]) -> None:
+    norm_center: dict | None = None
+    if isinstance(center, dict):
+      norm_center = dict(center)
+    elif isinstance(center, (list, tuple)) and len(center) >= 2:
+      norm_center = {"lat": float(center[0]), "lng": float(center[1])}
     with self._lock:
-      self._competitor_center = center
+      self._competitor_center = norm_center
       self._competitor_points = list(points)
       self._bump()
 

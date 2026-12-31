@@ -399,7 +399,7 @@ class OutboxQueueManager:
       "attach_logo": attach_logo,
       "rev_note": rev_note,
       "mailto_url": mailto_url,
-      "eml_url": f"/api/mail/queue/eml?id={item['id']}",
+      "eml_url": f"/api/mail/queue/eml?item_id={item['id']}",
     }
 
   def build_eml_draft_bytes(self, item_id: int | None = None) -> tuple[str, bytes] | None:

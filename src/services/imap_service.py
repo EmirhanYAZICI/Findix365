@@ -128,6 +128,8 @@ class ImapService:
     self._stop_event = threading.Event()
     self._thread: threading.Thread | None = None
     self._last_check_at: str = ""
+    self._total_bounces: int = 0
+    self._total_replies: int = 0
     self._last_result: dict = {
       "ok": True,
       "status": "Idle",
@@ -139,10 +141,17 @@ class ImapService:
 
   def get_status(self) -> dict:
     with self._lock:
+      last_res = dict(self._last_result)
       return {
         "auto_running": self._auto_running,
+        "auto_polling": self._auto_running,
         "last_check_at": self._last_check_at,
-        "last_result": dict(self._last_result),
+        "last_check": self._last_check_at,
+        "bounces_marked": max(self._total_bounces, int(last_res.get("bounces", 0) or 0)),
+        "replies_found": max(self._total_replies, int(last_res.get("human_replies", 0) or 0)),
+        "auto_replies_found": int(last_res.get("auto_replies", 0) or 0),
+        "last_summary": str(last_res.get("status") or "Idle"),
+        "last_result": last_res,
       }
 
   def test_connection(
@@ -330,6 +339,8 @@ class ImapService:
 
     with self._lock:
       self._last_check_at = now_str
+      self._total_bounces += int(res.get("bounces", 0) or 0)
+      self._total_replies += int(res.get("human_replies", 0) or 0)
       self._last_result = res
     return res
 
