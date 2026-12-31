@@ -17,11 +17,23 @@ Findix24 stores every lead, timeline note, follow-up task, and campaign log loca
 ### B2B Mail Studio & Live HTML Preview
 ![Findix24 Mail Studio](docs/screenshots/mail-studio.png)
 
+### Commercial Quotes & Proforma PDF
+![Findix24 Commercial Quotes](docs/screenshots/quotes.png)
+
 ### Internal Team Chat & Single-Source WhatsApp Dispatch
 ![Findix24 Team Chat](docs/screenshots/team-chat.png)
 
 ### Customizable Multi-Channel Inventory, Logo ERP & Trendyol Sync
 ![Findix24 Inventory & Channel Sync](docs/screenshots/inventory.png)
+
+### Integrations Hub & Per-Connector API Dialogs
+![Findix24 Integrations Hub](docs/screenshots/integrations.png)
+
+### Brand Logo Studio & Multi-Store Company Settings
+![Findix24 Brand Logo Studio](docs/screenshots/settings-logo.png)
+
+### Performance, Memory & SQLite Optimizer
+![Findix24 Performance and Memory Optimizer](docs/screenshots/settings-performance.png)
 
 ### Open-Source Domain & People Intelligence
 ![Findix24 Open-Source Domain Intelligence](docs/screenshots/domain-intel.png)
