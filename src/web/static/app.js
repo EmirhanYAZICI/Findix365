@@ -60,7 +60,51 @@
     dbBackups: null,
     dashRange: "all",
     dashDistMode: "stage",
+    theme: "light",
+    calYear: new Date().getFullYear(),
+    calMonth: new Date().getMonth(),
+    calSelectedDay: "",
   };
+
+  function applyTheme(themeName) {
+    const t = themeName === "dark" ? "dark" : "light";
+    state.theme = t;
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem("findix365_theme", t); } catch (_e) { /* ignore */ }
+    const bLight = $("btnThemeLight");
+    const bDark = $("btnThemeDark");
+    if (bLight) bLight.classList.toggle("active", t === "light");
+    if (bDark) bDark.classList.toggle("active", t === "dark");
+    if (state.view === "dashboard" && state.bootstrap) {
+      const root = $("viewRoot");
+      if (root) renderDashboard(root);
+    }
+  }
+
+  function renderNotificationsPopover() {
+    const pop = $("notifPopover");
+    const dot = $("fxNotifDot");
+    const bs = state.bootstrap;
+    if (!pop || !bs) return;
+    const isTr = currentLang() === "tr";
+    const openTasks = (bs.tasks || []).filter((t) => t.status !== "Completed");
+    const urgentTasks = openTasks.filter((t) => t.priority === "High").slice(0, 4);
+    const showTasks = urgentTasks.length ? urgentTasks : openTasks.slice(0, 4);
+    const pendingMail = Number((bs.queue_status && bs.queue_status.counts && bs.queue_status.counts.pending) || 0);
+    if (dot) dot.hidden = !(openTasks.length > 0 || pendingMail > 0);
+    pop.innerHTML = `
+      <div class="fx-notif-head">
+        <span>${esc(tr("notif_title", "Notifications"))}</span>
+        <span class="db-count-chip">${openTasks.length + (pendingMail > 0 ? 1 : 0)}</span>
+      </div>
+      ${pendingMail > 0 ? `<div class="fx-notif-item" data-nnav="queue"><strong>${pendingMail} ${esc(tr("notif_pending_queue", "Pending Outbox Emails"))}</strong><span class="fx-notif-meta">${isTr ? "Giden Kuyruğuna git" : "Open Outbox Queue"}</span></div>` : ""}
+      ${showTasks.map((t) => `<div class="fx-notif-item" data-nnav="tasks"><strong>${esc(t.title)}</strong><span class="fx-notif-meta">${esc(t.company || tr("dash_general", "General"))}${t.due_date ? " · " + esc(t.due_date) : ""}</span></div>`).join("")}
+      ${!showTasks.length && pendingMail === 0 ? `<div class="fx-notif-meta" style="padding:12px 6px;text-align:center">${esc(tr("notif_empty", "No urgent tasks or pending items."))}</div>` : ""}
+    `;
+    pop.querySelectorAll("[data-nnav]").forEach((el) => {
+      el.onclick = () => { pop.hidden = true; navigate(el.dataset.nnav); };
+    });
+  }
 
   function tr(key, fallback) {
     if (window.FindixI18n && typeof window.FindixI18n.t === "function") {
@@ -529,13 +573,19 @@
     if (!bs) return;
     const auth = bs.auth || {};
     const opBtn = $("btnOperator");
+    const uLbl = $("fxUserLabel");
+    const uAv = $("fxUserAvatar");
     if (opBtn) {
+      let labelText = "";
       if (auth.signed_in_user) {
-        opBtn.textContent = auth.signed_in_user.display_name || auth.signed_in_user.username;
+        labelText = auth.signed_in_user.display_name || auth.signed_in_user.username;
       } else {
-        opBtn.textContent = auth.auth_required ? tr("btn_sign_in", "Sign In") : tr("btn_operators", "Operators");
+        labelText = auth.auth_required ? tr("btn_sign_in", "Sign In") : (bs.active_company || tr("btn_operators", "Operators"));
       }
+      if (uLbl) uLbl.textContent = labelText;
+      if (uAv) uAv.textContent = dbInitials(labelText);
     }
+    renderNotificationsPopover();
     if (auth.auth_required && !auth.authenticated) {
       $("sbCompany").textContent = tr("lock_sb_company", "Locked Workspace");
       $("sbLeads").textContent = tr("lock_sb_leads", "Sign in required");
@@ -586,18 +636,31 @@
       tasks: bs.open_task_count || 0,
       queue: (bs.queue_status && bs.queue_status.counts && bs.queue_status.counts.pending) || 0,
     };
+    const dashSubLinks = [
+      { id: "dashboard", label: tr("sub_summary", "Executive Summary") },
+      { id: "assistant", label: tr("nav_assistant", "AI Assistant") },
+      { id: "team", label: tr("nav_team", "Team Chat") },
+      { id: "crm", label: tr("nav_crm", "CRM Pipeline") },
+      { id: "erp", label: tr("nav_erp", "ERP Suite") },
+      { id: "calendar", label: tr("nav_sub_calendar", "Calendar") },
+    ];
     const html = NAV_GROUPS.map((g) => {
       const itemsHtml = g.items
         .map((it) => {
+          const isDashActive = it.id === "dashboard" && (state.view === "dashboard");
           const active = state.view === it.id ? "active" : "";
           const badgeVal = it.badgeKey ? counts[it.badgeKey] || 0 : 0;
           const badgeHtml = it.badgeKey && badgeVal > 0 ? `<span class="bx-nav-badge">${badgeVal}</span>` : "";
+          const chevHtml = active && !badgeHtml ? `<span class="bx-nav-chev">&rsaquo;</span>` : "";
           const labelTxt = it.titleKey ? tr(it.titleKey, it.title) : it.title;
+          const treeHtml = isDashActive
+            ? `<div class="bx-sub-tree">${dashSubLinks.map((sl) => `<button type="button" class="bx-sub-link ${sl.id === "dashboard" ? "active" : ""}" data-subnav="${sl.id}"><span class="bx-sub-dot"></span><span>${esc(sl.label)}</span></button>`).join("")}</div>`
+            : "";
           return `<button type="button" class="bx-nav-item ${active}" data-nav="${it.id}" title="${esc(labelTxt)}">
             <span class="nav-ic">${navSvg(it.id)}</span>
             <span>${esc(labelTxt)}</span>
-            ${badgeHtml}
-          </button>`;
+            ${badgeHtml}${chevHtml}
+          </button>${treeHtml}`;
         })
         .join("");
       const gLabel = g.labelKey ? tr(g.labelKey, g.label) : g.label;
@@ -608,6 +671,17 @@
     nav.innerHTML = html;
     nav.querySelectorAll("[data-nav]").forEach((btn) => {
       btn.addEventListener("click", () => navigate(btn.dataset.nav));
+    });
+    nav.querySelectorAll("[data-subnav]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sid = btn.dataset.subnav;
+        if (sid === "calendar") {
+          if (state.view !== "dashboard") navigate("dashboard");
+          setTimeout(() => { const el = $("dbCalendarCard"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
+        } else {
+          navigate(sid);
+        }
+      });
     });
   }
 
@@ -804,6 +878,145 @@
     return { mode: "stage", points };
   }
 
+  // D3-style monotone cubic spline (no overshooting, pure JS for offline EXE)
+  function dbMonotonePath(pts) {
+    if (!pts.length) return "";
+    if (pts.length === 1) return `M${pts[0].cx.toFixed(1)},${pts[0].ty.toFixed(1)}`;
+    const n = pts.length;
+    const dx = [];
+    const dy = [];
+    const m = [];
+    for (let i = 0; i < n - 1; i++) {
+      dx[i] = Math.max(1e-3, pts[i + 1].cx - pts[i].cx);
+      dy[i] = pts[i + 1].ty - pts[i].ty;
+      m[i] = dy[i] / dx[i];
+    }
+    const tangents = [m[0]];
+    for (let i = 1; i < n - 1; i++) {
+      tangents[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+    }
+    tangents[n - 1] = m[n - 2];
+    for (let i = 0; i < n - 1; i++) {
+      if (Math.abs(m[i]) < 1e-6) {
+        tangents[i] = 0;
+        tangents[i + 1] = 0;
+      } else {
+        const a = tangents[i] / m[i];
+        const b = tangents[i + 1] / m[i];
+        const s = a * a + b * b;
+        if (s > 9) {
+          const t = 3 / Math.sqrt(s);
+          tangents[i] = t * a * m[i];
+          tangents[i + 1] = t * b * m[i];
+        }
+      }
+    }
+    let d = `M${pts[0].cx.toFixed(1)},${pts[0].ty.toFixed(1)}`;
+    for (let i = 0; i < n - 1; i++) {
+      const h = dx[i] / 3;
+      const c1x = pts[i].cx + h;
+      const c1y = pts[i].ty + tangents[i] * h;
+      const c2x = pts[i + 1].cx - h;
+      const c2y = pts[i + 1].ty - tangents[i + 1] * h;
+      d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${pts[i + 1].cx.toFixed(1)},${pts[i + 1].ty.toFixed(1)}`;
+    }
+    return d;
+  }
+
+  function dbRenderCalendarHtml(leads, tasks, isTr) {
+    const y = state.calYear;
+    const m = state.calMonth;
+    const first = new Date(y, m, 1);
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const startOffset = (first.getDay() + 6) % 7; // Mon=0..Sun=6
+    const monthsEn = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const monthsTr = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    const dows = isTr ? ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const monthPrefix = `${y}-${String(m + 1).padStart(2, "0")}-`;
+
+    const leadByDay = new Map();
+    let monthLeads = 0;
+    leads.forEach((l) => {
+      const raw = String(l.created_at || "").slice(0, 10);
+      if (raw.startsWith(monthPrefix)) {
+        monthLeads++;
+        if (!leadByDay.has(raw)) leadByDay.set(raw, []);
+        leadByDay.get(raw).push(l);
+      }
+    });
+    const taskByDay = new Map();
+    const todayKey = new Date().toISOString().slice(0, 10);
+    let monthTasks = 0, monthDone = 0, monthOverdue = 0;
+    tasks.forEach((t) => {
+      const raw = String(t.due_date || "").slice(0, 10);
+      if (raw.startsWith(monthPrefix)) {
+        monthTasks++;
+        if (t.status === "Completed") monthDone++;
+        else if (raw < todayKey) monthOverdue++;
+        if (!taskByDay.has(raw)) taskByDay.set(raw, []);
+        taskByDay.get(raw).push(t);
+      }
+    });
+
+    if (!state.calSelectedDay || !state.calSelectedDay.startsWith(monthPrefix)) {
+      const firstActive = Array.from(new Set([...taskByDay.keys(), ...leadByDay.keys()])).sort().pop();
+      state.calSelectedDay = firstActive || `${monthPrefix}${String(Math.min(daysInMonth, new Date().getDate())).padStart(2, "0")}`;
+    }
+
+    const cells = [];
+    for (let i = 0; i < startOffset; i++) cells.push(`<div class="db-cal-cell empty"></div>`);
+    for (let d = 1; d <= daysInMonth; d++) {
+      const key = `${monthPrefix}${String(d).padStart(2, "0")}`;
+      const lc = (leadByDay.get(key) || []).length;
+      const tc = (taskByDay.get(key) || []).length;
+      const total = lc + tc;
+      const lvl = total >= 4 ? "lvl-3" : (total >= 2 ? "lvl-2" : (total === 1 ? "lvl-1" : ""));
+      const sel = state.calSelectedDay === key ? "selected" : "";
+      cells.push(`<button type="button" class="db-cal-cell ${lvl} ${sel}" data-calday="${key}">
+        <span class="db-cal-day-num">${d}</span>
+        <span class="db-cal-dots">${tc ? `<span class="db-cal-dot" title="${tc} task"></span>` : ""}${lc ? `<span class="db-cal-dot lead" title="${lc} lead"></span>` : ""}</span>
+      </button>`);
+    }
+
+    const selTasks = taskByDay.get(state.calSelectedDay) || [];
+    const selLeads = leadByDay.get(state.calSelectedDay) || [];
+    return `
+      <section class="db-card db-cal-card" id="dbCalendarCard">
+        <div class="db-card-head">
+          <div>
+            <h2 class="db-card-title">${esc(tr("db_cal_title", "Calendar Evaluation"))}</h2>
+            <div class="db-card-sub">${esc(tr("db_cal_sub", "Scheduled tasks & created leads by day"))}</div>
+          </div>
+          <div class="db-cal-toolbar">
+            <button id="dbCalPrev" type="button" class="btn btn-secondary btn-sm" title="${esc(tr("db_cal_prev", "Previous month"))}">&lsaquo;</button>
+            <span class="db-cal-month-lbl">${esc((isTr ? monthsTr : monthsEn)[m])} ${y}</span>
+            <button id="dbCalNext" type="button" class="btn btn-secondary btn-sm" title="${esc(tr("db_cal_next", "Next month"))}">&rsaquo;</button>
+          </div>
+        </div>
+        <div class="db-cal-layout">
+          <div>
+            <div class="db-cal-stats">
+              <div class="db-cal-stat"><span>${esc(tr("db_cal_leads", "Leads"))}</span><strong>${monthLeads}</strong></div>
+              <div class="db-cal-stat"><span>${esc(tr("db_cal_tasks", "Tasks Due"))}</span><strong>${monthTasks}</strong></div>
+              <div class="db-cal-stat"><span>${esc(tr("db_cal_done", "Completed"))}</span><strong>${monthDone}</strong></div>
+              <div class="db-cal-stat"><span>${esc(tr("db_cal_overdue", "Overdue"))}</span><strong>${monthOverdue}</strong></div>
+            </div>
+            <div class="db-cal-grid">
+              ${dows.map((dw) => `<div class="db-cal-dow">${dw}</div>`).join("")}
+              ${cells.join("")}
+            </div>
+          </div>
+          <div class="db-cal-detail">
+            <div class="db-cal-detail-title">${esc(state.calSelectedDay)}</div>
+            ${selTasks.map((t) => `<div class="db-cal-item" data-calnav="tasks"><strong>${esc(t.title)}</strong><small>${esc(t.company || tr("dash_general", "General"))} · ${esc(prioLabel(t.priority || "Normal"))}</small></div>`).join("")}
+            ${selLeads.map((l) => `<div class="db-cal-item dash-open-lead" data-bname="${esc(l.business_name)}"><strong>${esc(l.business_name)}</strong><small>${esc(stageLabel(l.stage || "New"))} · ${esc(l.email || l.phone || "-")}</small></div>`).join("")}
+            ${!selTasks.length && !selLeads.length ? `<div class="db-card-sub" style="padding:18px 4px">${esc(tr("db_cal_empty_day", "No records or tasks scheduled for this date."))}</div>` : ""}
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
   function renderDashboard(root) {
     const bs = state.bootstrap;
     const isTr = currentLang() === "tr";
@@ -898,9 +1111,23 @@
       const ty = padT + plotH - (p.trend / maxTrend) * plotH * 0.92;
       return { cx, ty, p, i };
     });
-    const trendD = trendPts.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.cx.toFixed(1)},${pt.ty.toFixed(1)}`).join(" ");
+    const trendD = dbMonotonePath(trendPts);
+    const isDark = state.theme === "dark";
+    const barTopColor = isDark ? "#4d9fa6" : "#1b6f6a";
+    const gridStroke = isDark ? "#1f2e45" : "#e9eef4";
+    const axisText = isDark ? "#8496ae" : "#64748b";
+    const dotStroke = isDark ? "#90b8e0" : "#112138";
+    const dotFill = isDark ? "#131f33" : "#ffffff";
+    const gridSvgFixed = yTickVals
+      .map((val) => {
+        const frac = tickMax > 0 ? (val / tickMax) : 0;
+        const y = padT + plotH * (1 - frac);
+        return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${svgW - padR}" y2="${y.toFixed(1)}" stroke="${gridStroke}" stroke-dasharray="3 3" />` +
+          `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="${axisText}">${val}</text>`;
+      })
+      .join("");
     const dotsSvg = trendPts
-      .map((pt) => `<circle class="db-trend-dot" cx="${pt.cx.toFixed(1)}" cy="${pt.ty.toFixed(1)}" r="3.2" fill="#ffffff" stroke="#1c3f6e" stroke-width="2" style="transition-delay:${250 + pt.i * 55}ms" />`)
+      .map((pt) => `<circle class="db-trend-dot" cx="${pt.cx.toFixed(1)}" cy="${pt.ty.toFixed(1)}" r="3.2" fill="${dotFill}" stroke="${dotStroke}" stroke-width="2" style="transition-delay:${250 + pt.i * 55}ms" />`)
       .join("");
 
     // Donut Distribution (Stage vs Source)
@@ -1061,18 +1288,18 @@
             <svg class="db-chart-svg" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="${esc(tr("db_leads_gen", "Leads Generated"))}">
               <defs>
                 <linearGradient id="fxBarGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#2a7d8a" stop-opacity="0.9" />
-                  <stop offset="100%" stop-color="#2a7d8a" stop-opacity="0.18" />
+                  <stop offset="0%" stop-color="${barTopColor}" stop-opacity="0.88" />
+                  <stop offset="100%" stop-color="${barTopColor}" stop-opacity="0.14" />
                 </linearGradient>
               </defs>
-              ${gridSvg}
+              ${gridSvgFixed}
               ${barsSvg}
               ${trendPts.length > 1 ? `<path class="db-trend-line" d="${trendD}" />` : ""}
               ${dotsSvg}
             </svg>
             <div class="db-chart-legend">
-              <span><span class="db-leg-swatch" style="background:#2a7d8a"></span>${esc(tr("db_leg_bars", "Volume"))}</span>
-              <span><span class="db-leg-swatch" style="background:#1c3f6e"></span>${esc(tr("db_leg_trend", "Cumulative Trend"))}</span>
+              <span><span class="db-leg-swatch" style="background:${barTopColor}"></span>${esc(tr("db_leg_bars", "Volume"))}</span>
+              <span><span class="db-leg-swatch" style="background:${dotStroke}"></span>${esc(tr("db_leg_trend", "Cumulative Trend"))}</span>
             </div>
           </div>
         </section>
@@ -1209,7 +1436,28 @@
           </div>
         </section>
       </div>
+      ${dbRenderCalendarHtml(allLeads, bs.tasks || [], isTr)}
     `;
+
+    // Wire calendar evaluation interactions
+    const cPrev = $("dbCalPrev");
+    const cNext = $("dbCalNext");
+    if (cPrev) cPrev.onclick = () => {
+      state.calMonth--;
+      if (state.calMonth < 0) { state.calMonth = 11; state.calYear--; }
+      renderDashboard(root);
+    };
+    if (cNext) cNext.onclick = () => {
+      state.calMonth++;
+      if (state.calMonth > 11) { state.calMonth = 0; state.calYear++; }
+      renderDashboard(root);
+    };
+    root.querySelectorAll("[data-calday]").forEach((btn) => {
+      btn.onclick = () => { state.calSelectedDay = btn.dataset.calday; renderDashboard(root); };
+    });
+    root.querySelectorAll("[data-calnav]").forEach((el) => {
+      el.onclick = () => navigate(el.dataset.calnav);
+    });
 
     // Wire interactions
     const rangeSel = $("dashRangeSelect");
@@ -6451,10 +6699,31 @@
       if (menu && !menu.hidden && !ev.target.closest(".db-export-wrap")) {
         menu.hidden = true;
       }
+      const nPop = $("notifPopover");
+      if (nPop && !nPop.hidden && !ev.target.closest(".fx-notif-wrap")) {
+        nPop.hidden = true;
+        const nBtn = $("btnNotifBell");
+        if (nBtn) nBtn.setAttribute("aria-expanded", "false");
+      }
     });
+    if ($("btnThemeLight")) $("btnThemeLight").onclick = () => applyTheme("light");
+    if ($("btnThemeDark")) $("btnThemeDark").onclick = () => applyTheme("dark");
+    if ($("btnNotifBell")) {
+      $("btnNotifBell").onclick = (ev) => {
+        ev.stopPropagation();
+        const pop = $("notifPopover");
+        if (!pop) return;
+        const nextOpen = pop.hidden;
+        pop.hidden = !nextOpen;
+        $("btnNotifBell").setAttribute("aria-expanded", String(nextOpen));
+      };
+    }
   }
 
   document.addEventListener("DOMContentLoaded", async () => {
+    let savedTheme = "light";
+    try { savedTheme = localStorage.getItem("findix365_theme") || "light"; } catch (_e) { /* ignore */ }
+    applyTheme(savedTheme);
     tickClock();
     setInterval(tickClock, 15000);
     wireGlobalEvents();
