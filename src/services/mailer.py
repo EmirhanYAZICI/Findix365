@@ -106,11 +106,23 @@ MAIL_PROVIDER_PRESETS: dict[str, dict] = {
 }
 
 
+def _normalize_smtp_host(raw_host: str) -> str:
+  """Strip accidental http(s):// schemes, trailing paths, or inline :port from SMTP host input."""
+  h = str(raw_host or "").strip()
+  if "://" in h:
+    h = h.split("://", 1)[1]
+  if "/" in h:
+    h = h.split("/", 1)[0]
+  if ":" in h and not h.startswith("["):
+    h = h.rsplit(":", 1)[0]
+  return h.strip()
+
+
 def resolve_mail_defaults(sender: str = "", host: str = "", port=None, ssl: bool | None = None) -> tuple[str, int, bool]:
-  """Resolve SMTP host, port, and SSL mode with Zoho region, Gmail, Office 365, and Yandex support."""
+  """Resolve SMTP host, port, and SSL mode with Zoho region, Gmail, Office 365, Yandex, Roundcube & custom SMTP support."""
   sender_low = str(sender or "").strip().lower()
   sender_domain = sender_low.rsplit("@", 1)[1].strip() if "@" in sender_low else ""
-  host_str = str(host or "").strip()
+  host_str = _normalize_smtp_host(host)
   host_low = host_str.lower()
 
   port_val = port
@@ -152,10 +164,11 @@ def resolve_mail_defaults(sender: str = "", host: str = "", port=None, ssl: bool
     port_int = 587 if "office365" in host_low else 465
 
   if use_ssl is None:
-    if host_low == "smtp.office365.com" or host_low == "smtp.gmail.com":
-      use_ssl = port_int == 465
-    else:
-      use_ssl = port_int == 465
+    use_ssl = port_int == 465
+  elif port_int in (587, 2525, 25):
+    use_ssl = False
+  elif port_int == 465:
+    use_ssl = True
 
   return host_str, port_int, bool(use_ssl)
 
@@ -166,9 +179,10 @@ def send_verification_code_email(
   company_name: str = "Findix365",
   profile: dict | None = None,
 ) -> tuple[bool, str]:
-  """Deliver a 6-digit login verification code via the configured SMTP / Roundcube server."""
+  """Deliver a 6-digit login verification code via any configured SMTP server (Roundcube/cPanel/Zoho/Gmail/O365/custom)."""
   prof = profile if isinstance(profile, dict) else active_profile()
   sender = str(prof.get("smtp_email") or "").strip()
+  login_user = str(prof.get("smtp_username") or sender).strip()
   password = str(prof.get("smtp_password") or "").strip()
   if not sender or not password:
     return False, "SMTP_NOT_CONFIGURED: Configure your company SMTP / Roundcube credentials in Settings -> Mail & Templates."
@@ -180,7 +194,7 @@ def send_verification_code_email(
     ssl=prof.get("smtp_ssl"),
   )
   if not host:
-    return False, "SMTP_NOT_CONFIGURED: SMTP host is empty. Set mail.yourdomain.com or pick a mail preset."
+    return False, "SMTP_NOT_CONFIGURED: SMTP host is empty. Set mail.yourdomain.com (Port 465 SSL or 587 STARTTLS) or pick a mail preset."
 
   clean_to = str(to_email or "").strip().lower()
   brand = str(company_name or prof.get("display_name") or "Findix365").strip()
@@ -207,7 +221,7 @@ def send_verification_code_email(
     f'Use the code below to verify your authorized email and unlock Findix365:<br/>'
     f'Yetkili e-posta adresinizi doğrulayıp Findix365 oturumunu açmak için aşağıdaki kodu girin:</p>'
     f'<div style="font-size:30px;font-weight:800;letter-spacing:0.22em;text-align:center;'
-    f'padding:14px;border-radius:8px;background:#f4f8f7;border:1px solid #cde0de;color:#1b6f6a">{code}</div>'
+    f'padding:14px;border-radius:8px;background:#eef4ff;border:1px solid #c8daf8;color:#0837a0">{code}</div>'
     f'<p style="font-size:11.5px;color:#64748b;margin:14px 0 0">'
     f'Expires in 10 minutes · Single-use code · 10 dakika geçerlidir.</p></div>'
   )
@@ -218,19 +232,19 @@ def send_verification_code_email(
   try:
     if use_ssl:
       with smtplib.SMTP_SSL(host, port, timeout=15, context=ctx) as server:
-        server.login(sender, password)
+        server.login(login_user, password)
         server.sendmail(sender, [clean_to], msg.as_string())
     else:
       with smtplib.SMTP(host, port, timeout=15) as server:
         server.ehlo()
         server.starttls(context=ctx)
         server.ehlo()
-        server.login(sender, password)
+        server.login(login_user, password)
         server.sendmail(sender, [clean_to], msg.as_string())
-    return True, f"Verification email sent to {clean_to}."
+    return True, f"Verification email sent to {clean_to} via {host}:{port}."
   except Exception as exc:
-    logger.warning("Verification OTP send failed for %s: %s", clean_to, exc)
-    return False, f"SMTP send failed: {exc}"
+    logger.warning("Verification OTP send failed for %s via %s:%s: %s", clean_to, host, port, exc)
+    return False, f"SMTP send failed ({host}:{port}): {exc}. Check host (e.g. mail.yourdomain.com), port (465 SSL / 587 TLS), and password."
 
 
 def encode_header_safe(text: str) -> str:
@@ -294,7 +308,7 @@ class MailerService:
           smtp.starttls(context=tls_ctx)
           smtp.ehlo()
 
-        smtp.login(sender_str, password)
+        smtp.login(str(prof.get("smtp_username") or sender_str).strip(), password)
         return smtp, ""
       except smtplib.SMTPAuthenticationError as exc:
         logger.error("SMTP authentication failed: %s", exc)

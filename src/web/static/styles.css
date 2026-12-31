@@ -7202,3 +7202,99 @@ html[data-theme="dark"] .tour-dot.active {
 html[data-theme="light"] .tour-dot.active {
   background: #1777f1 !important;
 }
+
+
+/* ── v6.3.2: Crisp X Modal Close Buttons, Logo Studio Dark Polish & Borderless Collapsed Map Icon ── */
+
+/* 1. Crisp borderless X icon button for all modals & drawers (replaces boxy "Kapat" text) */
+.fx-modal-close {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fx-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.fx-modal-close:hover {
+  background: var(--fx-surface-3);
+  border-color: var(--fx-border);
+  color: var(--fx-text);
+}
+.fx-modal-close:active { transform: scale(0.94); }
+html[data-theme="dark"] .fx-modal-close {
+  color: #9eb4d8;
+}
+html[data-theme="dark"] .fx-modal-close:hover {
+  background: rgba(131, 184, 255, 0.14);
+  border-color: rgba(131, 184, 255, 0.24);
+  color: #ffffff;
+}
+
+/* 2. Logo Studio polish (zero green, balanced alignment, recessed dark dropzone, crisp previews) */
+.logo-studio {
+  min-width: 0;
+  align-items: stretch;
+}
+.logo-studio > * { min-width: 0; }
+.logo-stats-pill {
+  color: #0837a0 !important;
+}
+html[data-theme="dark"] .logo-stats-pill {
+  color: #15c0ff !important;
+}
+html[data-theme="dark"] .logo-dropzone {
+  background: #0a122e !important;
+  border-color: rgba(21, 192, 255, 0.28) !important;
+  color: #c5d7f5 !important;
+}
+html[data-theme="dark"] .logo-dropzone:hover,
+html[data-theme="dark"] .logo-dropzone.dragover {
+  background: #12204a !important;
+  border-color: #15c0ff !important;
+}
+html[data-theme="dark"] .logo-dropzone-icon {
+  background: rgba(23, 119, 241, 0.16) !important;
+  border: 0 !important;
+  color: #15c0ff !important;
+}
+.logo-preview-tile.light {
+  background: #ffffff !important;
+  border-color: rgba(12, 27, 61, 0.10) !important;
+  color: #3b4f73 !important;
+}
+.logo-preview-tile.dark {
+  background: linear-gradient(168deg, #10106a 0%, #081242 58%, #050a22 100%) !important;
+  border-color: rgba(131, 184, 255, 0.18) !important;
+  color: #c5d7f5 !important;
+}
+html[data-theme="dark"] .logo-swatch {
+  border-color: #0e1634;
+  box-shadow: 0 0 0 1px rgba(131, 184, 255, 0.28);
+}
+.logo-swatch.is-selected {
+  box-shadow: 0 0 0 2px #1777f1 !important;
+  transform: scale(1.1);
+}
+html[data-theme="dark"] .logo-swatch.is-selected {
+  box-shadow: 0 0 0 2px #15c0ff !important;
+}
+
+/* 3. Guarantee collapsed 64px rail OpenFreeMap 3D NEVER renders a square rounded box */
+.app-shell.nav-collapsed .bx-map-shortcut,
+.app-shell.nav-collapsed .bx-map-shortcut:hover,
+.app-shell.nav-collapsed .bx-map-shortcut:focus:not(:focus-visible),
+.app-shell.nav-collapsed .bx-map-shortcut.active,
+html[data-theme="dark"] .app-shell.nav-collapsed .bx-map-shortcut,
+html[data-theme="light"] .app-shell.nav-collapsed .bx-map-shortcut {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
