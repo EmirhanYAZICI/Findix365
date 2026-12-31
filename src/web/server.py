@@ -589,6 +589,7 @@ class Findix24Server:
                             200,
                             {
                                 "tasks": server_ref.db.get_tasks(status_f),
+                                "task_links": server_ref.db.get_task_links(),
                                 "open_count": server_ref.db.open_task_count(),
                             },
                             start_t=t0,
@@ -1055,6 +1056,14 @@ class Findix24Server:
             copy_p["has_smtp_password"] = has_pw
             copy_p["smtp_password"] = ""
             copy_p["smtp_password_hint"] = _mask_secret(p.get("smtp_password", ""))
+            logo_local = (p.get("logo_local") or "").strip()
+            has_logo = False
+            if logo_local:
+                cand = Path(logo_local)
+                if not cand.is_absolute():
+                    cand = Path(get_data_path(logo_local))
+                has_logo = cand.is_file() and cand.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".svg")
+            copy_p["has_custom_logo"] = has_logo
             masked[cname] = copy_p
         return masked
 
@@ -1402,6 +1411,7 @@ class Findix24Server:
             },
             "leads": leads,
             "tasks": tasks,
+            "task_links": self.db.get_task_links(),
             "quotes": self.db.list_quotes(),
             "team": team_state,
             "inventory": self._inventory_state(),
@@ -3055,7 +3065,7 @@ class Findix24Server:
                 "stats": after_stats,
             }
 
-        # --- Tasks ---
+        # --- Tasks & Visual Flow Planner Links ---
         if path == "/api/tasks":
             title = (body.get("title") or "").strip()
             if not title:
@@ -3067,12 +3077,89 @@ class Findix24Server:
                 priority=(body.get("priority") or "Normal").strip(),
                 note=(body.get("note") or "").strip(),
                 owner_user=(body.get("owner_user") or op_user).strip(),
+                group_name=(body.get("group_name") or "").strip(),
+                lead_name=(body.get("lead_name") or "").strip(),
+                pos_x=body.get("pos_x"),
+                pos_y=body.get("pos_y"),
+                node_color=(body.get("node_color") or "").strip(),
             )
             return 200, {
                 "ok": True,
                 "task_id": tid,
                 "tasks": self.db.get_tasks("All"),
+                "task_links": self.db.get_task_links(),
                 "open_count": self.db.open_task_count(),
+            }
+
+        if path == "/api/tasks/update":
+            tid = body.get("id")
+            if tid is None:
+                return 400, {"error": "Task id is required."}
+            ok = self.db.update_task(
+                int(tid),
+                title=body.get("title"),
+                company=body.get("company"),
+                due_date=body.get("due_date"),
+                priority=body.get("priority"),
+                status=body.get("status"),
+                note=body.get("note"),
+                owner_user=body.get("owner_user"),
+                group_name=body.get("group_name"),
+                lead_name=body.get("lead_name"),
+                pos_x=body.get("pos_x"),
+                pos_y=body.get("pos_y"),
+                node_color=body.get("node_color"),
+            )
+            if not ok:
+                return 404, {"error": "Task not found or no valid fields supplied."}
+            return 200, {
+                "ok": True,
+                "tasks": self.db.get_tasks("All"),
+                "task_links": self.db.get_task_links(),
+                "open_count": self.db.open_task_count(),
+            }
+
+        if path == "/api/tasks/layout":
+            positions = body.get("positions")
+            if not isinstance(positions, list):
+                return 400, {"error": "positions must be a JSON list."}
+            updated = self.db.save_task_positions(positions)
+            return 200, {
+                "ok": True,
+                "updated": updated,
+                "tasks": self.db.get_tasks("All"),
+                "task_links": self.db.get_task_links(),
+            }
+
+        if path == "/api/tasks/links":
+            src = body.get("from_task_id")
+            dst = body.get("to_task_id")
+            if src is None or dst is None:
+                return 400, {"error": "from_task_id and to_task_id are required."}
+            link = self.db.add_task_link(
+                from_task_id=int(src),
+                to_task_id=int(dst),
+                link_type=(body.get("link_type") or "next").strip(),
+                label=(body.get("label") or "").strip(),
+            )
+            if not link:
+                return 400, {"error": "Invalid link (tasks must exist and differ)."}
+            return 200, {
+                "ok": True,
+                "link": link,
+                "task_links": self.db.get_task_links(),
+            }
+
+        if path == "/api/tasks/links/delete":
+            lid = body.get("id")
+            if lid is None:
+                return 400, {"error": "Link id is required."}
+            ok = self.db.delete_task_link(int(lid))
+            if not ok:
+                return 404, {"error": "Link not found."}
+            return 200, {
+                "ok": True,
+                "task_links": self.db.get_task_links(),
             }
 
         if path == "/api/tasks/status":
@@ -3084,6 +3171,7 @@ class Findix24Server:
             return 200, {
                 "ok": True,
                 "tasks": self.db.get_tasks("All"),
+                "task_links": self.db.get_task_links(),
                 "open_count": self.db.open_task_count(),
             }
 
@@ -3095,6 +3183,7 @@ class Findix24Server:
             return 200, {
                 "ok": True,
                 "tasks": self.db.get_tasks("All"),
+                "task_links": self.db.get_task_links(),
                 "open_count": self.db.open_task_count(),
             }
 
@@ -3184,6 +3273,8 @@ class Findix24Server:
                     priority=priority,
                     note=task_note,
                     owner_user=assignee or sender_user,
+                    group_name=(ch.get("name") or ch_slug).strip(),
+                    lead_name=lead_name,
                 )
                 msg_type = "assignment"
                 if lead_name:

@@ -36,7 +36,13 @@
       </div>
 
       <div class="fx-topbar-right">
-        <span id="fxClock" class="fx-clock" aria-label="Local time">00:00</span>
+        <div class="fx-clock-wrap">
+          <span id="fxClock" class="fx-clock" aria-label="Local time">00:00</span>
+          <button id="fxWorkStatusBtn" class="fx-work-status" type="button" data-i18n-title="tip_work_status" title="Çalışma durumunu değiştir">
+            <span class="fx-work-dot"></span>
+            <span id="fxWorkStatusLbl" data-i18n="work_status_on">Çalışıyor</span>
+          </button>
+        </div>
         <div class="fx-theme-switch" role="group" aria-label="Color theme">
           <button id="btnThemeLight" class="fx-theme-btn active" type="button" data-theme-set="light" title="Light theme" aria-label="Light theme">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -106,7 +112,7 @@
     <div class="fx-body">
       <aside class="bx-sidebar">
         <div class="bx-company-pill" data-i18n-title="tip_company_switch">
-          <img id="topbarLogo" class="bx-mini-logo" src="/api/company-logo" alt="Company Logo" />
+          <img id="topbarLogo" class="bx-mini-logo" src="" alt="Company Logo" hidden />
           <select id="companySwitch" aria-label="Active company profile"></select>
         </div>
         <nav id="sidebarNav" class="bx-nav" aria-label="Primary sections"></nav>
@@ -361,6 +367,73 @@
         <button id="btnActivatePro" class="btn btn-primary" type="submit" data-i18n="dlg_pro_activate">Lisansı Doğrula &amp; Etkinleştir</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="calFlowDialog" class="bx-dialog cf-dialog" aria-labelledby="cfTitle">
+    <div class="cf-shell">
+      <div class="cf-head">
+        <div class="cf-head-left">
+          <h2 id="cfTitle" data-i18n="cf_title">Takvimsel Akış &amp; Bağlantı Planlayıcı</h2>
+          <span id="cfSubtitle" class="cf-sub"></span>
+        </div>
+        <div class="cf-head-actions">
+          <div class="segmented cf-scope-seg" role="group">
+            <button type="button" data-cfscope="day" class="active" data-i18n="cf_scope_day">Seçili Gün</button>
+            <button type="button" data-cfscope="month" data-i18n="cf_scope_month">Bu Ay</button>
+            <button type="button" data-cfscope="all" data-i18n="cf_scope_all">Tümü</button>
+          </div>
+          <select id="cfGroupFilter" class="cf-select" aria-label="Group filter"></select>
+          <button id="btnCfAddTaskToggle" class="btn btn-teal btn-sm" type="button" data-i18n="cf_btn_add_task">+ Adım Ekle</button>
+          <button id="btnCfLinkMode" class="btn btn-secondary btn-sm" type="button" data-i18n="cf_btn_link">Bağlantı Kur</button>
+          <button id="btnCfAddGroupToggle" class="btn btn-secondary btn-sm" type="button" data-i18n="cf_btn_add_group">+ Grup</button>
+          <button id="btnCfAddPerson" class="btn btn-secondary btn-sm" type="button" data-i18n="cf_btn_add_person">+ Kişi</button>
+          <button id="btnCfAutoLayout" class="btn btn-secondary btn-sm" type="button" data-i18n="cf_btn_layout">Hizala</button>
+          <button id="btnCloseCalFlow" class="btn btn-secondary btn-sm" type="button" data-i18n="btn_close">Kapat</button>
+        </div>
+      </div>
+
+      <form id="cfAddTaskForm" class="cf-quick-bar" hidden>
+        <input id="cfTaskTitle" type="text" required data-i18n-placeholder="cf_task_title_ph" placeholder="Görev / toplantı / adım başlığı..." />
+        <input id="cfTaskDate" type="date" aria-label="Due date" />
+        <select id="cfTaskPriority" aria-label="Priority">
+          <option value="Normal" data-i18n="prio_normal">Normal</option>
+          <option value="High" data-i18n="prio_high">Yüksek</option>
+          <option value="Low" data-i18n="prio_low">Düşük</option>
+        </select>
+        <input id="cfTaskAssignee" list="cfAssigneeList" type="text" data-i18n-placeholder="cf_assignee_ph" placeholder="Kişi (@sorumlu)" />
+        <datalist id="cfAssigneeList"></datalist>
+        <select id="cfTaskGroup" aria-label="Group"></select>
+        <select id="cfTaskLead" aria-label="Linked CRM Lead"></select>
+        <select id="cfLinkType" aria-label="Default arrow type">
+          <option value="next" data-i18n="cf_link_next">Sonraki Adım</option>
+          <option value="blocks" data-i18n="cf_link_blocks">Bloke Eder</option>
+          <option value="handoff" data-i18n="cf_link_handoff">Devir</option>
+          <option value="related" data-i18n="cf_link_related">İlişkili</option>
+        </select>
+        <button class="btn btn-teal btn-sm" type="submit" data-i18n="cf_save_task">Planla</button>
+      </form>
+
+      <form id="cfAddGroupForm" class="cf-quick-bar" hidden>
+        <input id="cfNewGroupName" type="text" required data-i18n-placeholder="cf_group_name_ph" placeholder="Yeni ekip / grup adı (ör. Saha Montaj)" />
+        <input id="cfNewGroupWa" type="url" placeholder="https://chat.whatsapp.com/... (isteğe bağlı)" />
+        <button class="btn btn-teal btn-sm" type="submit" data-i18n="cf_save_group">Grup Oluştur</button>
+      </form>
+
+      <div id="cfLinkBanner" class="cf-link-banner" hidden></div>
+
+      <div id="cfCanvasViewport" class="cf-viewport">
+        <div id="cfCanvasStage" class="cf-stage">
+          <svg id="cfEdgesSvg" class="cf-edges-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div id="cfNodesLayer" class="cf-nodes-layer"></div>
+          <div id="cfEmptyHint" class="cf-empty-hint" hidden></div>
+        </div>
+      </div>
+
+      <div class="cf-foot">
+        <span id="cfStatsLbl" class="cf-stats"></span>
+        <span class="cf-hint" data-i18n="cf_hint">Kartı sürükleyip taşı · Sağ noktaya tıklayıp başka karta ok çiz · Oka tıklayarak bağlantıyı sil</span>
+      </div>
+    </div>
   </dialog>
 
   <div id="tourOverlay" class="tour-overlay" hidden aria-live="polite">
