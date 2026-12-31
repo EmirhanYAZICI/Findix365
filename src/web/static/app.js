@@ -2195,6 +2195,28 @@
       (isTr
         ? { general: "Merkez", company: "Şirket", department: "Departman", whatsapp_bridge: "WA Köprü", custom: "Özel" }[k] || "Grup"
         : { general: "HQ", company: "Workspace", department: "Dept", whatsapp_bridge: "WA Bridge", custom: "Custom" }[k] || "Group");
+    const fmtChName = (c) => {
+      if (!c) return "";
+      const sl = (c.slug || "").toLowerCase();
+      if (!isTr) return c.name || sl;
+      if (sl === "general") return "Genel Merkez";
+      if (sl === "wa-dispatch") return "WhatsApp Ekip Köprüsü";
+      if (sl === "dept-sales-outreach") return "Satış ve İletişim";
+      if (sl === "dept-operations") return "Operasyon ve Saha";
+      if (c.kind === "company" && c.company) return `${c.company} Ekibi`;
+      return c.name || sl;
+    };
+    const fmtChDesc = (c) => {
+      if (!c) return "";
+      const sl = (c.slug || "").toLowerCase();
+      if (!isTr) return c.description || "Internal workspace channel.";
+      if (sl === "general") return "Tüm şirket duyuruları, güncellemeler ve tek noktadan görev takibi.";
+      if (sl === "wa-dispatch") return "WhatsApp grubu ile bağlı merkezi görev dağıtım kanalı.";
+      if (sl === "dept-sales-outreach") return "Yeni müşteri keşfi, değerlendirme ve teklif süreçleri.";
+      if (sl === "dept-operations") return "Saha planlama, takip görevleri ve müşteri koordinasyonu.";
+      if (c.kind === "company" && c.company) return `${c.company} ekibi ve müşteri kayıtları için otomatik grup.`;
+      return c.description || "Şirket içi iletişim ve görev kanalı.";
+    };
 
     root.innerHTML = `
       <div class="team-shell">
@@ -2209,10 +2231,10 @@
                 .map(
                   (c) => `<button type="button" class="team-ch-btn ${c.slug === activeSlug ? "active" : ""}" data-ch="${esc(c.slug)}">
                     <div class="team-ch-top">
-                      <span class="team-ch-name">#${esc(c.name)}</span>
-                      <span class="team-ch-kind">${esc(kindLabel(c.kind))}${c.message_count ? " / " + c.message_count : ""}</span>
+                      <span class="team-ch-name">#${esc(fmtChName(c))}</span>
+                      <span class="team-ch-kind">${esc(kindLabel(c.kind))}${c.message_count ? " · " + c.message_count : ""}</span>
                     </div>
-                    <div class="team-ch-prev">${esc(c.last_message || c.description || "Ready for updates")}</div>
+                    <div class="team-ch-prev">${esc(c.last_message || fmtChDesc(c))}</div>
                   </button>`
                 )
                 .join("")}
@@ -2256,9 +2278,16 @@
 
         <div class="card team-main">
           <div class="team-header">
-            <div>
-              <h3 class="card-title">#${esc(activeCh.name)}</h3>
-              <div class="approval-meta">${esc(activeCh.description || (isTr ? "Şirket içi koordinasyon kanalı" : "Internal workspace channel"))} | ${isTr ? "Üyeler:" : "Members:"} ${(activeCh.members || []).length} | ${isTr ? "Şirket:" : "Company:"} ${esc(activeCh.company || bs.active_company)}</div>
+            <div style="min-width:0;flex:1 1 240px">
+              <h3 class="card-title">#${esc(fmtChName(activeCh))}</h3>
+              <div class="team-meta-line">
+                <span>${esc(fmtChDesc(activeCh))}</span>
+                <span class="team-meta-chips">
+                  <span>${isTr ? "Üye:" : "Members:"} <strong>${(activeCh.members || []).length}</strong></span>
+                  <span>·</span>
+                  <span>${isTr ? "Şirket:" : "Workspace:"} <strong>${esc(activeCh.company || bs.active_company)}</strong></span>
+                </span>
+              </div>
             </div>
             <div class="toolbar-row">
               <button id="tmRefreshBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("team_refresh", "Sync"))}</button>
@@ -2269,7 +2298,7 @@
 
           <div class="team-wa-bar">
             <span class="kpi-label" style="margin-right:4px">${esc(tr("team_wa_label", "WhatsApp Group Link"))}</span>
-            <input id="tmWaGroupInput" type="url" value="${esc(activeCh.wa_group_link || "")}" placeholder="https://chat.whatsapp.com/YourEmployeeGroupInvite" style="flex:1;min-width:180px" />
+            <input id="tmWaGroupInput" type="url" value="${esc(activeCh.wa_group_link || "")}" placeholder="${isTr ? "https://chat.whatsapp.com/GrupDavetLinkiniz" : "https://chat.whatsapp.com/YourEmployeeGroupInvite"}" style="flex:1;min-width:180px" />
             <button id="tmSaveWaBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("team_wa_save", "Save WA Link"))}</button>
           </div>
 
@@ -3608,6 +3637,10 @@
           <a href="/map-viewer?lang=${currentLang()}" target="_blank" class="btn btn-aqua-ghost btn-sm">${esc(tr("map_open_fs", "Open Fullscreen Map"))}</a>
         </div>
       </div>
+      <div id="mapOfflineBanner" class="int-status-strip" style="display:none;margin-bottom:10px">
+        <span>${isTr ? "Yerel harita servisine ulaşılamadı. Uygulamayı güncellediyseniz masaüstündeki güncel Findix365 kısayolundan yeniden açın." : "Local map viewer could not be reached. If the app was updated, reopen from the Findix365 desktop shortcut."}</span>
+        <button id="mapRetryBtn" type="button" class="btn btn-teal btn-sm">${isTr ? "Yeniden Dene" : "Retry"}</button>
+      </div>
       <iframe id="mapFrame" class="map-frame" src="/map-viewer?lang=${currentLang()}&amp;t=${Date.now()}" title="OpenFreeMap 3D Territory Viewer"></iframe>
 
       <div class="territory-command">
@@ -3674,6 +3707,15 @@
       state.mapStageFilter = e.target.value;
       renderMap(root);
     };
+    const mRetry = $("mapRetryBtn");
+    if (mRetry) mRetry.onclick = () => renderMap(root);
+    fetch("/map-viewer?lang=" + encodeURIComponent(currentLang()), { cache: "no-store" })
+      .then((r) => {
+        if (!r.ok && $("mapOfflineBanner")) $("mapOfflineBanner").style.display = "flex";
+      })
+      .catch(() => {
+        if ($("mapOfflineBanner")) $("mapOfflineBanner").style.display = "flex";
+      });
     $("mapFocusBtn").onclick = async () => {
       const name = $("mapFocusSel").value;
       const lead = leads.find((l) => l.business_name === name);
