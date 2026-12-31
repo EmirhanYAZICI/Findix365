@@ -192,6 +192,19 @@ class InventoryAndConnectorTests(unittest.TestCase):
 class OpenSourceIntelIntegrityTests(unittest.TestCase):
     """Ensure traffic, backlinks, and people extraction strictly use verified open-source data."""
 
+    def test_channel_credentials_default_under_logs_with_legacy_fallback(self):
+        from src.services import inventory_sync as inv_sync
+
+        self.assertEqual(os.path.normpath(inv_sync._CRED_FILE), os.path.normpath(os.path.join("logs", "channel_credentials.json")))
+        with tempfile.TemporaryDirectory() as tmp:
+            legacy_file = os.path.join(tmp, "channel_credentials.json")
+            Path(legacy_file).write_text(json.dumps({"legacy-shop": {"api_key": "k1"}}), encoding="utf-8")
+            with patch("src.services.inventory_sync.get_data_path", side_effect=lambda rel: os.path.join(tmp, rel)):
+                loaded = inv_sync.load_channel_credentials()
+                self.assertEqual(loaded["legacy-shop"]["api_key"], "k1")
+                inv_sync.set_channel_secret("new-shop", api_key="k2")
+                self.assertTrue(os.path.isfile(os.path.join(tmp, "logs", "channel_credentials.json")))
+
     def test_no_synthetic_traffic_or_backlink_multipliers_and_people_osint(self):
         fake_html = """<!doctype html><html><head>
         <title>Beacon Commercial Studio</title>
@@ -204,9 +217,23 @@ class OpenSourceIntelIntegrityTests(unittest.TestCase):
         <a href="mailto:bids@beacon-arch.example">Email Bids</a>
         <a href="tel:+15125550101">Call Studio</a>
         <a href="https://linkedin.com/company/beacon-studio">LinkedIn</a>
+        <a href="javascript:alert(1)//linkedin.com">Malicious JS Link</a>
+        <a href="https://evil.example/linkedin.com">Spoofed Host Link</a>
         </body></html>"""
 
-        fake_home = MagicMock(status_code=200, url="https://beacon-arch.example/", text=fake_html, content=fake_html.encode(), headers={})
+        fake_bytes = fake_html.encode("utf-8")
+        fake_home = MagicMock(
+            status_code=200,
+            url="https://beacon-arch.example/",
+            text=fake_html,
+            content=fake_bytes,
+            encoding="utf-8",
+            headers={"Content-Type": "text/html; charset=utf-8"},
+        )
+        fake_home.iter_content.side_effect = lambda chunk_size=32768: iter([fake_bytes])
+        fake_home.__enter__.return_value = fake_home
+        fake_home.__exit__.return_value = False
+
         fake_404 = MagicMock(status_code=404, text="", content=b"", headers={})
 
         def _fake_get(url, **kwargs):
@@ -225,7 +252,7 @@ class OpenSourceIntelIntegrityTests(unittest.TestCase):
         with patch("src.services.traffic_engine.TrafficEngine._fetch_domain_home", return_value=(fake_home, 0.25)), \
              patch("src.services.traffic_engine.requests.get", side_effect=_fake_get), \
              patch("src.services.seo_engine.requests.get", side_effect=_fake_get), \
-             patch("src.services.scraper.fetch_html_limited", return_value=fake_home):
+             patch("src.services.scraper.requests.Session.get", return_value=fake_home):
 
             bl = seo_engine.estimate_backlinks("beacon-arch.example", da_score=80)
             self.assertTrue(bl["measured_only"])
@@ -243,7 +270,9 @@ class OpenSourceIntelIntegrityTests(unittest.TestCase):
             self.assertEqual(people["people"][0]["name"], "Alex Mercer")
             self.assertEqual(people["people"][0]["role"], "Principal Architect")
             self.assertIn("bids@beacon-arch.example", people["emails"])
+            self.assertEqual(len(people["socials"]), 1)
             self.assertEqual(people["socials"][0]["platform"], "Linkedin")
+            self.assertEqual(people["socials"][0]["url"], "https://linkedin.com/company/beacon-studio")
 
 
 if __name__ == "__main__":
