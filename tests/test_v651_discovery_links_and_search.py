@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class TestV651DiscoveryLinksAndSearch(unittest.TestCase):
     def test_release_manifest_is_651(self) -> None:
         manifest = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest.get("."), "6.5.1")
+        parts = tuple(int(p) for p in str(manifest.get(".", "0.0.0")).split("."))
+        self.assertGreaterEqual(parts, (6, 5, 1))
 
     def test_split_concatenated_query_and_city(self) -> None:
         kw, city = split_query_and_city("fireplacekocaeli")

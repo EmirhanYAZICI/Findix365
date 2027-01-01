@@ -8862,3 +8862,261 @@ html[data-theme="dark"] .sc-cell-link {
   border-color: #2f5cb3 !important;
   color: #ffffff !important;
 }
+
+/* ── v6.6.0: 50/50 Discovery Layout, Enlarged Wordmark, Corporate Dark Mode & Worktime Modal ── */
+
+/* 1. Enlarged Findix365 Wordmark & Generous Aligned Topbar Search */
+.fx-topbar {
+  height: 60px !important;
+}
+.fx-wordmark {
+  font-size: 27px !important;
+  min-width: 178px !important;
+  padding: 4px 12px 4px 4px !important;
+}
+.fx-wordmark-clock {
+  width: 16px !important;
+  height: 16px !important;
+  margin-left: 3px;
+}
+.fx-topbar-left {
+  gap: 12px !important;
+  flex: 1 1 auto !important;
+}
+.bx-search-wrap {
+  flex: 1 1 260px !important;
+  max-width: 390px !important;
+  min-width: 200px !important;
+}
+#fxWorkStatusBtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* 2. Refined Corporate Navy-Slate Dark Mode (matching Light Mode proportions & crispness) */
+html[data-theme="dark"] {
+  --fx-bg: #0f172a;
+  --fx-navy: #0a1120;
+  --fx-surface: #131d31;
+  --fx-surface-solid: #131d31;
+  --fx-surface-2: #19253d;
+  --fx-surface-3: #20304f;
+  --fx-brand-blue: #3b6fd4;
+  --fx-electric-blue: #4b7ee0;
+  --fx-cyan: #6794e8;
+  --fx-teal: #6794e8;
+  --fx-border: rgba(148, 163, 184, 0.14);
+  --fx-border-strong: rgba(148, 163, 184, 0.24);
+  --fx-text: #e9eef7;
+  --fx-text-2: #b4c2d6;
+  --fx-muted: #8496b2;
+  --bx-bg: #0f172a;
+  --bx-surface: #131d31;
+  --bx-subtle: #19253d;
+  --bx-border: rgba(148, 163, 184, 0.14);
+  --bx-border-strong: rgba(148, 163, 184, 0.24);
+  --bx-text: #e9eef7;
+  --bx-text-2: #b4c2d6;
+  --fx-btn-grad: #3264c4;
+  --fx-btn-grad-hover: #3d72d6;
+}
+html[data-theme="dark"] body,
+html[data-theme="dark"] .app-shell,
+html[data-theme="dark"] .bx-main,
+html[data-theme="dark"] .bx-content {
+  background-color: #0f172a !important;
+  color: #e9eef7 !important;
+}
+html[data-theme="dark"] .bx-sidebar {
+  background: #0a1120 !important;
+  border-right: 1px solid #1b2842 !important;
+}
+html[data-theme="dark"] .fx-topbar {
+  background: #0d1526 !important;
+  border-bottom: 1px solid #1e2a42 !important;
+}
+html[data-theme="dark"] .fx-subnav {
+  background: #10192d !important;
+  border-bottom: 1px solid #1c2840 !important;
+}
+html[data-theme="dark"] .bx-statusbar {
+  background: #0d1526 !important;
+  border-top: 1px solid #1e2a42 !important;
+}
+html[data-theme="dark"] :is(.card, .card-subtle, .int-card, .vz-card, .db-card, .hub-shell, .hub-detail, .dialog-card, .bx-drawer, .tour-popover, .ai-msg.assistant, .logo-studio, .table-wrap, .kanban-card, .kpi-card, .perf-kpi-card, .map-pipeline-card, .plan-tier-box:not(.pro), .territory-kpi, .fx-guide-panel) {
+  background: #131d31 !important;
+  border-color: rgba(148, 163, 184, 0.14) !important;
+}
+html[data-theme="dark"] :is(.vz-kpi-card, .db-kpi-card) {
+  background: #16223a !important;
+  border-color: rgba(148, 163, 184, 0.16) !important;
+}
+html[data-theme="dark"] :is(.kanban-col, .ai-chat-box, .empty-box, .vz-map-box, .vz-metrics-strip, .seo-tabs-bar, .st-tabs, .segmented, .ml-preview-shell, .gsc-empty-state, .health-strip, .fx-search-wrap, .bx-search-wrap) {
+  background: #0d1526 !important;
+  border-color: rgba(148, 163, 184, 0.15) !important;
+}
+html[data-theme="dark"] :is(.kanban-col-head-bx, .kanban-stage-meta, .db-table th, .bx-table th, .op-table th, .team-msg, .team-wa-bar, .hook-explainer, .int-status-strip, .fx-guide-step, .os-credit-item, .hub-tile, .db-cal-cell, .db-cal-detail, .db-cal-stat, .db-cal-item, .ml-dns-row, .gsc-step-box, .approval-item, .perf-toggle-item, .team-diag-item, .sector-chip) {
+  background: #19253d !important;
+  border-color: rgba(148, 163, 184, 0.14) !important;
+}
+html[data-theme="dark"] :is(input, select, textarea) {
+  background: #0b1220 !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
+  color: #e9eef7 !important;
+}
+html[data-theme="dark"] .bx-dialog,
+html[data-theme="dark"] .fx-notif-popover,
+html[data-theme="dark"] .db-export-menu,
+html[data-theme="dark"] .toast {
+  background: #131d31 !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
+}
+
+/* 3. Exact 50/50 B2B Discovery Split + Full-Width Action Table */
+.sc-top-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+@media (max-width: 1020px) {
+  .sc-top-split {
+    grid-template-columns: 1fr;
+  }
+}
+.sc-query-card,
+.sc-minimap-equal {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+}
+.sc-preset-block {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--fx-border);
+}
+.sc-minimap-fill {
+  flex: 1 1 auto;
+  min-height: 360px !important;
+  height: 100% !important;
+}
+.sc-email-cell {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-act-cell {
+  white-space: nowrap;
+}
+.sc-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sc-row-actions .btn-sm {
+  padding: 4px 8px !important;
+  font-size: 11.5px !important;
+}
+
+/* 4. Shift & Break Tracking Dialog */
+#worktimeDialog {
+  width: min(820px, 94vw) !important;
+  max-width: 820px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+.wt-dialog-card {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 18px 20px !important;
+}
+.wt-dialog-body {
+  padding-top: 4px;
+}
+.wt-status-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--fx-border);
+  background: var(--fx-surface-2);
+}
+.wt-big-timer {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  margin: 6px 0 2px;
+  color: var(--fx-text);
+}
+.wt-hero-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--fx-text-2);
+  text-align: right;
+}
+.wt-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  margin: 12px 0;
+}
+.wt-progress-fill {
+  height: 100%;
+  background: #3264c4;
+  transition: width 240ms ease;
+}
+.wt-start-row,
+.wt-controls-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0 14px;
+}
+.wt-breaks-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fx-border);
+}
+.wt-sub-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fx-text-2);
+  margin-bottom: 6px;
+}
+.wt-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 680px) {
+  .wt-kpi-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.wt-kpi {
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--fx-border);
+  background: var(--fx-surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wt-kpi span { font-size: 11px; color: var(--fx-muted); }
+.wt-kpi strong { font-size: 18px; font-variant-numeric: tabular-nums; color: var(--fx-text); }
+.fx-work-status.is-working .fx-work-dot { background: #3b6fd4 !important; }
+.fx-work-status.is-break .fx-work-dot { background: #7c72d8 !important; }

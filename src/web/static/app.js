@@ -46,6 +46,11 @@
     guideOpen: false,
     scMiniMapOpen: true,
     scSelectedNames: new Set(),
+    pendingMailLead: null,
+    worktimeState: null,
+    worktimeAdminData: null,
+    worktimeTab: "me",
+    worktimeTickTimer: null,
     settingsTab: "company",
     lastLogoStats: null,
     lastPerfStats: null,
@@ -76,14 +81,301 @@
     workStatus: "on",
   };
 
+  function _wtFmtDur(sec) {
+    const s = Math.max(0, Math.floor(Number(sec || 0)));
+    const hh = String(Math.floor(s / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    return `${hh}:${mm}:${ss}`;
+  }
+
+  function _wtFmtShort(sec) {
+    const s = Math.max(0, Math.floor(Number(sec || 0)));
+    const hh = String(Math.floor(s / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    return `${hh}:${mm}`;
+  }
+
+  function syncWorktimePill() {
+    const btn = $("fxWorkStatusBtn");
+    const lbl = $("fxWorkStatusLbl");
+    if (!btn || !lbl) return;
+    const isTr = currentLang() === "tr";
+    const active = state.worktimeState && state.worktimeState.active;
+    if (active) {
+      const onBreak = active.status === "break";
+      btn.classList.toggle("is-break", onBreak);
+      btn.classList.toggle("is-working", !onBreak);
+      const tVal = onBreak ? _wtFmtShort(active.break_seconds) : _wtFmtShort(active.work_seconds);
+      lbl.textContent = onBreak
+        ? `${isTr ? "Molada" : "Break"} ${tVal}`
+        : `${isTr ? "Çalışıyor" : "Working"} ${tVal}`;
+      return;
+    }
+    btn.classList.remove("is-working");
+    const fallbackBreak = state.workStatus === "break";
+    btn.classList.toggle("is-break", fallbackBreak);
+    lbl.textContent = fallbackBreak ? tr("work_status_break", isTr ? "Molada" : "Away") : tr("work_status_on", isTr ? "Mesai" : "Shift");
+  }
+
   function applyWorkStatus(st) {
     const mode = st === "break" ? "break" : "on";
     state.workStatus = mode;
     try { localStorage.setItem("findix365_work_status", mode); } catch (_e) { /* ignore */ }
-    const btn = $("fxWorkStatusBtn");
-    const lbl = $("fxWorkStatusLbl");
-    if (btn) btn.classList.toggle("is-break", mode === "break");
-    if (lbl) lbl.textContent = mode === "break" ? tr("work_status_break", "Away") : tr("work_status_on", "Working");
+    syncWorktimePill();
+  }
+
+  async function refreshWorktimeState() {
+    try {
+      const wt = await apiGet("/api/worktime/me");
+      state.worktimeState = wt;
+      if (wt && wt.active) {
+        state.workStatus = wt.active.status === "break" ? "break" : "on";
+      }
+      syncWorktimePill();
+    } catch (_e) { /* ignore when locked */ }
+  }
+
+  function renderWorktimeDialog() {
+    const body = $("wtDialogBody");
+    if (!body) return;
+    const isTr = currentLang() === "tr";
+    const wt = state.worktimeState || { active: null, today_work_seconds: 0, today_break_seconds: 0, today_sessions: [] };
+    const active = wt.active;
+    const tab = state.worktimeTab || "me";
+    const auth = (state.bootstrap && state.bootstrap.auth) || {};
+    const canAdmin = !auth.auth_required || (auth.signed_in_user && auth.signed_in_user.role === "admin");
+
+    const titleEl = $("wtDialogTitle");
+    if (titleEl) titleEl.textContent = isTr ? "Mesai & Mola Takibi" : "Shift & Break Tracking";
+    const subEl = $("wtDialogSub");
+    if (subEl) subEl.textContent = isTr ? "Çalışma hedefinizi (4 / 6 / 8 saat), mola sürelerinizi ve gün sonu özetinizi canlı takip edin." : "Track shift targets (4h / 6h / 8h), break durations, and end-of-day totals live.";
+
+    let contentHtml = "";
+    if (tab === "admin" && canAdmin) {
+      const adm = state.worktimeAdminData || { summary: {}, sessions: [], date_key: new Date().toISOString().slice(0, 10) };
+      const sum = adm.summary || {};
+      const rows = adm.sessions || [];
+      contentHtml = `
+        <div class="wt-kpi-grid">
+          <div class="wt-kpi"><span>${isTr ? "Toplam Oturum" : "Sessions"}</span><strong>${sum.total_sessions || 0}</strong></div>
+          <div class="wt-kpi"><span>${isTr ? "Şu An Çalışan" : "Working Now"}</span><strong>${sum.working_now || 0}</strong></div>
+          <div class="wt-kpi"><span>${isTr ? "Molada" : "On Break"}</span><strong>${sum.on_break_now || 0}</strong></div>
+          <div class="wt-kpi"><span>${isTr ? "Toplam Net Süre" : "Total Net Work"}</span><strong>${_wtFmtShort(sum.total_work_seconds || 0)}</strong></div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 8px;gap:8px;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px">
+            ${isTr ? "Tarih:" : "Date:"}
+            <input id="wtAdminDate" type="date" value="${esc(adm.date_key || "")}" style="padding:4px 8px;font-size:12.5px" />
+          </label>
+          <button id="wtAdminRefreshBtn" type="button" class="btn btn-secondary btn-sm">${isTr ? "Yenile" : "Refresh"}</button>
+        </div>
+        <div class="table-wrap" style="max-height:280px;overflow:auto">
+          <table class="op-table">
+            <thead><tr>
+              <th>${isTr ? "Çalışan" : "Employee"}</th>
+              <th>${isTr ? "Durum" : "Status"}</th>
+              <th>${isTr ? "Hedef" : "Target"}</th>
+              <th>${isTr ? "Başlangıç / Bitiş" : "Start / End"}</th>
+              <th>${isTr ? "Net Çalışma" : "Net Work"}</th>
+              <th>${isTr ? "Mola (Adet)" : "Breaks"}</th>
+              <th>${isTr ? "İlerleme" : "Progress"}</th>
+            </tr></thead>
+            <tbody>
+              ${rows.length ? rows.map((s) => {
+                const stCls = s.status === "working" ? "badge-ok" : (s.status === "break" ? "badge-info" : "badge-muted");
+                const stLbl = s.status === "working" ? (isTr ? "Çalışıyor" : "Working") : (s.status === "break" ? (isTr ? "Molada" : "Break") : (isTr ? "Bitti" : "Ended"));
+                return `<tr>
+                  <td><strong>${esc(s.display_name || s.username)}</strong><br/><span class="approval-meta">@${esc(s.username)}</span></td>
+                  <td><span class="badge ${stCls}">${stLbl}</span></td>
+                  <td>${Math.round((s.shift_target_minutes || 480) / 60)} ${isTr ? "sa" : "h"}</td>
+                  <td style="white-space:nowrap">${esc(s.started_hhmm || "-")} / ${esc(s.ended_hhmm || "-")}</td>
+                  <td style="font-variant-numeric:tabular-nums"><strong>${_wtFmtDur(s.work_seconds)}</strong></td>
+                  <td style="font-variant-numeric:tabular-nums">${_wtFmtShort(s.break_seconds)} (${s.break_count || 0})</td>
+                  <td>%${s.completion_pct || 0}</td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--fx-muted)">${isTr ? "Bu tarih için mesai kaydı bulunamadı." : "No shift records for this date."}</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    } else {
+      const targetMin = active ? active.shift_target_minutes : 480;
+      const pct = active ? (active.completion_pct || 0) : 0;
+      const stLabel = !active
+        ? (isTr ? "Mesai Başlatılmadı" : "Off Shift")
+        : (active.status === "break" ? (isTr ? "Molada" : "On Break") : (isTr ? "Çalışıyor" : "Working"));
+      const stCls = !active ? "badge-muted" : (active.status === "break" ? "badge-info" : "badge-ok");
+      const breaks = (active && active.breaks) || [];
+      contentHtml = `
+        <div class="wt-status-hero">
+          <div>
+            <span class="badge ${stCls}">${stLabel}</span>
+            <div class="wt-big-timer">${_wtFmtDur(active ? active.work_seconds : wt.today_work_seconds)}</div>
+            <div class="approval-meta">${isTr ? "Bugün net çalışma" : "Net work today"} · ${isTr ? "Mola:" : "Break:"} ${_wtFmtDur(active ? active.break_seconds : wt.today_break_seconds)}</div>
+          </div>
+          <div class="wt-hero-meta">
+            <div>${isTr ? "Hedef:" : "Target:"} <strong>${Math.round(targetMin / 60)} ${isTr ? "saat" : "hours"}</strong></div>
+            <div>${isTr ? "Kalan:" : "Remaining:"} <strong>${active ? _wtFmtDur(active.remaining_seconds) : _wtFmtShort(targetMin * 60)}</strong></div>
+            <div>${isTr ? "Tamamlanma:" : "Progress:"} <strong>%${pct}</strong></div>
+          </div>
+        </div>
+        <div class="wt-progress-track"><div class="wt-progress-fill" style="width:${pct}%"></div></div>
+        ${!active ? `
+          <div class="wt-start-row">
+            <label style="flex:1;min-width:150px">
+              ${isTr ? "Mesai Süresi Hedefi" : "Shift Target"}
+              <select id="wtTargetSel">
+                <option value="240">${isTr ? "4 Saat (Yarım Gün)" : "4 Hours (Half Day)"}</option>
+                <option value="360">${isTr ? "6 Saat" : "6 Hours"}</option>
+                <option value="480" selected>${isTr ? "8 Saat (Tam Gün)" : "8 Hours (Full Day)"}</option>
+                <option value="540">${isTr ? "9 Saat" : "9 Hours"}</option>
+              </select>
+            </label>
+            <button id="wtStartBtn" type="button" class="btn btn-primary">${isTr ? "Mesai Başlat" : "Start Shift"}</button>
+          </div>
+        ` : `
+          <div class="wt-controls-row">
+            ${active.status === "working" ? `
+              <input id="wtBreakReason" type="text" placeholder="${isTr ? "Mola sebebi (ör. Öğle Arası)" : "Break reason (e.g. Lunch)"}" style="flex:1;min-width:160px" />
+              <button id="wtBreakStartBtn" type="button" class="btn btn-secondary">${isTr ? "Mola Ver" : "Take Break"}</button>
+            ` : `
+              <button id="wtBreakEndBtn" type="button" class="btn btn-primary">${isTr ? "Moladan Dön (Devam)" : "Resume Work"}</button>
+            `}
+            <button id="wtEndShiftBtn" type="button" class="btn btn-danger">${isTr ? "Mesaiyi Bitir" : "End Shift"}</button>
+          </div>
+        `}
+        <div class="wt-breaks-box">
+          <div class="wt-sub-head">${isTr ? "Bugünkü Molalar" : "Today's Breaks"} (${breaks.length})</div>
+          ${breaks.length ? `
+            <div class="table-wrap" style="max-height:150px;overflow:auto">
+              <table class="op-table">
+                <thead><tr><th>${isTr ? "Başlangıç" : "Start"}</th><th>${isTr ? "Bitiş" : "End"}</th><th>${isTr ? "Süre" : "Duration"}</th><th>${isTr ? "Sebep" : "Reason"}</th></tr></thead>
+                <tbody>
+                  ${breaks.map((b) => `<tr>
+                    <td>${esc(b.started_hhmm)}</td>
+                    <td>${esc(b.ended_hhmm || (isTr ? "Devam ediyor" : "Active"))}</td>
+                    <td>${_wtFmtDur(b.duration_seconds)}</td>
+                    <td>${esc(b.reason || "-")}</td>
+                  </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : `<div class="approval-meta">${isTr ? "Henüz mola kaydı yok." : "No breaks logged yet."}</div>`}
+        </div>
+      `;
+    }
+
+    body.innerHTML = `
+      <div class="st-tabs" style="margin-bottom:12px">
+        <button type="button" class="st-tab ${tab === "me" ? "active" : ""}" data-wt-tab="me">${isTr ? "Benim Mesaim" : "My Shift"}</button>
+        ${canAdmin ? `<button type="button" class="st-tab ${tab === "admin" ? "active" : ""}" data-wt-tab="admin">${isTr ? "Yönetici Ekip Özeti" : "Admin Team View"}</button>` : ""}
+      </div>
+      ${contentHtml}
+    `;
+
+    body.querySelectorAll("[data-wt-tab]").forEach((btn) => {
+      btn.onclick = async () => {
+        state.worktimeTab = btn.dataset.wtTab;
+        if (state.worktimeTab === "admin") {
+          try { state.worktimeAdminData = await apiGet("/api/worktime/admin"); } catch (e) { showToast(e.message, true); }
+        }
+        renderWorktimeDialog();
+      };
+    });
+    if ($("wtStartBtn")) {
+      $("wtStartBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/worktime/start", { target_minutes: Number($("wtTargetSel").value || 480) });
+          state.worktimeState = res.state;
+          syncWorktimePill();
+          renderWorktimeDialog();
+          showToast(isTr ? "Mesai başlatıldı." : "Shift started.", "success");
+        } catch (e) { showToast(e.message, true); }
+      };
+    }
+    if ($("wtBreakStartBtn")) {
+      $("wtBreakStartBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/worktime/break/start", { reason: ($("wtBreakReason") && $("wtBreakReason").value) || "" });
+          state.worktimeState = res.state;
+          syncWorktimePill();
+          renderWorktimeDialog();
+          showToast(isTr ? "Mola başlatıldı." : "Break started.");
+        } catch (e) { showToast(e.message, true); }
+      };
+    }
+    if ($("wtBreakEndBtn")) {
+      $("wtBreakEndBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/worktime/break/end", {});
+          state.worktimeState = res.state;
+          syncWorktimePill();
+          renderWorktimeDialog();
+          showToast(isTr ? "Çalışmaya devam ediliyor." : "Resumed work.", "success");
+        } catch (e) { showToast(e.message, true); }
+      };
+    }
+    if ($("wtEndShiftBtn")) {
+      $("wtEndShiftBtn").onclick = async () => {
+        try {
+          const res = await apiPost("/api/worktime/end", {});
+          state.worktimeState = res.state;
+          syncWorktimePill();
+          renderWorktimeDialog();
+          showToast(isTr ? "Gün sonu mesai kaydı kapatıldı." : "Shift ended and saved.", "success");
+        } catch (e) { showToast(e.message, true); }
+      };
+    }
+    if ($("wtAdminRefreshBtn")) {
+      $("wtAdminRefreshBtn").onclick = async () => {
+        const d = ($("wtAdminDate") && $("wtAdminDate").value) || "";
+        try {
+          state.worktimeAdminData = await apiGet(`/api/worktime/admin${d ? `?date=${encodeURIComponent(d)}` : ""}`);
+          renderWorktimeDialog();
+        } catch (e) { showToast(e.message, true); }
+      };
+    }
+    if ($("wtAdminDate")) {
+      $("wtAdminDate").onchange = () => { if ($("wtAdminRefreshBtn")) $("wtAdminRefreshBtn").click(); };
+    }
+  }
+
+  async function openWorktimeDialog(initialTab) {
+    const dlg = $("worktimeDialog");
+    if (!dlg) return;
+    state.worktimeTab = initialTab || "me";
+    await refreshWorktimeState();
+    if (state.worktimeTab === "admin") {
+      try { state.worktimeAdminData = await apiGet("/api/worktime/admin"); } catch (_e) { /* ignore */ }
+    }
+    renderWorktimeDialog();
+    if (typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
+    clearInterval(state.worktimeTickTimer);
+    state.worktimeTickTimer = setInterval(() => {
+      if (!dlg.open) {
+        clearInterval(state.worktimeTickTimer);
+        return;
+      }
+      if (state.worktimeState && state.worktimeState.active) {
+        if (state.worktimeState.active.status === "working") {
+          state.worktimeState.active.work_seconds += 1;
+          state.worktimeState.active.remaining_seconds = Math.max(0, state.worktimeState.active.remaining_seconds - 1);
+          const tSec = Math.max(60, state.worktimeState.active.shift_target_minutes * 60);
+          state.worktimeState.active.completion_pct = Math.min(100, Math.round((state.worktimeState.active.work_seconds / tSec) * 100));
+        } else if (state.worktimeState.active.status === "break") {
+          state.worktimeState.active.break_seconds += 1;
+          if (state.worktimeState.active.breaks && state.worktimeState.active.breaks[0] && !state.worktimeState.active.breaks[0].ended_at) {
+            state.worktimeState.active.breaks[0].duration_seconds += 1;
+          }
+        }
+        syncWorktimePill();
+        if (state.worktimeTab === "me") {
+          const big = document.querySelector(".wt-big-timer");
+          if (big) big.textContent = _wtFmtDur(state.worktimeState.active.work_seconds);
+        }
+      }
+    }, 1000);
   }
 
   function applyTheme(themeName) {
@@ -3644,7 +3936,7 @@
   function _scrapeTableRowsHtml(items) {
     const isTr = currentLang() === "tr";
     if (!items.length) {
-      return `<tr><td colspan="6">${isTr ? "Aday firmaları görmek için bir sektör araması başlatın." : "Run a discovery query to populate candidates here."}</td></tr>`;
+      return `<tr><td colspan="7">${isTr ? "Aday firmaları görmek için bir sektör araması başlatın." : "Run a discovery query to populate candidates here."}</td></tr>`;
     }
     const sel = state.scSelectedNames || new Set();
     return items
@@ -3654,14 +3946,15 @@
         const rawEmail = String(it.email || "").trim();
         const hasEmail = Boolean(rawEmail && rawEmail !== "Not found" && rawEmail !== "No website" && rawEmail !== "Not found (checked)" && rawEmail.includes("@"));
         const rawPhone = String(it.phone || "").trim();
-        const hasPhone = Boolean(rawPhone && rawPhone !== "Unavailable" && /\d{5,}/.test(rawPhone));
+        const phoneDigits = rawPhone.replace(/\D/g, "");
+        const hasPhone = Boolean(rawPhone && rawPhone !== "Unavailable" && phoneDigits.length >= 6);
         const telHref = hasPhone ? `tel:${rawPhone.replace(/[^+\d]/g, "")}` : "";
         const safeWeb = _safeHttpUrl(it.website);
         let webLabel = "-";
         if (safeWeb) {
           try {
             const u = new URL(safeWeb);
-            webLabel = u.hostname.replace(/^www\./, "") + (u.pathname && u.pathname !== "/" ? u.pathname.slice(0, 22) + (u.pathname.length > 22 ? "..." : "") : "");
+            webLabel = u.hostname.replace(/^www\./, "") + (u.pathname && u.pathname !== "/" ? u.pathname.slice(0, 26) + (u.pathname.length > 26 ? "..." : "") : "");
           } catch (_e) {
             webLabel = safeWeb;
           }
@@ -3672,9 +3965,16 @@
           </td>
           <td><strong>${esc(bname)}</strong>${it.group_name ? `<br/><span class="approval-meta">${esc(it.group_name)}</span>` : ""}</td>
           <td>${scoreBadge(it.score)}</td>
-          <td>${hasEmail ? `<a class="sc-cell-link" href="mailto:${esc(rawEmail)}">${esc(rawEmail)}</a>` : "-"}</td>
-          <td class="sc-phone-cell">${hasPhone ? `<a class="sc-cell-link sc-phone-link" href="${esc(telHref)}">${esc(rawPhone)}</a><button type="button" class="sc-mini-pick-tag ${checked ? "active" : ""}" data-sc-pick="${esc(bname)}" title="${isTr ? "Bu numarayı gruba ekle/çıkar" : "Select this number for grouping"}">${checked ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>' : "+"}</button>` : "-"}</td>
-          <td class="sc-web-cell">${safeWeb ? `<a class="sc-cell-link sc-web-link" href="${esc(safeWeb)}" target="_blank" rel="noopener noreferrer" title="${esc(safeWeb)}">${esc(webLabel)}</a>` : "-"}</td>
+          <td class="sc-email-cell">${hasEmail ? `<a class="sc-cell-link" href="mailto:${esc(rawEmail)}">${esc(rawEmail)}</a>` : `<span class="approval-meta">-</span>`}</td>
+          <td class="sc-phone-cell">${hasPhone ? `<a class="sc-cell-link sc-phone-link" href="${esc(telHref)}">${esc(rawPhone)}</a><button type="button" class="sc-mini-pick-tag ${checked ? "active" : ""}" data-sc-pick="${esc(bname)}" title="${isTr ? "Bu numarayı gruba ekle/çıkar" : "Select this number for grouping"}">${checked ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>' : "+"}</button>` : `<span class="approval-meta">-</span>`}</td>
+          <td class="sc-web-cell">${safeWeb ? `<a class="sc-cell-link sc-web-link" href="${esc(safeWeb)}" target="_blank" rel="noopener noreferrer" title="${esc(safeWeb)}">${esc(webLabel)}</a>` : `<span class="approval-meta">-</span>`}</td>
+          <td class="sc-act-cell">
+            <div class="sc-row-actions">
+              <button type="button" class="btn btn-secondary btn-sm sc-act-crm" data-sc-idx="${idx}" title="${isTr ? "CRM'e kaydet / aç" : "Save to CRM"}">${isTr ? "CRM" : "CRM"}</button>
+              <button type="button" class="btn btn-secondary btn-sm sc-act-mail" data-sc-idx="${idx}" ${hasEmail ? "" : "disabled"} title="${isTr ? "Mail Stüdyosu'nda tek tıkla aç" : "Open in Mail Studio"}">${isTr ? "Mail At" : "Email"}</button>
+              <button type="button" class="btn btn-primary btn-sm sc-act-queue" data-sc-idx="${idx}" ${hasEmail ? "" : "disabled"} title="${isTr ? "Mail hunisine/kuyruğuna ekle" : "Add to Mail Funnel Queue"}">${isTr ? "Huni" : "Queue"}</button>
+            </div>
+          </td>
         </tr>`;
       })
       .join("");
@@ -3684,6 +3984,7 @@
     const body = $("scResultsBody");
     if (!body) return;
     const isTr = currentLang() === "tr";
+    const getItems = () => (state.bootstrap && state.bootstrap.scrape_status && state.bootstrap.scrape_status.items) || [];
     body.querySelectorAll("[data-sc-pick]").forEach((btn) => {
       btn.onclick = (ev) => {
         ev.preventDefault();
@@ -3696,16 +3997,48 @@
         } else {
           state.scSelectedNames.add(nm);
         }
-        const items = (state.bootstrap && state.bootstrap.scrape_status && state.bootstrap.scrape_status.items) || [];
-        body.innerHTML = _scrapeTableRowsHtml(items);
+        body.innerHTML = _scrapeTableRowsHtml(getItems());
         _bindScrapeRowActions();
         _updateScSelectionHud();
       };
     });
+    body.querySelectorAll(".sc-act-crm").forEach((btn) => {
+      btn.onclick = async () => {
+        const it = getItems()[Number(btn.dataset.scIdx)];
+        if (!it) return;
+        try {
+          const res = await apiPost("/api/leads/bulk-group", {
+            group_name: it.group_name || (isTr ? "Keşif Aktarımı" : "Discovery"),
+            names: [it.business_name],
+            items: [it],
+          });
+          state.bootstrap.leads = res.leads;
+          updateChrome();
+          showToast(isTr ? `'${it.business_name}' CRM'e aktarıldı.` : `Saved '${it.business_name}' to CRM.`, "success");
+        } catch (err) { showToast(err.message, true); }
+      };
+    });
+    body.querySelectorAll(".sc-act-mail").forEach((btn) => {
+      btn.onclick = () => {
+        const it = getItems()[Number(btn.dataset.scIdx)];
+        if (!it) return;
+        state.pendingMailLead = it;
+        navigate("mail");
+      };
+    });
+    body.querySelectorAll(".sc-act-queue").forEach((btn) => {
+      btn.onclick = async () => {
+        const it = getItems()[Number(btn.dataset.scIdx)];
+        if (!it || !String(it.email || "").includes("@")) return;
+        try {
+          await apiPost("/api/mail/queue/enqueue", { items: [it] });
+          showToast(isTr ? `'${it.business_name}' mail hunisine eklendi.` : `Added '${it.business_name}' to funnel queue.`, "success");
+          updateChrome();
+        } catch (err) { showToast(err.message, true); }
+      };
+    });
     const selAllBtn = $("scSelectAllBtn");
-    if (selAllBtn) {
-      selAllBtn.textContent = isTr ? "Tümünü Seç" : "Select All";
-    }
+    if (selAllBtn) selAllBtn.textContent = isTr ? "Tümünü Seç" : "Select All";
   }
 
   function _updateScSelectionHud() {
@@ -3857,12 +4190,12 @@
     const miniOpen = state.scMiniMapOpen !== false;
 
     root.innerHTML = `
-      <div class="grid-2">
-        <div class="card">
+      <div class="sc-top-split" id="scTopSplit">
+        <div class="card sc-query-card" id="scQueryCard">
           <div class="card-head" style="gap:8px;flex-wrap:wrap">
             <h3 class="card-title">${esc(tr("sc_title", "B2B Lead Discovery"))}</h3>
             <div style="display:flex;align-items:center;gap:6px">
-              <span class="badge badge-ok">${isTr ? "Overpass Pro + 6 İşçi" : "Overpass Pro + 6 Workers"}</span>
+              <span class="badge badge-ok">${isTr ? "Overpass Pro + 8 İşçi" : "Overpass Pro + 8 Workers"}</span>
               <button id="scStartTourBtn" type="button" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Bu sayfadaki her alanı örneklerle baloncuk üzerinden anlatır." : "Walk through Discovery controls with real examples."}">? ${esc(tr("sc_minimap_bubble_btn", isTr ? "Baloncukla Anlat" : "Bubble Tour"))}</button>
             </div>
           </div>
@@ -3888,7 +4221,7 @@
             </label>
             <label>${esc(tr("sc_engine_lbl", "Discovery Engine"))}
               <select id="scEngine">
-                <option value="overpass" selected>OSM Overpass Pro (${isTr ? "Hızlı / Ücretsiz" : "Fast / Free"})</option>
+                <option value="overpass" selected>OSM Overpass Pro (${isTr ? "Hızlı / Önbellekli" : "Fast / Cached"})</option>
                 <option value="osm">OpenStreetMap Nominatim</option>
                 <option value="maps">Google Maps (Selenium)</option>
               </select>
@@ -3903,7 +4236,7 @@
             <button id="scStopBtn" class="btn btn-danger" type="button" ${st.running ? "" : "disabled"} data-tip="${isTr ? "Çalışan keşif işçisini güvenli biçimde durdurur." : "Safely stop the running discovery worker."}">${esc(tr("sc_stop_btn", "Stop"))}</button>
           </div>
           <p class="status-note" id="scStatusLine" style="margin-top:10px">${esc((!st.status || st.status === "Idle") ? (isTr ? "Hazır" : "Idle") : st.status)}</p>
-          <div style="margin-top:12px;padding-top:10px;border-top:1px solid #edf1f6">
+          <div class="sc-preset-block">
             <div style="font-size:11.5px;font-weight:700;color:var(--bx-muted);margin-bottom:6px">${isTr ? "Tek Tık Sektör Şablonları" : "Quick Sector Presets"}</div>
             <div class="sector-chip-grid">
               ${QUICK_SECTORS.map((s) => `<button type="button" class="sector-chip sc-quick-sector" data-q="${esc(isTr ? s.q : s.q_en)}"><strong>${esc(isTr ? s.label : s.label_en)}</strong><span>${esc(isTr ? s.sub : s.sub_en)}</span></button>`).join("")}
@@ -3911,47 +4244,45 @@
           </div>
         </div>
 
-        <div class="sc-right-stack">
-          <div class="card sc-minimap-card" id="scMiniMapCard">
-            <div class="card-head sc-minimap-head">
-              <div class="sc-minimap-title-row">
-                <h3 class="card-title">${esc(tr("sc_minimap_title", isTr ? "Canlı Keşif Mini Haritası" : "Live Discovery Mini Map"))}</h3>
-                <span id="scMiniEngineBadge" class="badge badge-ok">Overpass Pro</span>
-                <span id="scMiniPinCount" class="badge badge-muted">${isTr ? `${pinCount} pin` : `${pinCount} pins`}</span>
-                <span id="scMiniCenterLabel" class="approval-meta">${esc(initCenter.label)}</span>
-              </div>
-              <div class="sc-minimap-actions">
-                <a id="scGmapsOpenLink" class="btn btn-secondary btn-sm" href="${esc(initGmapsUrl)}" target="_blank" rel="noopener noreferrer">${esc(tr("sc_minimap_open_gmaps", isTr ? "Google Maps'te Aç" : "Open in Google Maps"))}</a>
-                <button id="scMiniMapToggleBtn" class="btn btn-secondary btn-sm" type="button">${esc(miniOpen ? tr("sc_minimap_hide", isTr ? "Haritayı Gizle" : "Hide Map") : tr("sc_minimap_show", isTr ? "Haritayı Göster" : "Show Map"))}</button>
-              </div>
+        <div class="card sc-minimap-card sc-minimap-equal" id="scMiniMapCard">
+          <div class="card-head sc-minimap-head">
+            <div class="sc-minimap-title-row">
+              <h3 class="card-title">${esc(tr("sc_minimap_title", isTr ? "Canlı Keşif Mini Haritası" : "Live Discovery Mini Map"))}</h3>
+              <span id="scMiniEngineBadge" class="badge badge-ok">Overpass Pro</span>
+              <span id="scMiniPinCount" class="badge badge-muted">${isTr ? `${pinCount} pin` : `${pinCount} pins`}</span>
+              <span id="scMiniCenterLabel" class="approval-meta">${esc(initCenter.label)}</span>
             </div>
-            <div class="sc-minimap-note" id="scMiniModeNote">${esc(tr("sc_minimap_osm_note", isTr ? "Bulunan her işletmenin pini haritada canlı olarak belirir." : "Pins appear live on the map as each company is discovered."))}</div>
-            <div id="scMiniMapWrap" class="sc-minimap-wrap" ${miniOpen ? "" : "hidden"}>
-              <iframe id="scMiniMapFrame" class="sc-minimap-frame" loading="eager" src="/map-viewer?embed=1&amp;mini=1&amp;mode=scrape&amp;lang=${currentLang()}&amp;theme=${encodeURIComponent(state.theme || "light")}&amp;lat=${encodeURIComponent(initCenter.lat)}&amp;lng=${encodeURIComponent(initCenter.lng)}&amp;zoom=${encodeURIComponent(initCenter.zoom)}" title="${esc(tr("sc_minimap_title", isTr ? "Canlı Keşif Mini Haritası" : "Live Discovery Mini Map"))}"></iframe>
+            <div class="sc-minimap-actions">
+              <a id="scGmapsOpenLink" class="btn btn-secondary btn-sm" href="${esc(initGmapsUrl)}" target="_blank" rel="noopener noreferrer">${esc(tr("sc_minimap_open_gmaps", isTr ? "Google Maps'te Aç" : "Open in Google Maps"))}</a>
+              <button id="scMiniMapToggleBtn" class="btn btn-secondary btn-sm" type="button">${esc(miniOpen ? tr("sc_minimap_hide", isTr ? "Haritayı Gizle" : "Hide Map") : tr("sc_minimap_show", isTr ? "Haritayı Göster" : "Show Map"))}</button>
             </div>
           </div>
+          <div class="sc-minimap-note" id="scMiniModeNote">${esc(tr("sc_minimap_osm_note", isTr ? "Bulunan her işletmenin pini haritada canlı olarak belirir." : "Pins appear live on the map as each company is discovered."))}</div>
+          <div id="scMiniMapWrap" class="sc-minimap-wrap sc-minimap-fill" ${miniOpen ? "" : "hidden"}>
+            <iframe id="scMiniMapFrame" class="sc-minimap-frame" loading="eager" src="/map-viewer?embed=1&amp;mini=1&amp;mode=scrape&amp;lang=${currentLang()}&amp;theme=${encodeURIComponent(state.theme || "light")}&amp;lat=${encodeURIComponent(initCenter.lat)}&amp;lng=${encodeURIComponent(initCenter.lng)}&amp;zoom=${encodeURIComponent(initCenter.zoom)}" title="${esc(tr("sc_minimap_title", isTr ? "Canlı Keşif Mini Haritası" : "Live Discovery Mini Map"))}"></iframe>
+          </div>
+        </div>
+      </div>
 
-          <div class="card">
-            <div class="card-head" style="flex-wrap:wrap;gap:8px">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <h3 class="card-title">${esc(tr("sc_results_title", "Discovered Candidates"))} (<span id="scResultsCount">${items.length}</span>)</h3>
-                <span id="scSelectedCount" class="badge badge-muted">${isTr ? `${(state.scSelectedNames || new Set()).size} seçili` : `${(state.scSelectedNames || new Set()).size} selected`}</span>
-              </div>
-              <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "View on 3D Map"))}</button>
-            </div>
-            <div class="sc-group-bar">
-              <button id="scSelectAllBtn" type="button" class="btn btn-secondary btn-sm">${isTr ? "Tümünü Seç" : "Select All"}</button>
-              <input id="scGroupNameInput" type="text" placeholder="${isTr ? "Yeni grup adı (ör. Sıcak Şube)" : "Group name (e.g. Hot Leads)"}" style="flex:1;min-width:140px;padding:5px 9px;font-size:12.5px" />
-              <button id="scGroupSelectedBtn" type="button" class="btn btn-primary btn-sm" ${(state.scSelectedNames || new Set()).size ? "" : "disabled"}>${isTr ? "Seçilenleri Grupla" : "Group Selected"}</button>
-              <button id="scEnqueueSelectedBtn" type="button" class="btn btn-secondary btn-sm" ${(state.scSelectedNames || new Set()).size ? "" : "disabled"}>${isTr ? "Mail Kuyruğuna Ekle" : "Queue Selected"}</button>
-            </div>
-            <div class="table-wrap">
-              <table class="bx-table sc-results-table">
-                <thead><tr><th style="width:42px">#</th><th>${esc(tr("th_business", "Business"))}</th><th>${esc(tr("th_score", "Score"))}</th><th>${esc(tr("th_email", "Email"))}</th><th>${esc(tr("th_phone", "Phone"))}</th><th>${esc(tr("th_website", "Website"))}</th></tr></thead>
-                <tbody id="scResultsBody">${_scrapeTableRowsHtml(items)}</tbody>
-              </table>
-            </div>
+      <div class="card sc-results-full" id="scResultsCard" style="margin-top:14px">
+        <div class="card-head" style="flex-wrap:wrap;gap:8px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <h3 class="card-title">${esc(tr("sc_results_title", "Discovered Candidates"))} (<span id="scResultsCount">${items.length}</span>)</h3>
+            <span id="scSelectedCount" class="badge badge-muted">${isTr ? `${(state.scSelectedNames || new Set()).size} seçili` : `${(state.scSelectedNames || new Set()).size} selected`}</span>
           </div>
+          <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "View on 3D Map"))}</button>
+        </div>
+        <div class="sc-group-bar">
+          <button id="scSelectAllBtn" type="button" class="btn btn-secondary btn-sm">${isTr ? "Tümünü Seç" : "Select All"}</button>
+          <input id="scGroupNameInput" type="text" placeholder="${isTr ? "Yeni grup adı (ör. Sıcak Şube)" : "Group name (e.g. Hot Leads)"}" style="flex:1;min-width:170px;max-width:280px;padding:6px 10px;font-size:12.5px" />
+          <button id="scGroupSelectedBtn" type="button" class="btn btn-secondary btn-sm" ${(state.scSelectedNames || new Set()).size ? "" : "disabled"}>${isTr ? "Seçilenleri Grupla" : "Group Selected"}</button>
+          <button id="scEnqueueSelectedBtn" type="button" class="btn btn-primary btn-sm" ${(state.scSelectedNames || new Set()).size ? "" : "disabled"}>${isTr ? "Mail Hunisine Dağıt" : "Send to Mail Funnel"}</button>
+        </div>
+        <div class="table-wrap">
+          <table class="bx-table sc-results-table">
+            <thead><tr><th style="width:42px">#</th><th>${esc(tr("th_business", "Business"))}</th><th>${esc(tr("th_score", "Score"))}</th><th>${esc(tr("th_email", "Email"))}</th><th>${esc(tr("th_phone", "Phone"))}</th><th>${esc(tr("th_website", "Website"))}</th><th>${isTr ? "İç Aktarım / Mail" : "Transfer / Outreach"}</th></tr></thead>
+            <tbody id="scResultsBody">${_scrapeTableRowsHtml(items)}</tbody>
+          </table>
         </div>
       </div>
 
@@ -4380,7 +4711,12 @@
     const tpls = bs.sector_templates || {};
     const firstKey = Object.keys(tpls)[0] || "general";
     const curTpl = tpls[firstKey] || {};
-    const initialBody = formatTemplateBody(curTpl, prof.display_name || (isTr ? "Ekibimiz" : "Our Team"));
+    const prefillLead = state.pendingMailLead;
+    state.pendingMailLead = null;
+    const initialBody = prefillLead
+      ? formatTemplateBody(curTpl, prefillLead.business_name || prof.display_name || (isTr ? "Ekibimiz" : "Our Team"))
+      : formatTemplateBody(curTpl, prof.display_name || (isTr ? "Ekibimiz" : "Our Team"));
+    const prefillSubject = prefillLead ? `${prefillLead.business_name} - ${isTr ? "İş Birliği Teklifi" : "Partnership Inquiry"}` : "";
 
     root.innerHTML = `
       <div class="grid-split">
@@ -4413,7 +4749,8 @@
 
           <div class="ml-step-block">
             <div class="ml-step-head">${isTr ? "2. İçerik & Kişiselleştirme" : "2. Content & Personalization"}</div>
-            <label class="full-label">${isTr ? "Konu Satırı" : "Subject Line"}<input id="mlSubject" type="text" placeholder="${isTr ? "Otomatik spintax konu için boş bırakın" : "Leave blank for rotated spintax subject"}" /></label>
+            <label class="full-label">${isTr ? "Konu Satırı" : "Subject Line"}<input id="mlSubject" type="text" value="${esc(prefillSubject)}" placeholder="${isTr ? "Otomatik spintax konu için boş bırakın" : "Leave blank for rotated spintax subject"}" /></label>
+            ${prefillLead ? `<div class="int-status-strip" style="margin-top:8px"><span>${isTr ? "Hedef:" : "Target:"} <strong>${esc(prefillLead.business_name)}</strong> (${esc(prefillLead.email || "-")})</span><a class="sc-cell-link" href="mailto:${esc(prefillLead.email || "")}">${isTr ? "Varsayılan Maille Aç" : "Open in Mail App"}</a></div>` : ""}
             <label class="full-label" style="margin-top:8px">
               ${isTr ? "E-posta İçeriği ({business_name} ve {seçenek1|seçenek2} desteklenir)" : "Email Body ({business_name} & {option1|option2} supported)"}
               <textarea id="mlBody" rows="8">${esc(initialBody)}</textarea>
@@ -7399,6 +7736,15 @@
               </div>
             ` : `<div class="approval-meta" style="padding:6px 2px">${isTr ? "Henüz yetkilendirilmiş e-posta yok. Eklediğiniz kişiler sadece doğrulama koduyla giriş yapabilir." : "No authorized emails yet. Add employee emails above for verified OTP sign-in."}</div>`}
           </div>
+          <div class="card" style="margin-bottom:12px">
+            <div class="card-head" style="flex-wrap:wrap;gap:8px">
+              <div>
+                <h4 class="card-title" style="font-size:13.5px">${isTr ? "Çalışan Mesai & Mola Takibi (Yönetici Paneli)" : "Employee Shift & Break Monitor (Admin)"}</h4>
+                <p class="status-note" style="margin-top:2px">${isTr ? "Çalışanların başlattığı 4/6/8 saatlik mesaileri, mola saatlerini ve gün sonu net sürelerini tek ekrandan izleyin." : "Monitor employee 4h/6h/8h shifts, break timestamps, and end-of-day net work totals."}</p>
+              </div>
+              <button id="stOpenWorktimeAdminBtn" type="button" class="btn btn-primary btn-sm">${isTr ? "Ekip Mesai Özetini Aç" : "Open Team Shift Monitor"}</button>
+            </div>
+          </div>
           ${(auth.users || []).length ? `
             <div class="table-wrap">
             <table class="op-table">
@@ -7844,6 +8190,9 @@
             renderSettings(root);
           } catch (e) { showToast(e.message, true); }
         };
+      }
+      if ($("stOpenWorktimeAdminBtn")) {
+        $("stOpenWorktimeAdminBtn").onclick = () => openWorktimeDialog("admin");
       }
       if ($("alAddBtn")) {
         $("alAddBtn").onclick = async () => {
@@ -8581,8 +8930,16 @@
     if ($("btnThemeLight")) $("btnThemeLight").onclick = () => applyTheme("light");
     if ($("btnThemeDark")) $("btnThemeDark").onclick = () => applyTheme("dark");
     if ($("fxWorkStatusBtn")) {
-      $("fxWorkStatusBtn").onclick = () => applyWorkStatus(state.workStatus === "break" ? "on" : "break");
+      $("fxWorkStatusBtn").onclick = () => openWorktimeDialog("me");
     }
+    if ($("btnCloseWorktime")) {
+      $("btnCloseWorktime").onclick = () => {
+        const d = $("worktimeDialog");
+        if (d && d.open) d.close();
+        clearInterval(state.worktimeTickTimer);
+      };
+    }
+    refreshWorktimeState();
     wireCalFlowEvents();
     if ($("btnNotifBell")) {
       $("btnNotifBell").onclick = (ev) => {

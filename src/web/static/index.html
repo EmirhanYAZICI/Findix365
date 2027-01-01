@@ -588,6 +588,21 @@
     </form>
   </dialog>
 
+  <dialog id="worktimeDialog" class="bx-dialog" aria-labelledby="wtDialogTitle">
+    <div class="dialog-card wt-dialog-card">
+      <div class="dialog-head">
+        <div>
+          <h2 id="wtDialogTitle">Mesai &amp; Mola Takibi</h2>
+          <p id="wtDialogSub" class="approval-meta">Çalışma sürenizi, mola başlangıç/bitiş saatlerinizi ve gün sonu hedefinizi takip edin.</p>
+        </div>
+        <button id="btnCloseWorktime" class="fx-modal-close" type="button" aria-label="Kapat" title="Kapat">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div id="wtDialogBody" class="wt-dialog-body"></div>
+    </div>
+  </dialog>
+
   <div id="tourOverlay" class="tour-overlay" hidden aria-live="polite">
     <div id="tourHighlight" class="tour-highlight"></div>
     <div id="tourPopover" class="tour-popover" role="dialog" aria-modal="true" aria-labelledby="tourTitle">

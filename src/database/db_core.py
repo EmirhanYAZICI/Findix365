@@ -289,6 +289,39 @@ class Database:
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_task_links_to ON task_links(to_task_id)")
 
         cursor.execute('''
+          CREATE TABLE IF NOT EXISTS work_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            display_name TEXT DEFAULT '',
+            date_key TEXT NOT NULL,
+            shift_target_minutes INTEGER DEFAULT 480,
+            status TEXT DEFAULT 'working',
+            started_at REAL NOT NULL,
+            ended_at REAL,
+            last_state_at REAL NOT NULL,
+            total_work_seconds INTEGER DEFAULT 0,
+            total_break_seconds INTEGER DEFAULT 0,
+            notes TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_work_sessions_user_date ON work_sessions(username, date_key)")
+
+        cursor.execute('''
+          CREATE TABLE IF NOT EXISTS work_breaks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id INTEGER NOT NULL,
+            username TEXT NOT NULL,
+            reason TEXT DEFAULT '',
+            started_at REAL NOT NULL,
+            ended_at REAL,
+            duration_seconds INTEGER DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_work_breaks_session ON work_breaks(session_id)")
+
+        cursor.execute('''
           CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT UNIQUE NOT NULL,
@@ -3332,6 +3365,231 @@ class Database:
         return bool(cur.rowcount)
     except Exception:
       return False
+
+  # ── Employee Shift & Break Time Tracking ────────────────────
+  @staticmethod
+  def _wt_fmt_ts(ts: float | None) -> str:
+    if not ts:
+      return ""
+    return datetime.datetime.fromtimestamp(float(ts)).strftime("%H:%M:%S")
+
+  def _wt_hydrate_session(self, conn, row) -> dict:
+    now = time.time()
+    s = dict(row)
+    work_sec = int(s.get("total_work_seconds") or 0)
+    brk_sec = int(s.get("total_break_seconds") or 0)
+    last_at = float(s.get("last_state_at") or s.get("started_at") or now)
+    if s.get("status") == "working":
+      work_sec += max(0, int(now - last_at))
+    elif s.get("status") == "break":
+      brk_sec += max(0, int(now - last_at))
+    target_sec = max(60, int(s.get("shift_target_minutes") or 480) * 60)
+    remaining_sec = max(0, target_sec - work_sec)
+    overtime_sec = max(0, work_sec - target_sec)
+    pct = min(100, int(round((work_sec / target_sec) * 100)))
+    brks = conn.execute(
+      "SELECT id, reason, started_at, ended_at, duration_seconds FROM work_breaks WHERE session_id=? ORDER BY id DESC",
+      (int(s["id"]),),
+    ).fetchall()
+    break_list = []
+    for b in brks:
+      bd = dict(b)
+      dur = int(bd.get("duration_seconds") or 0)
+      if not bd.get("ended_at"):
+        dur = max(0, int(now - float(bd["started_at"])))
+      break_list.append({
+        "id": bd["id"],
+        "reason": bd.get("reason") or "",
+        "started_at": bd["started_at"],
+        "ended_at": bd["ended_at"],
+        "started_hhmm": self._wt_fmt_ts(bd["started_at"]),
+        "ended_hhmm": self._wt_fmt_ts(bd["ended_at"]),
+        "duration_seconds": dur,
+      })
+    return {
+      "id": s["id"],
+      "username": s["username"],
+      "display_name": s.get("display_name") or s["username"],
+      "date_key": s["date_key"],
+      "shift_target_minutes": int(s.get("shift_target_minutes") or 480),
+      "status": s["status"],
+      "started_at": s["started_at"],
+      "ended_at": s.get("ended_at"),
+      "started_hhmm": self._wt_fmt_ts(s["started_at"]),
+      "ended_hhmm": self._wt_fmt_ts(s.get("ended_at")),
+      "work_seconds": work_sec,
+      "break_seconds": brk_sec,
+      "remaining_seconds": remaining_sec,
+      "overtime_seconds": overtime_sec,
+      "completion_pct": pct,
+      "break_count": len(break_list),
+      "breaks": break_list,
+      "notes": s.get("notes") or "",
+    }
+
+  def start_work_session(self, username: str, display_name: str = "", target_minutes: int = 480, notes: str = "") -> dict:
+    uname = (username or "operator").strip() or "operator"
+    dname = (display_name or uname).strip()
+    t_min = max(30, min(int(target_minutes or 480), 960))
+    now = time.time()
+    dkey = datetime.datetime.fromtimestamp(now).strftime("%Y-%m-%d")
+    with self._get_connection() as conn:
+      active = conn.execute(
+        "SELECT * FROM work_sessions WHERE username=? AND status IN ('working','break') ORDER BY id DESC LIMIT 1",
+        (uname,),
+      ).fetchone()
+      if active:
+        return self._wt_hydrate_session(conn, active)
+      cur = conn.execute(
+        "INSERT INTO work_sessions (username, display_name, date_key, shift_target_minutes, status, started_at, last_state_at, notes) "
+        "VALUES (?, ?, ?, ?, 'working', ?, ?, ?)",
+        (uname, dname, dkey, t_min, now, now, (notes or "").strip()[:300]),
+      )
+      conn.commit()
+      row = conn.execute("SELECT * FROM work_sessions WHERE id=?", (int(cur.lastrowid),)).fetchone()
+      return self._wt_hydrate_session(conn, row)
+
+  def start_work_break(self, username: str, reason: str = "") -> dict | None:
+    uname = (username or "operator").strip() or "operator"
+    now = time.time()
+    with self._get_connection() as conn:
+      row = conn.execute(
+        "SELECT * FROM work_sessions WHERE username=? AND status IN ('working','break') ORDER BY id DESC LIMIT 1",
+        (uname,),
+      ).fetchone()
+      if not row:
+        return None
+      if row["status"] == "break":
+        return self._wt_hydrate_session(conn, row)
+      add_work = max(0, int(now - float(row["last_state_at"])))
+      new_work = int(row["total_work_seconds"] or 0) + add_work
+      conn.execute(
+        "UPDATE work_sessions SET status='break', total_work_seconds=?, last_state_at=? WHERE id=?",
+        (new_work, now, int(row["id"])),
+      )
+      conn.execute(
+        "INSERT INTO work_breaks (session_id, username, reason, started_at) VALUES (?, ?, ?, ?)",
+        (int(row["id"]), uname, (reason or "").strip()[:120], now),
+      )
+      conn.commit()
+      updated = conn.execute("SELECT * FROM work_sessions WHERE id=?", (int(row["id"]),)).fetchone()
+      return self._wt_hydrate_session(conn, updated)
+
+  def end_work_break(self, username: str) -> dict | None:
+    uname = (username or "operator").strip() or "operator"
+    now = time.time()
+    with self._get_connection() as conn:
+      row = conn.execute(
+        "SELECT * FROM work_sessions WHERE username=? AND status='break' ORDER BY id DESC LIMIT 1",
+        (uname,),
+      ).fetchone()
+      if not row:
+        active = conn.execute(
+          "SELECT * FROM work_sessions WHERE username=? AND status='working' ORDER BY id DESC LIMIT 1",
+          (uname,),
+        ).fetchone()
+        return self._wt_hydrate_session(conn, active) if active else None
+      add_brk = max(0, int(now - float(row["last_state_at"])))
+      new_brk = int(row["total_break_seconds"] or 0) + add_brk
+      conn.execute(
+        "UPDATE work_sessions SET status='working', total_break_seconds=?, last_state_at=? WHERE id=?",
+        (new_brk, now, int(row["id"])),
+      )
+      open_b = conn.execute(
+        "SELECT id, started_at FROM work_breaks WHERE session_id=? AND ended_at IS NULL ORDER BY id DESC LIMIT 1",
+        (int(row["id"]),),
+      ).fetchone()
+      if open_b:
+        dur = max(0, int(now - float(open_b["started_at"])))
+        conn.execute(
+          "UPDATE work_breaks SET ended_at=?, duration_seconds=? WHERE id=?",
+          (now, dur, int(open_b["id"])),
+        )
+      conn.commit()
+      updated = conn.execute("SELECT * FROM work_sessions WHERE id=?", (int(row["id"]),)).fetchone()
+      return self._wt_hydrate_session(conn, updated)
+
+  def end_work_session(self, username: str, notes: str = "") -> dict | None:
+    uname = (username or "operator").strip() or "operator"
+    now = time.time()
+    with self._get_connection() as conn:
+      row = conn.execute(
+        "SELECT * FROM work_sessions WHERE username=? AND status IN ('working','break') ORDER BY id DESC LIMIT 1",
+        (uname,),
+      ).fetchone()
+      if not row:
+        return None
+      work_sec = int(row["total_work_seconds"] or 0)
+      brk_sec = int(row["total_break_seconds"] or 0)
+      delta = max(0, int(now - float(row["last_state_at"])))
+      if row["status"] == "working":
+        work_sec += delta
+      elif row["status"] == "break":
+        brk_sec += delta
+        open_b = conn.execute(
+          "SELECT id, started_at FROM work_breaks WHERE session_id=? AND ended_at IS NULL ORDER BY id DESC LIMIT 1",
+          (int(row["id"]),),
+        ).fetchone()
+        if open_b:
+          conn.execute(
+            "UPDATE work_breaks SET ended_at=?, duration_seconds=? WHERE id=?",
+            (now, max(0, int(now - float(open_b["started_at"]))), int(open_b["id"])),
+          )
+      final_notes = (notes or row["notes"] or "").strip()[:300]
+      conn.execute(
+        "UPDATE work_sessions SET status='ended', ended_at=?, last_state_at=?, total_work_seconds=?, total_break_seconds=?, notes=? WHERE id=?",
+        (now, now, work_sec, brk_sec, final_notes, int(row["id"])),
+      )
+      conn.commit()
+      updated = conn.execute("SELECT * FROM work_sessions WHERE id=?", (int(row["id"]),)).fetchone()
+      return self._wt_hydrate_session(conn, updated)
+
+  def get_my_worktime(self, username: str) -> dict:
+    uname = (username or "operator").strip() or "operator"
+    dkey = datetime.datetime.now().strftime("%Y-%m-%d")
+    with self._get_connection() as conn:
+      active = conn.execute(
+        "SELECT * FROM work_sessions WHERE username=? AND status IN ('working','break') ORDER BY id DESC LIMIT 1",
+        (uname,),
+      ).fetchone()
+      today_rows = conn.execute(
+        "SELECT * FROM work_sessions WHERE username=? AND date_key=? ORDER BY id DESC",
+        (uname, dkey),
+      ).fetchall()
+      sessions = [self._wt_hydrate_session(conn, r) for r in today_rows]
+      total_work = sum(s["work_seconds"] for s in sessions)
+      total_break = sum(s["break_seconds"] for s in sessions)
+      return {
+        "active": self._wt_hydrate_session(conn, active) if active else None,
+        "date_key": dkey,
+        "today_work_seconds": total_work,
+        "today_break_seconds": total_break,
+        "today_sessions": sessions,
+      }
+
+  def get_admin_worktime_overview(self, date_key: str = "") -> dict:
+    dkey = (date_key or datetime.datetime.now().strftime("%Y-%m-%d")).strip()
+    with self._get_connection() as conn:
+      rows = conn.execute(
+        "SELECT * FROM work_sessions WHERE date_key=? ORDER BY id DESC",
+        (dkey,),
+      ).fetchall()
+      sessions = [self._wt_hydrate_session(conn, r) for r in rows]
+      working_cnt = sum(1 for s in sessions if s["status"] == "working")
+      break_cnt = sum(1 for s in sessions if s["status"] == "break")
+      ended_cnt = sum(1 for s in sessions if s["status"] == "ended")
+      return {
+        "date_key": dkey,
+        "summary": {
+          "total_sessions": len(sessions),
+          "working_now": working_cnt,
+          "on_break_now": break_cnt,
+          "ended_today": ended_cnt,
+          "total_work_seconds": sum(s["work_seconds"] for s in sessions),
+          "total_break_seconds": sum(s["break_seconds"] for s in sessions),
+        },
+        "sessions": sessions,
+      }
 
 
 db = Database()
