@@ -172,7 +172,7 @@ Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA 
 
 - **Backend & Local HTTP Workstation:** Python 3.12+ standard `http.server` with gzip compression, ETag/304 caching, CSRF origin protection, SSRF-safe HTTP client, and threaded background workers.
 - **Database:** SQLite 3 (WAL + FTS5 + `schema_migrations` + verified rolling snapshots).
-- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (`Inter` + `Outfit` + `Plus Jakarta Sans`), flat-matte Deep Royal Navy dark theme (`#07103d` / `#0b1852` / `#10216b` / `#1d65cf` matte blue — **zero green, zero orange, zero neon outlines**) and Ice-Cobalt light theme (`#f3f7fc` / `#ffffff` with `#0a1638 -> #101f4c` Midnight Navy sidebar), real SQLite-backed Analytics Dashboard (2x2 KPIs, region dot map, horizontal stage bars, 12-month dual vertical bars, day-by-month activity heatmap, drag-and-drop calendar & visual arrow flow planner), Bitrix24-style F11-responsive collapsible sidebar (`236px–276px <-> 64px` icon rail with floating seam toggle & `Alt+S`), matte bottom-underline workspace subtabs, borderless company switcher, 20 official offline PNG integration logos (`/api/integration-logo/<id>.png`) with CSP-safe SVG fallback and SQLite enable/disable switches, and sanitized Shadow DOM live Desktop/Mobile HTML email preview with live Cloudflare DoH `MX / SPF / DMARC` verification.
+- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (`Inter` + `Outfit` + `Plus Jakarta Sans`), **Glass Blue & Cyan Gradient** dark theme (`#0B1220` / `#101C35` / `#121F39` / `#182B49` / `#3478F6` / `#426CFF` / `#37C9F5` / `#2A4165`, `#233FCB -> #17283A -> #52C8F0` ambient gradient canvas) with matching soft **Ice-Blue** light theme, sharp geometric cards (`2px` border-radius) paired with luminous thin-border buttons (`8px` border-radius, subtle cyan-blue hover glow), real SQLite-backed Analytics Dashboard (2x2 KPIs, region dot map, horizontal stage bars, 12-month dual vertical bars, day-by-month activity heatmap, drag-and-drop calendar & visual arrow flow planner), Bitrix24-style F11-responsive collapsible sidebar (`236px–276px <-> 64px` icon rail with unclipped inline header toggle & `Alt+S`), bottom-underline workspace subtabs, borderless company switcher, 20 official offline PNG integration logos (`/api/integration-logo/<id>.png`) with CSP-safe SVG fallback and SQLite enable/disable switches, and sanitized Shadow DOM live Desktop/Mobile HTML email preview with live Cloudflare DoH `MX / SPF / DMARC` verification.
 - **Reporting & Media:** ReportLab (`DejaVuSans` Unicode PDF), OpenPyXL (XLSX), Pillow (auto-compressed brand logos).
 - **Discovery & Maps:** MapLibre GL / OpenFreeMap vector tiles, OpenStreetMap Overpass & Nominatim, optional Selenium ChromeDriver.
 - **Packaging & CI:** PyInstaller (`Findix365.spec`), GitHub Actions CI (`ci.yml`, `release-please.yml`).
@@ -181,7 +181,7 @@ Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA 
 
 ## 11. Screenshots
 
-All screenshots are captured from a clean, anonymized demo workspace (`Acme Systems Group`) in the unified flat-matte **Deep Royal Navy (Dark)** & **Ice-Cobalt (Light)** `v6.4.4` interface.
+All screenshots are captured from a clean, anonymized demo workspace (`Acme Systems Group`) in the unified **Glass Blue Dark** & **Soft Ice-Blue Light** `v6.4.5` design system.
 
 | Analytics Dashboard (Midnight Indigo Dark) | Analytics Dashboard (Ice-Cobalt Light) |
 | :---: | :---: |
