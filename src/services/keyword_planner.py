@@ -2,7 +2,7 @@
 
 Uses strictly real, public endpoints (no fabricated monthly search volumes):
 1. Google Autocomplete / Suggest API (seed + intent modifiers for TR/EN/DE/FR/etc.)
-2. Google Trends relative interest curve (0-100) and rising related queries via pytrends
+2. Google Trends relative interest curve (0-100) and rising related queries via trendspyg
 3. Deterministic intent classification & content angle suggestions
 4. SQLite persistence (`keyword_plans`) for saved research & CSV export
 """
@@ -75,9 +75,9 @@ def _suggest_query(query: str, lang: str, country: str, timeout: float = 5.0) ->
 
 def _fetch_pytrends(seed: str, country: str, lang: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
     try:
-        from pytrends.request import TrendReq
+        from trendspyg.compat.request import TrendReq
     except Exception:
-        return [], [], "pytrends not available"
+        return [], [], "trendspyg not available"
 
     hl_code = f"{lang.lower()}-{country.upper()}" if lang.lower() != "en" else ("en-US" if country.upper() == "US" else "en-GB")
     geo_code = "" if country.upper() == "GLOBAL" else country.upper()
@@ -125,7 +125,7 @@ def _fetch_pytrends(seed: str, country: str, lang: str) -> tuple[list[dict[str, 
         msg = str(exc)
         if "429" in msg:
             return [], [], "rate_limited"
-        logger.debug("pytrends unavailable for %s: %s", seed, msg)
+        logger.debug("trendspyg unavailable for %s: %s", seed, msg)
         return [], [], "unavailable"
 
 

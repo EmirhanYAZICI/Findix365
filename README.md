@@ -5,7 +5,7 @@
 <h3 align="center">Plan it, track it, grow. One local workspace to run your business.</h3>
 
 <p align="center">
-  <strong>Beta / Trial Open-Source Release (v6.6.1)</strong> &middot; Local-first CRM, micro-ERP, inventory sync, shift tracking, outreach, and SEO workstation.<br />
+  <strong>Beta / Trial Open-Source Release (v6.6.2)</strong> &middot; Local-first CRM, micro-ERP, inventory sync, shift tracking, outreach, and SEO workstation.<br />
   <a href="https://github.com/EmirhanYAZICI/Findix365/releases/latest/download/Findix365.exe"><strong>Download Windows EXE</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/EmirhanYAZICI/Findix365/releases/latest">Release Notes</a>
@@ -194,7 +194,7 @@ Findix365 stands on open-source software and open data. If you find Findix365 us
 | **Lead Discovery & Geocoding** | [OpenStreetMap & Overpass API](https://www.openstreetmap.org/), [Nominatim](https://github.com/osm-search/Nominatim) | Global business POIs, niche name search, and coordinates |
 | **Dashboard Geography** | [Natural Earth / `world.geo.json`](https://github.com/johan/world.geo.json) | Offline world landmass dot map |
 | **SEO, DNS & Research** | [Cloudflare DoH](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/), [Common Crawl](https://commoncrawl.org/), [Wayback Machine](https://web.archive.org/), [crt.sh](https://crt.sh/), [Tranco](https://tranco-list.eu/), [RDAP](https://rdap.org/) | Zero-key DNS, certificate, archive, and popularity probes |
-| **Database & Runtime** | SQLite 3 (`WAL` + `FTS5`), Python, `requests`, `beautifulsoup4`, `openpyxl`, `pandas`, `pillow`, `reportlab`, `pytrends`, `pyinstaller` | Local storage, exports, PDFs, web parsing, and EXE packaging |
+| **Database & Runtime** | SQLite 3 (`WAL` + `FTS5`), Python, `requests`, `beautifulsoup4`, `openpyxl`, `pandas`, `pillow`, `reportlab`, [`trendspyg`](https://github.com/flack0x/trendspyg), `pyinstaller` | Local storage, exports, PDFs, web parsing, trends, and EXE packaging |
 
 Full third-party notices, versions, and licenses are listed in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
 

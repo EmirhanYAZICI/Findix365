@@ -68,7 +68,9 @@ hiddenimports = collect_submodules("src") + [
     "reportlab.lib.pagesizes",
     "reportlab.lib.styles",
     "reportlab.lib.units",
-    "pytrends.request",
+    "trendspyg",
+    "trendspyg.compat",
+    "trendspyg.compat.request",
 ]
 
 excludes = [
