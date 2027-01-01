@@ -9267,3 +9267,312 @@ html[data-theme="dark"] .toast {
   padding-top: 10px;
   border-top: 1px solid var(--fx-border);
 }
+
+/* ── v6.6.3: Centered Enlarged Wordmark & Luminous Royal-Blue Midnight Dark Mode ── */
+
+/* 1. Centered & enlarged Findix365 logo aligned over the sidebar column (both themes — zero layout shift) */
+.fx-topbar {
+  height: 64px !important;
+  padding-left: 0 !important;
+}
+.fx-topbar-left {
+  gap: 14px !important;
+  align-items: center !important;
+}
+.fx-wordmark {
+  flex: 0 0 236px !important;
+  width: 236px !important;
+  min-width: 236px !important;
+  height: 100% !important;
+  padding: 0 12px !important;
+  margin: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 31px !important;
+  letter-spacing: -0.032em !important;
+  border-radius: 0 !important;
+}
+.app-shell.is-fullscreen:not(.nav-collapsed) .fx-wordmark,
+:fullscreen .app-shell:not(.nav-collapsed) .fx-wordmark {
+  flex: 0 0 clamp(244px, 14.5vw, 276px) !important;
+  width: clamp(244px, 14.5vw, 276px) !important;
+  min-width: clamp(244px, 14.5vw, 276px) !important;
+}
+.app-shell.nav-collapsed .fx-wordmark {
+  flex: 0 0 208px !important;
+  width: 208px !important;
+  min-width: 208px !important;
+  border-right: 0 !important;
+}
+.fx-wordmark-clock {
+  width: 19px !important;
+  height: 19px !important;
+  margin-left: 5px !important;
+  flex-shrink: 0 !important;
+}
+html[data-theme="dark"] .fx-wordmark {
+  border-right: 1px solid rgba(56, 138, 255, 0.16) !important;
+}
+html[data-theme="light"] .fx-wordmark {
+  border-right: 1px solid #e2e8f0 !important;
+}
+html[data-theme="dark"] .fx-wordmark-text {
+  color: #f4f8ff !important;
+  -webkit-text-fill-color: #f4f8ff !important;
+  background-image: none !important;
+}
+html[data-theme="dark"] .fx-wordmark-num {
+  color: #38b6ff !important;
+  -webkit-text-fill-color: #38b6ff !important;
+  background-image: none !important;
+  border-bottom: 2px solid #1e7dff !important;
+}
+html[data-theme="dark"] .fx-wordmark-clock {
+  color: #38b6ff !important;
+}
+
+/* 2. Midnight Obsidian + Luminous Royal-Blue Dark Mode (exact reference palette) */
+html[data-theme="dark"] {
+  --fx-bg: #020612;
+  --fx-navy: #030712;
+  --fx-surface: #050c1f;
+  --fx-surface-solid: #050c1f;
+  --fx-surface-2: #08132e;
+  --fx-surface-3: #0c1d44;
+  --fx-brand-blue: #0d6efd;
+  --fx-electric-blue: #1a82ff;
+  --fx-cyan: #38b6ff;
+  --fx-teal: #38b6ff;
+  --fx-border: rgba(64, 152, 255, 0.22);
+  --fx-border-strong: rgba(96, 178, 255, 0.36);
+  --fx-text: #f3f7ff;
+  --fx-text-2: #b8cde9;
+  --fx-muted: #7f9ec7;
+  --bx-bg: #020612;
+  --bx-surface: #050c1f;
+  --bx-subtle: #08132e;
+  --bx-border: rgba(64, 152, 255, 0.22);
+  --bx-border-strong: rgba(96, 178, 255, 0.36);
+  --bx-text: #f3f7ff;
+  --bx-text-2: #b8cde9;
+  --fx-btn-grad: linear-gradient(95deg, #0047db 0%, #1074ff 58%, #2bb3ff 100%);
+  --fx-btn-grad-hover: linear-gradient(95deg, #0954ef 0%, #2484ff 58%, #47c0ff 100%);
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] body,
+html[data-theme="dark"] .app-shell {
+  background:
+    radial-gradient(ellipse 68% 48% at 18% 0%, rgba(10, 74, 232, 0.22) 0%, rgba(5, 28, 102, 0.08) 42%, transparent 72%),
+    radial-gradient(ellipse 52% 42% at 88% 12%, rgba(16, 108, 255, 0.14) 0%, transparent 65%),
+    #020612 !important;
+  color: #f3f7ff !important;
+}
+html[data-theme="dark"] .bx-main,
+html[data-theme="dark"] .bx-content {
+  background: transparent !important;
+  color: #f3f7ff !important;
+}
+
+/* Sidebar with signature bottom-left luminous royal-blue aura */
+html[data-theme="dark"] .bx-sidebar {
+  background:
+    radial-gradient(circle at 14% 96%, rgba(10, 82, 245, 0.50) 0%, rgba(6, 40, 148, 0.24) 34%, transparent 68%),
+    radial-gradient(ellipse 100% 35% at 50% 0%, rgba(10, 62, 198, 0.16) 0%, transparent 70%),
+    #030712 !important;
+  border-right: 1px solid rgba(56, 138, 255, 0.18) !important;
+}
+
+/* Active Sidebar Pill — luminous electric-blue to sky gradient */
+html[data-theme="dark"] .bx-nav-item {
+  color: #9db7dc !important;
+  border-radius: 10px !important;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 180ms ease !important;
+}
+html[data-theme="dark"] .bx-nav-item:hover:not(.active) {
+  background: rgba(20, 96, 245, 0.14) !important;
+  color: #f4f8ff !important;
+}
+html[data-theme="dark"] .bx-nav-item.active {
+  background: linear-gradient(92deg, #0042c7 0%, #0d6efd 56%, #34b3ff 100%) !important;
+  border: 1px solid rgba(118, 200, 255, 0.42) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px rgba(8, 92, 240, 0.36) !important;
+  font-weight: 600 !important;
+}
+html[data-theme="dark"] .bx-nav-item.active svg,
+html[data-theme="dark"] .bx-nav-item.active .bx-nav-chev {
+  color: #ffffff !important;
+}
+html[data-theme="dark"] .bx-nav-item.active .bx-nav-badge {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+
+/* Topbar, subnav, statusbar */
+html[data-theme="dark"] .fx-topbar {
+  background: rgba(3, 8, 21, 0.94) !important;
+  border-bottom: 1px solid rgba(56, 138, 255, 0.18) !important;
+}
+html[data-theme="dark"] .fx-subnav {
+  background: rgba(4, 10, 26, 0.88) !important;
+  border-bottom: 1px solid rgba(56, 138, 255, 0.14) !important;
+}
+html[data-theme="dark"] .fx-subtab.active {
+  border-bottom: 2px solid #38b6ff !important;
+  color: #ffffff !important;
+}
+html[data-theme="dark"] .bx-statusbar {
+  background: rgba(3, 8, 21, 0.94) !important;
+  border-top: 1px solid rgba(56, 138, 255, 0.18) !important;
+}
+
+/* Search bar matching sleek obsidian pill rim */
+html[data-theme="dark"] .fx-search-wrap,
+html[data-theme="dark"] .bx-search-wrap {
+  background: rgba(3, 8, 20, 0.85) !important;
+  border: 1px solid rgba(76, 160, 255, 0.28) !important;
+  border-radius: 9px !important;
+}
+html[data-theme="dark"] .fx-search-wrap:focus-within,
+html[data-theme="dark"] .bx-search-wrap:focus-within {
+  border-color: #38b6ff !important;
+  box-shadow: 0 4px 16px rgba(12, 102, 255, 0.20) !important;
+}
+
+/* Hero / Featured Royal-Blue Glow Cards (Dashboard Row 1 & Row 2) */
+html[data-theme="dark"] :is(.vz-plan-banner, .vz-row-1 .vz-card, .vz-row-2 .vz-card, .db-card, .vz-card) {
+  background:
+    radial-gradient(ellipse 96% 90% at 0% 0%, rgba(10, 88, 250, 0.72) 0%, rgba(6, 44, 162, 0.36) 46%, #050c1f 84%),
+    #050c1f !important;
+  border: 1px solid rgba(72, 162, 255, 0.38) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(128, 200, 255, 0.14) !important;
+}
+html[data-theme="dark"] .vz-hm-cell {
+  border: 1px solid rgba(64, 152, 255, 0.16);
+}
+html[data-theme="dark"] .vz-stage-track {
+  background: rgba(8, 24, 58, 0.76) !important;
+  border: 1px solid rgba(64, 152, 255, 0.14);
+}
+html[data-theme="dark"] .vz-plan-strip {
+  background: rgba(4, 14, 42, 0.55) !important;
+  border-bottom: 1px solid rgba(86, 172, 255, 0.22) !important;
+  color: #dcebff !important;
+}
+
+/* Nested KPI Glass Tiles inside Hero Blue Cards */
+html[data-theme="dark"] :is(.vz-kpi-card, .db-kpi-card) {
+  background:
+    radial-gradient(ellipse 80% 70% at 0% 0%, rgba(12, 76, 224, 0.24) 0%, rgba(4, 12, 32, 0.72) 68%),
+    rgba(4, 10, 26, 0.72) !important;
+  border: 1px solid rgba(86, 170, 255, 0.26) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28) !important;
+}
+html[data-theme="dark"] :is(.vz-kpi-card, .db-kpi-card):hover {
+  border-color: rgba(114, 194, 255, 0.52) !important;
+}
+html[data-theme="dark"] .vz-kpi-circle {
+  background: rgba(8, 36, 102, 0.65) !important;
+  border: 1px solid rgba(92, 180, 255, 0.38) !important;
+  border-radius: 10px !important;
+  color: #e6f2ff !important;
+}
+html[data-theme="dark"] .vz-delta-pill {
+  background: rgba(18, 108, 255, 0.22) !important;
+  border: 1px solid rgba(86, 176, 255, 0.28) !important;
+  color: #9bd0ff !important;
+}
+
+/* Secondary Module Cards across CRM / Discovery / Inventory / ERP / SEO / Settings */
+html[data-theme="dark"] :is(.card, .card-subtle, .int-card, .hub-shell, .hub-detail, .dialog-card, .bx-drawer, .tour-popover, .ai-msg.assistant, .logo-studio, .table-wrap, .kanban-card, .kpi-card, .perf-kpi-card, .map-pipeline-card, .plan-tier-box:not(.pro), .territory-kpi, .fx-guide-panel) {
+  background:
+    radial-gradient(ellipse 75% 60% at 0% 0%, rgba(12, 74, 218, 0.22) 0%, transparent 66%),
+    #050c1e !important;
+  border: 1px solid rgba(62, 150, 255, 0.24) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.30) !important;
+}
+html[data-theme="dark"] :is(.card, .int-card, .kanban-card, .hub-tile, .gsc-step-box):hover {
+  border-color: rgba(102, 184, 255, 0.42) !important;
+}
+
+/* Table luminous blue header band matching Crypto Wave Token Lists */
+html[data-theme="dark"] :is(.bx-table, .db-table, .op-table) thead tr,
+html[data-theme="dark"] :is(.bx-table, .db-table, .op-table) th {
+  background: linear-gradient(90deg, rgba(10, 92, 250, 0.52) 0%, rgba(8, 52, 174, 0.34) 55%, rgba(6, 18, 54, 0.78) 100%) !important;
+  border-bottom: 1px solid rgba(92, 182, 255, 0.34) !important;
+  color: #f0f6ff !important;
+}
+html[data-theme="dark"] :is(.bx-table, .db-table, .op-table) td {
+  border-bottom-color: rgba(64, 152, 255, 0.14) !important;
+  color: #e6effc !important;
+}
+html[data-theme="dark"] :is(.bx-table, .db-table, .op-table) tbody tr:hover td {
+  background: rgba(18, 92, 245, 0.10) !important;
+}
+
+/* Inner wells, heatmap box, map box, inputs */
+html[data-theme="dark"] :is(.kanban-col, .ai-chat-box, .empty-box, .vz-map-box, .vz-metrics-strip, .seo-tabs-bar, .st-tabs, .segmented, .ml-preview-shell, .gsc-empty-state, .health-strip, .sc-minimap-wrap) {
+  background: rgba(4, 10, 26, 0.74) !important;
+  border: 1px solid rgba(64, 152, 255, 0.20) !important;
+  border-radius: 10px !important;
+}
+html[data-theme="dark"] :is(.kanban-col-head-bx, .kanban-stage-meta, .team-msg, .team-wa-bar, .hook-explainer, .int-status-strip, .fx-guide-step, .os-credit-item, .hub-tile, .db-cal-cell, .db-cal-detail, .db-cal-stat, .db-cal-item, .ml-dns-row, .gsc-step-box, .approval-item, .perf-toggle-item, .team-diag-item, .sector-chip, .wt-status-hero, .wt-kpi) {
+  background: rgba(8, 22, 54, 0.72) !important;
+  border: 1px solid rgba(76, 162, 255, 0.22) !important;
+}
+html[data-theme="dark"] :is(input, select, textarea) {
+  background: #040a1a !important;
+  border: 1px solid rgba(78, 162, 255, 0.26) !important;
+  color: #f3f7ff !important;
+}
+html[data-theme="dark"] :is(input, select, textarea):focus {
+  border-color: #38b6ff !important;
+  box-shadow: 0 0 0 2px rgba(56, 182, 255, 0.16) !important;
+}
+html[data-theme="dark"] :is(.status-note, .approval-meta, .db-card-sub, .vz-kpi-lbl, .kpi-label, .hub-tile-desc, .int-desc, .int-proto) {
+  color: #9cb9e0 !important;
+}
+
+/* Primary & Secondary Buttons with Crisp Royal-Blue Depth */
+html[data-theme="dark"] :is(.btn-primary, .vz-plan-btn, .seo-tab-btn.active, .gsc-dim-btn.active, .st-tab.active, .int-tier-btn.active, .fx-topbar-right .fx-cta-pill, .fx-topbar-right .fx-cta-pill:visited, .sc-act-queue, .sc-num-btn.active, .sc-mini-pick-tag.active) {
+  background: linear-gradient(95deg, #0047db 0%, #1074ff 58%, #2bb3ff 100%) !important;
+  border: 1px solid rgba(118, 200, 255, 0.42) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(10, 96, 245, 0.28) !important;
+}
+html[data-theme="dark"] :is(.btn-primary, .vz-plan-btn, .fx-topbar-right .fx-cta-pill):hover:not(:disabled) {
+  background: linear-gradient(95deg, #0a54ef 0%, #2484ff 58%, #47c0ff 100%) !important;
+  border-color: rgba(148, 214, 255, 0.62) !important;
+  box-shadow: 0 6px 18px rgba(18, 114, 255, 0.38) !important;
+}
+html[data-theme="dark"] :is(.btn-secondary, .vz-chip-btn:not(.active), .seo-tab-btn:not(.active), .gsc-dim-btn:not(.active), .st-tab:not(.active), .int-tier-btn:not(.active), .fx-top-sq-btn, .fx-user-pill, .fx-work-status, .fx-guide-trigger, .sb-link, .fx-modal-close) {
+  background: rgba(8, 22, 54, 0.80) !important;
+  border: 1px solid rgba(78, 162, 255, 0.26) !important;
+  color: #dce9fc !important;
+}
+html[data-theme="dark"] :is(.btn-secondary, .vz-chip-btn:not(.active), .seo-tab-btn:not(.active), .gsc-dim-btn:not(.active), .st-tab:not(.active), .int-tier-btn:not(.active), .fx-top-sq-btn, .fx-user-pill, .fx-work-status, .fx-guide-trigger, .sb-link, .fx-modal-close):hover:not(:disabled) {
+  background: rgba(16, 44, 102, 0.88) !important;
+  border-color: rgba(114, 194, 255, 0.48) !important;
+  color: #ffffff !important;
+}
+html[data-theme="dark"] .bx-dialog,
+html[data-theme="dark"] .fx-notif-popover,
+html[data-theme="dark"] .db-export-menu,
+html[data-theme="dark"] .toast {
+  background:
+    radial-gradient(ellipse 90% 60% at 0% 0%, rgba(12, 74, 218, 0.28) 0%, transparent 70%),
+    #050c1f !important;
+  border: 1px solid rgba(78, 162, 255, 0.34) !important;
+  color: #f3f7ff !important;
+}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: rgba(68, 152, 255, 0.32);
+}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(96, 178, 255, 0.52);
+}
