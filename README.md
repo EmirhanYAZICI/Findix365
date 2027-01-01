@@ -141,7 +141,7 @@ Small and growing businesses frequently juggle spreadsheets for leads, separate 
 - Stores historical snapshots in `seo_site_audits` and highlights score deltas over time.
 
 ### Google Search Console Analytics & SEO Keyword Planner
-- **Google Search Console (`SEO & GEO Lab -> Google Search Console`):** Pull live Search Analytics (`Clicks`, `Impressions`, `CTR`, `Position`) via OAuth 2.0 Bearer token (`webmasters.readonly`), or import official Search Console CSV exports (English or Turkish headers) directly into SQLite (`gsc_snapshots`). Renders KPI cards, dual-axis SVG Clicks/Impressions area charts, filterable `Queries / Pages / Countries / Devices` tables, and CSV export.
+- **Google Search Console (`SEO & GEO Lab -> Google Search Console`):** Pull live Search Analytics (`Clicks`, `Impressions`, `CTR`, `Position`) via permanent **Google Cloud Service Account JSON** (stdlib RS256 JWT assertion), permanent **OAuth 2.0 Refresh Token** (`client_id` + `client_secret` + `refresh_token`), direct **OAuth 2.0 Bearer Token** (`webmasters.readonly`), or official Search Console CSV exports (English or Turkish headers) directly into SQLite (`gsc_snapshots`). Renders KPI cards, dual-axis SVG Clicks/Impressions area charts, filterable `Queries / Pages / Countries / Devices` tables, and CSV export.
 - **Keyword & Trend Planner (`SEO & GEO Lab -> Anahtar Kelime Planlayıcı`):** Expands seed terms via real Google Autocomplete suggestions (`TR/EN/DE/FR/GB/AE`), fetches 12-month relative trend curves and rising queries via `pytrends` (graceful fallback on `429` rate limits), classifies search intent (`Transactional`, `Commercial`, `Informational`), suggests content angles, saves plans in SQLite (`keyword_plans`), and exports CSV. *No synthetic search volumes are fabricated.*
 
 ---
@@ -172,7 +172,7 @@ Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA 
 
 - **Backend & Local HTTP Workstation:** Python 3.12+ standard `http.server` with gzip compression, ETag/304 caching, CSRF origin protection, SSRF-safe HTTP client, and threaded background workers.
 - **Database:** SQLite 3 (WAL + FTS5 + `schema_migrations` + verified rolling snapshots).
-- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (`Inter` + `Outfit` + `Plus Jakarta Sans`), Velzon-fidelity charcoal-indigo dark theme (`#191d22` / `#202529` / `#22272d` / `#5b7cfa` indigo / `#38bdf8` cyan — **zero green, zero orange**) and matching light theme, real SQLite-backed Analytics Dashboard (2x2 KPIs, region dot map, horizontal stage bars, 12-month dual vertical bars, day-by-month activity heatmap), Bitrix24-style collapsible sidebar (`236px <-> 64px` icon rail with anchored corner badges, hover tooltips, `Show more / Show less`, and `localStorage` persistence), unified pill top navbar, 20 real official offline PNG integration logos (`/api/integration-logo/<id>.png`) with SQLite-backed enable/disable switches, and sanitized Shadow DOM live Desktop/Mobile HTML email preview.
+- **Frontend SPA:** Vanilla HTML5, CSS3 design tokens (`Inter` + `Outfit` + `Plus Jakarta Sans`), flat-matte Midnight Indigo dark theme (`#10192e` / `#16223e` / `#1b2847` / `#2266c4` matte blue — **zero green, zero orange, zero neon outlines**) and Ice-Cobalt light theme (`#f3f7fc` / `#ffffff` with `#0a1638 -> #101f4c` Midnight Navy sidebar), real SQLite-backed Analytics Dashboard (2x2 KPIs, region dot map, horizontal stage bars, 12-month dual vertical bars, day-by-month activity heatmap, drag-and-drop calendar & visual arrow flow planner), Bitrix24-style collapsible sidebar (`236px <-> 64px` icon rail), matte bottom-underline workspace subtabs, borderless company switcher, 20 official offline PNG integration logos (`/api/integration-logo/<id>.png`) with CSP-safe SVG fallback and SQLite enable/disable switches, and sanitized Shadow DOM live Desktop/Mobile HTML email preview with live Cloudflare DoH `MX / SPF / DMARC` verification.
 - **Reporting & Media:** ReportLab (`DejaVuSans` Unicode PDF), OpenPyXL (XLSX), Pillow (auto-compressed brand logos).
 - **Discovery & Maps:** MapLibre GL / OpenFreeMap vector tiles, OpenStreetMap Overpass & Nominatim, optional Selenium ChromeDriver.
 - **Packaging & CI:** PyInstaller (`Findix365.spec`), GitHub Actions CI (`ci.yml`, `release-please.yml`).
@@ -181,35 +181,23 @@ Findix365 ships on **SQLite 3 in WAL mode with FTS5 full-text search** (`PRAGMA 
 
 ## 11. Screenshots
 
-All screenshots use anonymized demo data (`Acme Systems Group`).
+All screenshots are captured from a clean, anonymized demo workspace (`Acme Systems Group`) in the unified flat-matte **Midnight Indigo (Dark)** & **Ice-Cobalt (Light)** `v6.4.3` interface.
 
-| Analytics Dashboard (Dark + Dotted World Map) | Analytics Dashboard (Light + Midnight Sidebar) |
+| Analytics Dashboard (Midnight Indigo Dark) | Analytics Dashboard (Ice-Cobalt Light) |
 | :---: | :---: |
 | ![Analytics Dashboard Dark](docs/screenshots/dashboard-dark.png) | ![Analytics Dashboard Light](docs/screenshots/dashboard-light.png) |
 
-| Google Search Console Analytics & Charts | SEO Keyword & Trend Planner |
+| Borderless Tool Hub (`v6.4.3`) | CRM Kanban Pipeline & Multi-Export |
 | :---: | :---: |
-| ![Google Search Console](docs/screenshots/seo-gsc-dark.png) | ![Keyword Planner](docs/screenshots/seo-keywords-dark.png) |
+| ![Tool Hub Dark](docs/screenshots/tool-hub-dark.png) | ![CRM Kanban Pipeline](docs/screenshots/crm-pipeline-dark.png) |
 
-| Tool Hub (Dark Mode) | CRM Kanban Pipeline |
+| 20 Official PNG Integrations Catalog | Google Search Console (Service Account & Charts) |
 | :---: | :---: |
-| ![Tool Hub](docs/screenshots/tool-hub.png) | ![CRM Pipeline](docs/screenshots/crm-pipeline.png) |
+| ![Integrations Catalog](docs/screenshots/integrations-dark.png) | ![Google Search Console](docs/screenshots/seo-gsc-dark.png) |
 
-| Real PNG Integrations Catalog | OpenFreeMap 3D (Borderless Dark) |
+| 3-Step Mail Studio & Live SPF / DMARC Check | Visual Calendar & Dependency Flow Planner |
 | :---: | :---: |
-| ![Real PNG Integrations](docs/screenshots/integrations-real-png-dark.png) | ![OpenFreeMap Dark](docs/screenshots/map-indigo-dark.png) |
-
-| Operational AI Assistant | Own-Website SEO Tracker |
-| :---: | :---: |
-| ![AI Assistant](docs/screenshots/ai-assistant.png) | ![SEO Tracker](docs/screenshots/seo-tracker.png) |
-
-| Lead Discovery & Import Preview | Brand Logo Studio |
-| :---: | :---: |
-| ![Lead Discovery](docs/screenshots/lead-discovery.png) | ![Settings Logo](docs/screenshots/settings-logo.png) |
-
-| Integrations Catalog | Performance & Memory |
-| :---: | :---: |
-| ![Integrations](docs/screenshots/integrations.png) | ![Performance](docs/screenshots/settings-performance.png) |
+| ![Mail Studio](docs/screenshots/mail-studio-dark.png) | ![Visual Calendar Flow Planner](docs/screenshots/calendar-flow-dark.png) |
 
 ---
 
