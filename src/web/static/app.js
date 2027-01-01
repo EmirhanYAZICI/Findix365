@@ -4839,21 +4839,33 @@
     const qFilt = (state.gscSearch || "").trim().toLowerCase();
     const shownRows = qFilt ? activeRows.filter((r) => String(r.key || "").toLowerCase().includes(qFilt)) : activeRows;
 
+    const gMode = state.gscAuthMode || cfg.auth_mode || "service_account";
+
     root.innerHTML = `
       <div class="card" style="margin-bottom:14px">
         <div class="card-head" style="flex-wrap:wrap;gap:8px">
           <div>
             <h3 class="card-title">${isTr ? "Google Search Console Bağlantısı & Veri Aktarımı" : "Google Search Console Connection & Import"}</h3>
-            <p class="status-note" style="margin-top:2px">${isTr ? "OAuth 2.0 Bearer token ile doğrudan GSC API'den tıklama/gösterim verisi çekin veya Search Console'dan indirdiğiniz CSV dosyalarını (TR/EN) doğrudan yükleyin." : "Pull live Search Analytics via OAuth Bearer token or import real Search Console CSV exports (EN/TR)."}</p>
+            <p class="status-note" style="margin-top:2px">${isTr ? "Google resmi ücretsiz Search Console API'sini kalıcı Service Account JSON, OAuth 2.0 Refresh Token veya Bearer Token ile bağlayın ya da Search Console CSV çıktısını yükleyin." : "Connect Google's free official Search Console API via permanent Service Account JSON, OAuth Refresh Token, Bearer Token, or direct CSV export."}</p>
           </div>
           ${g.active_property ? `<a class="btn btn-secondary btn-sm" href="/api/gsc/export.csv?property_url=${encodeURIComponent(g.active_property)}">${isTr ? "CSV Dışa Aktar" : "Export CSV"}</a>` : ""}
+        </div>
+        <div class="hook-explainer" style="margin-bottom:12px">
+          <strong>${isTr ? "Ücretsiz Kalıcı Kurulum (Google Resmi İzni — 60 sn):" : "Free Permanent Official Google Setup (60s):"}</strong>
+          ${isTr
+            ? " 1) Google Cloud Console'da ücretsiz proje açıp 'Google Search Console API'yi etkinleştirin. 2) Service Account oluşturup JSON anahtarını indirin. 3) JSON içindeki client_email adresini Search Console -> Ayarlar -> Kullanıcılar ve izinler bölümüne Kısıtlı Kullanıcı olarak ekleyin."
+            : " 1) Enable 'Google Search Console API' in Google Cloud Console. 2) Create a Service Account & download its JSON key. 3) Add client_email under Search Console -> Settings -> Users and permissions (Restricted)."}
         </div>
         <div class="form-grid">
           <label>${isTr ? "Search Console Mülkü (Property URL)" : "Property URL"}
             <input id="gscPropInput" type="text" value="${esc(cfg.property_url || g.active_property || "")}" placeholder="sc-domain:sirketiniz.com veya https://sirketiniz.com/" />
           </label>
-          <label>${isTr ? "OAuth 2.0 Access Token (webmasters.readonly)" : "OAuth 2.0 Access Token"}
-            <input id="gscTokenInput" type="password" value="" placeholder="${cfg.has_token ? (isTr ? `Kayıtlı (${cfg.token_hint}) — yenilemek için girin` : `Saved (${cfg.token_hint}) — enter to replace`) : "ya29.a0..."}" autocomplete="off" />
+          <label>${isTr ? "Kimlik Doğrulama Yöntemi" : "Auth Method"}
+            <select id="gscAuthModeSel">
+              <option value="service_account" ${gMode === "service_account" ? "selected" : ""}>${isTr ? "Service Account JSON (Kalıcı / Önerilen)" : "Service Account JSON (Permanent / Recommended)"}</option>
+              <option value="oauth_refresh" ${gMode === "oauth_refresh" ? "selected" : ""}>${isTr ? "OAuth 2.0 Refresh Token (Kalıcı)" : "OAuth 2.0 Refresh Token (Permanent)"}</option>
+              <option value="bearer" ${gMode === "bearer" ? "selected" : ""}>${isTr ? "OAuth 2.0 Access Token (1 Saatlik)" : "OAuth 2.0 Access Token (1h Bearer)"}</option>
+            </select>
           </label>
           <label>${isTr ? "Tarih Aralığı" : "Date Range"}
             <select id="gscDaysSel">
@@ -4864,10 +4876,30 @@
             </select>
           </label>
         </div>
+        ${gMode === "service_account" ? `
+          <div style="margin-top:10px">
+            <label style="display:block;font-size:12.5px;font-weight:600">${isTr ? "Google Service Account JSON Anahtarı" : "Google Service Account JSON Key"}
+              ${cfg.has_service_account ? `<span class="badge badge-ok" style="margin-left:6px">${esc(cfg.service_account_email)}</span>` : ""}
+              <textarea id="gscSaJsonInput" rows="3" style="margin-top:4px;width:100%;font-family:monospace;font-size:12px" placeholder='${cfg.has_service_account ? (isTr ? `Kayıtlı (${cfg.service_account_email}) — değiştirmek için yeni JSON yapıştırın` : `Saved (${cfg.service_account_email}) — paste new JSON to replace`) : `{"type":"service_account","client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----..."}`}'></textarea>
+            </label>
+          </div>
+        ` : gMode === "oauth_refresh" ? `
+          <div class="form-grid" style="margin-top:10px">
+            <label>Client ID<input id="gscClientIdInput" type="text" value="${esc(cfg.client_id || "")}" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off" /></label>
+            <label>Client Secret<input id="gscClientSecInput" type="password" value="" placeholder="${cfg.has_client_secret ? (isTr ? "Kayıtlı (••••)" : "Saved (••••)") : "GOCSPX-..."}" autocomplete="off" /></label>
+            <label>Refresh Token<input id="gscRefreshInput" type="password" value="" placeholder="${cfg.has_refresh_token ? (isTr ? "Kayıtlı (••••)" : "Saved (••••)") : "1//0g..."}" autocomplete="off" /></label>
+          </div>
+        ` : `
+          <div style="margin-top:10px">
+            <label style="display:block;font-size:12.5px;font-weight:600">${isTr ? "OAuth 2.0 Access Token (webmasters.readonly)" : "OAuth 2.0 Access Token"}
+              <input id="gscTokenInput" type="password" value="" style="margin-top:4px;width:100%" placeholder="${cfg.has_token ? (isTr ? `Kayıtlı (${cfg.token_hint}) — yenilemek için girin` : `Saved (${cfg.token_hint}) — enter to replace`) : "ya29.a0..."}" autocomplete="off" />
+            </label>
+          </div>
+        `}
         <div class="toolbar-row" style="margin-top:10px;flex-wrap:wrap">
           <button id="gscSaveBtn" type="button" class="btn btn-secondary btn-sm">${isTr ? "Ayarları Kaydet" : "Save Config"}</button>
           <button id="gscFetchBtn" type="button" class="btn btn-primary btn-sm">${isTr ? "API'den Verileri Çek" : "Fetch Live Data"}</button>
-          <label class="btn btn-teal btn-sm" style="cursor:pointer;margin:0">
+          <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0">
             ${isTr ? "GSC CSV Dosyası Yükle" : "Import GSC CSV"}
             <input id="gscCsvFile" type="file" accept=".csv,.tsv,.txt" hidden />
           </label>
@@ -4907,9 +4939,22 @@
       </div>
     `;
 
+    const collectGscPayload = () => ({
+      property_url: $("gscPropInput").value.trim(),
+      auth_mode: $("gscAuthModeSel").value,
+      service_account_json: $("gscSaJsonInput") ? $("gscSaJsonInput").value.trim() : "",
+      client_id: $("gscClientIdInput") ? $("gscClientIdInput").value.trim() : "",
+      client_secret: $("gscClientSecInput") ? $("gscClientSecInput").value.trim() : "",
+      refresh_token: $("gscRefreshInput") ? $("gscRefreshInput").value.trim() : "",
+      access_token: $("gscTokenInput") ? $("gscTokenInput").value.trim() : "",
+    });
+    $("gscAuthModeSel").onchange = (ev) => {
+      state.gscAuthMode = ev.target.value;
+      renderSeoGscPanel(root);
+    };
     $("gscSaveBtn").onclick = async () => {
       try {
-        const res = await apiPost("/api/gsc/config", { property_url: $("gscPropInput").value.trim(), access_token: $("gscTokenInput").value.trim() });
+        const res = await apiPost("/api/gsc/config", collectGscPayload());
         state.gscData.config = res.config;
         showToast(isTr ? "Search Console ayarları yerel olarak kaydedildi." : res.message, "success");
         renderSeoGscPanel(root);
@@ -4920,8 +4965,7 @@
       btn.disabled = true;
       try {
         const res = await apiPost("/api/gsc/fetch", {
-          property_url: $("gscPropInput").value.trim(),
-          access_token: $("gscTokenInput").value.trim(),
+          ...collectGscPayload(),
           days: Number($("gscDaysSel").value || 28),
         });
         state.gscData = res.summary;

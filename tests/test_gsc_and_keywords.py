@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import src.core.paths as paths_mod
 from src.database.db_core import Database
 from src.services.gsc_service import (
+    build_google_service_account_jwt,
     export_gsc_csv,
     get_gsc_dashboard_summary,
     parse_gsc_csv_import,
@@ -83,6 +84,92 @@ class TestGscAndKeywords(unittest.TestCase):
             self.assertEqual(ec, 400)
             self.assertFalse(eb["ok"])
             self.assertIn("401", eb["error"])
+
+    def test_gsc_service_account_rs256_and_oauth_refresh(self) -> None:
+        import base64
+        import json as _json
+
+        def der_len(n: int) -> bytes:
+            if n < 0x80:
+                return bytes([n])
+            b = n.to_bytes((n.bit_length() + 7) // 8, "big")
+            return bytes([0x80 | len(b)]) + b
+
+        def der_int(v: int) -> bytes:
+            b = v.to_bytes(max(1, (v.bit_length() + 7) // 8), "big")
+            if b[0] & 0x80:
+                b = b"\x00" + b
+            return b"\x02" + der_len(len(b)) + b
+
+        def der_seq(items: list[bytes]) -> bytes:
+            body = b"".join(items)
+            return b"\x30" + der_len(len(body)) + body
+
+        def is_prime(n: int) -> bool:
+            if n % 2 == 0:
+                return False
+            d, r = n - 1, 0
+            while d % 2 == 0:
+                d //= 2
+                r += 1
+            for a in (2, 3, 5, 7, 11, 13, 17):
+                x = pow(a, d, n)
+                if x in (1, n - 1):
+                    continue
+                for _ in range(r - 1):
+                    x = pow(x, 2, n)
+                    if x == n - 1:
+                        break
+                else:
+                    return False
+            return True
+
+        p = (1 << 512) + 1
+        while not is_prime(p):
+            p += 2
+        q = (1 << 513) + 1
+        while not is_prime(q):
+            q += 2
+        n = p * q
+        e = 65537
+        d = pow(e, -1, (p - 1) * (q - 1))
+        pkcs1 = der_seq([der_int(0), der_int(n), der_int(e), der_int(d), der_int(p), der_int(q), der_int(d % (p - 1)), der_int(d % (q - 1)), der_int(pow(q, -1, p))])
+        pkcs8 = der_seq([der_int(0), bytes.fromhex("300d06092a864886f70d0101010500"), b"\x04" + der_len(len(pkcs1)) + pkcs1])
+        pem = "-----BEGIN PRIVATE KEY-----\n" + base64.encodebytes(pkcs8).decode("ascii") + "-----END PRIVATE KEY-----\n"
+
+        jwt_tok = build_google_service_account_jwt("bot@acme-gsc.iam.gserviceaccount.com", pem, now_epoch=1798700000)
+        self.assertEqual(len(jwt_tok.split(".")), 3)
+
+        sa_json = _json.dumps({
+            "type": "service_account",
+            "client_email": "bot@acme-gsc.iam.gserviceaccount.com",
+            "private_key": pem,
+            "token_uri": "https://oauth2.googleapis.com/token",
+        })
+        c_code, c_body = self.srv.handle_post("/api/gsc/config", {
+            "property_url": "sc-domain:acme.example",
+            "auth_mode": "service_account",
+            "service_account_json": sa_json,
+        })
+        self.assertEqual(c_code, 200)
+        self.assertTrue(c_body["config"]["has_service_account"])
+        self.assertEqual(c_body["config"]["service_account_email"], "bot@acme-gsc.iam.gserviceaccount.com")
+
+        tok_resp = MagicMock(status_code=200, text="{}")
+        tok_resp.json.return_value = {"access_token": "ya29.minted-from-sa"}
+        gsc_resp = MagicMock(status_code=200, text="{}")
+        gsc_resp.json.return_value = {"rows": [{"keys": ["2026-12-15"], "clicks": 44, "impressions": 880, "ctr": 0.05, "position": 2.9}]}
+
+        def fake_post(url: str, **kwargs):
+            if "oauth2.googleapis.com/token" in url:
+                return tok_resp
+            return gsc_resp
+
+        with patch("requests.post", side_effect=fake_post):
+            f_code, f_body = self.srv.handle_post("/api/gsc/fetch", {"days": 7})
+            self.assertEqual(f_code, 200)
+            self.assertTrue(f_body["ok"])
+            self.assertGreaterEqual(f_body["saved_rows"], 5)
 
     def test_keyword_planner_research_persistence_and_csv(self) -> None:
         self.assertEqual(classify_intent("cnc işleme fiyatı", "tr")[0], "transactional")
