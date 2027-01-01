@@ -1129,10 +1129,10 @@
 
   function dbRenderRegionMapSvg(regionRows, isDark) {
     const wm = window.FINDIX_WORLD_MAP || { cols: 76, rows: 36, latMax: 82, latMin: -58, dots: [] };
-    const dotFill = isDark ? "#2A4165" : "#bdd0ea";
-    const ringFill = isDark ? "#37C9F5" : "#3478F6";
-    const ringHalo = isDark ? "rgba(55,201,245,0.24)" : "rgba(52,120,246,0.18)";
-    const lineStroke = isDark ? "rgba(55,201,245,0.42)" : "rgba(52,120,246,0.28)";
+    const dotFill = isDark ? "#2a3446" : "#bdd0ea";
+    const ringFill = isDark ? "#5d8ae0" : "#3461b8";
+    const ringHalo = isDark ? "rgba(93,138,224,0.22)" : "rgba(52,97,184,0.16)";
+    const lineStroke = isDark ? "rgba(93,138,224,0.34)" : "rgba(52,97,184,0.26)";
     const cell = 6;
     const vw = wm.cols * cell;
     const vh = wm.rows * cell;
@@ -1200,17 +1200,17 @@
     const allTasks = Array.isArray(bs.tasks) ? bs.tasks : [];
     const stages = bs.stages || ["New", "Interested", "In Discussion", "Proposal Sent", "Follow-Up", "Won", "Lost"];
 
-    // Strict ZERO-GREEN, ZERO-ORANGE Velzon Indigo + Cyan + Steel Blue + Violet palette
+    // Calm neutral steel-blue & slate analytics palette (zero green, zero orange)
     const calmStagePalette = {
-      New: "#6b7d96",
-      Interested: "#426CFF",
-      "In Discussion": "#37C9F5",
-      "Proposal Sent": "#7c72d8",
-      "Follow-Up": "#5a82c9",
-      Won: "#3478F6",
-      Lost: "#a35b6d",
+      New: "#64748b",
+      Interested: "#4b72b8",
+      "In Discussion": "#5f8be0",
+      "Proposal Sent": "#7a74c4",
+      "Follow-Up": "#5476a8",
+      Won: "#3461b8",
+      Lost: "#965868",
     };
-    const hbarPalette = ["#3478F6", "#37C9F5", "#426CFF", "#7c72d8", "#5a82c9", "#69a8f5", "#a35b6d"];
+    const hbarPalette = ["#3461b8", "#5f8be0", "#4b72b8", "#7a74c4", "#5476a8", "#7398db", "#965868"];
     const stageColor = (st) => calmStagePalette[st] || "#6e90c9";
 
     const hotCount = leads.filter((l) => Number(l.score || 0) >= 70).length;
@@ -1258,7 +1258,7 @@
       .slice(0, 4)
       .map(([label, count]) => ({ label, count }));
 
-    // 12-Month real SQLite Lead + Task comparison bars (Velzon Audiences Metrics look)
+    // 12-Month real SQLite Lead + Task comparison bars
     const monthsTr = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
     const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const mLabels = isTr ? monthsTr : monthsEn;
@@ -1286,10 +1286,10 @@
     const mPlotW = mSvgW - mPadL - mPadR, mPlotH = mSvgH - mPadT - mPadB;
     const mStep = mPlotW / 12;
     const mBarW = Math.min(18, Math.max(8, mStep * 0.42));
-    const mTrackCol = isDark ? "#182B49" : "#dce6f5";
-    const mActiveCol = isDark ? "#37C9F5" : "#3478F6";
-    const mGridCol = isDark ? "rgba(154,170,196,0.14)" : "#e3ebf5";
-    const mAxisCol = isDark ? "#9AAAC4" : "#566a85";
+    const mTrackCol = isDark ? "#202838" : "#dce6f5";
+    const mActiveCol = isDark ? "#4d7cd6" : "#3461b8";
+    const mGridCol = isDark ? "rgba(255,255,255,0.06)" : "#e3ebf5";
+    const mAxisCol = isDark ? "#8896ac" : "#566a85";
     const mBarsSvg = mLabels.map((lbl, i) => {
       const cx = mPadL + mStep * i + mStep / 2;
       const totH = Math.max(mLeads[i] > 0 ? 8 : 3, (mLeads[i] / maxMonth) * mPlotH);
@@ -1328,10 +1328,10 @@
       }
     });
     const hmColor = (cnt) => {
-      if (cnt <= 0) return isDark ? "#101C35" : "#e8effa";
-      if (cnt === 1) return isDark ? "#1c3663" : "#b8cff2";
-      if (cnt <= 3) return isDark ? "#3478F6" : "#426CFF";
-      return isDark ? "#37C9F5" : "#37C9F5";
+      if (cnt <= 0) return isDark ? "#171d29" : "#eaedf4";
+      if (cnt === 1) return isDark ? "#24334d" : "#c5d3ea";
+      if (cnt <= 3) return isDark ? "#3461b8" : "#5a82cc";
+      return isDark ? "#5d8ae0" : "#3461b8";
     };
     const hmGridHtml = dowLabels.map((dl, rIdx) => {
       const cells = hmMatrix[rIdx].map((cnt, cIdx) => {
@@ -1342,7 +1342,7 @@
     }).join("") + `<div></div>${mLabels.map((l) => `<div class="vz-hm-col-lbl">${l}</div>`).join("")}`;
 
     // Donut Distribution (Stage vs Source — zero green!)
-    const distPalette = ["#3478F6", "#37C9F5", "#426CFF", "#7c72d8", "#5a82c9", "#69a8f5", "#a35b6d"];
+    const distPalette = ["#3461b8", "#5f8be0", "#4b72b8", "#7a74c4", "#5476a8", "#7398db", "#965868"];
     let distItems = [];
     if (state.dashDistMode === "source") {
       const srcMap = new Map();
@@ -1554,10 +1554,10 @@
               <div class="db-card-sub">${isTr ? "Gün × Ay yoğunluğu (SQLite)" : "Day × Month density (SQLite)"}</div>
             </div>
             <div class="vz-heatmap-legend">
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#101C35" : "#e8effa"}"></i>0</span>
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#1c3663" : "#b8cff2"}"></i>1</span>
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#3478F6" : "#426CFF"}"></i>2-3</span>
-              <span><i class="vz-hm-dot" style="background:#37C9F5"></i>4+</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#171d29" : "#eaedf4"}"></i>0</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#24334d" : "#c5d3ea"}"></i>1</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#3461b8" : "#5a82cc"}"></i>2-3</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#5d8ae0" : "#3461b8"}"></i>4+</span>
             </div>
           </div>
           <div class="vz-heatmap-grid">
@@ -1695,7 +1695,7 @@
       ${dbRenderCalendarHtml(allLeads, allTasks, isTr)}
     `;
 
-    // Wire Velzon quick buttons
+    // Wire dashboard quick buttons
     const vzSet = $("vzOpenSettingsBtn");
     if (vzSet) vzSet.onclick = () => navigate("settings");
     const vzDisc = $("vzDiscoverBtn");
@@ -8196,7 +8196,7 @@
     }
   }
 
-  /* ── Bitrix24-Style Visual Calendar Workflow & Arrow Dependency Planner ── */
+  /* ── Visual Calendar Workflow & Arrow Dependency Planner ── */
   const CF_NODE_W = 240;
   const CF_NODE_H = 108;
 

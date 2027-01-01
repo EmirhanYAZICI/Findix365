@@ -229,7 +229,11 @@ def _resolve_gsc_access_token(
         sa_raw = str(sec.get("service_account_json") or "").strip()
     if sa_raw and (mode in ("", "service_account") or bool(service_account_json)):
         sa = json.loads(sa_raw)
-        token_uri = str(sa.get("token_uri") or "https://oauth2.googleapis.com/token")
+        raw_uri = str(sa.get("token_uri") or "https://oauth2.googleapis.com/token").strip()
+        parsed_uri = urllib.parse.urlparse(raw_uri)
+        if parsed_uri.scheme != "https" or parsed_uri.netloc not in ("oauth2.googleapis.com", "www.googleapis.com"):
+            raise ValueError("Untrusted Service Account token_uri; must be https://oauth2.googleapis.com/token.")
+        token_uri = raw_uri
         assertion = build_google_service_account_jwt(
             client_email=str(sa["client_email"]),
             private_key_pem=str(sa["private_key"]),
