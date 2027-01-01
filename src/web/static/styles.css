@@ -7638,3 +7638,161 @@ html[data-theme="dark"] .ml-dns-row {
 .ml-preview-shell { min-height: 330px !important; padding: 10px !important; }
 .ml-preview-shell .mail-preview-host { min-height: 320px !important; max-height: 380px !important; }
 .check-line { border: 0 !important; background: transparent !important; padding: 4px 2px !important; }
+
+
+/* ── v6.4.2: Matte Flat Buttons, Underline Workspace Tabs, Borderless Company Switcher & Clean Integration Logos ── */
+
+/* 1. Flat matte primary & secondary buttons (zero glossy gradients, zero bright cyan outline glow) */
+:root {
+  --fx-btn-grad: #1c64c7;
+  --fx-btn-grad-hover: #1754a8;
+}
+html[data-theme="dark"] {
+  --fx-btn-grad: #2266c4;
+  --fx-btn-grad-hover: #1b54a4;
+}
+.btn-primary,
+html[data-theme="light"] .btn-primary,
+html[data-theme="dark"] .btn-primary {
+  background: var(--fx-btn-grad) !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+.btn-primary:hover:not(:disabled),
+html[data-theme="light"] .btn-primary:hover:not(:disabled),
+html[data-theme="dark"] .btn-primary:hover:not(:disabled) {
+  background: var(--fx-btn-grad-hover) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] .btn-secondary {
+  background: #eaf0f6 !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  color: #1e293b !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] .btn-secondary:hover:not(:disabled) {
+  background: #dfe7f1 !important;
+  border-color: rgba(15, 23, 42, 0.13) !important;
+  color: #0f172a !important;
+}
+html[data-theme="dark"] .btn-secondary {
+  background: #1f2b44 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #dbe4f2 !important;
+  box-shadow: none !important;
+}
+html[data-theme="dark"] .btn-secondary:hover:not(:disabled) {
+  background: #273552 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f8fafc !important;
+}
+button:focus:not(:focus-visible),
+select:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible) {
+  outline: none !important;
+}
+button:focus-visible {
+  outline: 2px solid rgba(100, 149, 237, 0.45) !important;
+  outline-offset: 1px;
+}
+
+/* 2. Flat borderless Company Switcher at top of sidebar (never styled like a pill button) */
+.bx-company-pill,
+html[data-theme="light"] .bx-company-pill,
+html[data-theme="dark"] .bx-company-pill {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(163, 200, 255, 0.16) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 8px 4px !important;
+  margin: 8px 12px 6px !important;
+}
+.bx-company-pill:hover,
+html[data-theme="light"] .bx-company-pill:hover,
+html[data-theme="dark"] .bx-company-pill:hover {
+  background: transparent !important;
+  border-bottom-color: rgba(163, 200, 255, 0.34) !important;
+}
+.bx-company-pill select,
+html[data-theme="light"] .bx-company-pill select,
+html[data-theme="dark"] .bx-company-pill select {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 2px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #eef4ff !important;
+}
+.app-shell.nav-collapsed .bx-company-pill {
+  display: none !important;
+}
+
+/* 3. Matte underline workspace subtabs (no glossy blue button block, no pale grey hover/inactive pill) */
+.fx-subtab,
+html[data-theme="light"] .fx-subtab,
+html[data-theme="dark"] .fx-subtab {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  height: 36px !important;
+  padding: 0 11px !important;
+  font-weight: 500 !important;
+  transition: color 140ms ease, border-color 140ms ease !important;
+}
+html[data-theme="light"] .fx-subtab {
+  color: #5b6d85 !important;
+}
+html[data-theme="light"] .fx-subtab:hover {
+  background: transparent !important;
+  color: #0f2444 !important;
+}
+html[data-theme="light"] .fx-subtab.active {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 2px solid #1c64c7 !important;
+  color: #0f2444 !important;
+  font-weight: 600 !important;
+}
+html[data-theme="dark"] .fx-subtab {
+  color: #95a9c7 !important;
+}
+html[data-theme="dark"] .fx-subtab:hover {
+  background: transparent !important;
+  color: #edf3ff !important;
+}
+html[data-theme="dark"] .fx-subtab.active {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 2px solid #4b96eb !important;
+  color: #f4f8ff !important;
+  font-weight: 600 !important;
+}
+
+/* 4. Clean matte integration PNG logo tiles in dark mode */
+.int-logo-tile.img-tile {
+  width: 38px !important;
+  height: 38px !important;
+  padding: 4px !important;
+  border-radius: 10px !important;
+  border: 0 !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+}
+html[data-theme="dark"] .int-logo-tile.img-tile {
+  background: #e6edf7 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.int-logo-tile.img-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
