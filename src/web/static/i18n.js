@@ -432,7 +432,7 @@
         },
         {
           target: "[data-nav='dashboard']",
-          title: "Bitrix24-Style Animated Sidebar",
+          title: "Collapsible Animated Sidebar",
           body: "Click Overview in the sidebar anytime to smoothly expand or collapse the left rail between full labels and a slim 64px icon strip.",
         },
         {
@@ -926,7 +926,7 @@
         },
         {
           target: "[data-nav='dashboard']",
-          title: "Bitrix24 Tarzı Animasyonlu Yan Menü",
+          title: "Açılır Kapanır Animasyonlu Yan Menü",
           body: "Tablo, Kanban veya 3D haritaya daha fazla alan açmak için sol menüdeki Genel Bakış öğesine tıklayarak menüyü yumuşakça 236px ↔ 64px arasında açıp kapatın.",
         },
         {
