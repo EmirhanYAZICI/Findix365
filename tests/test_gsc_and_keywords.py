@@ -171,6 +171,22 @@ class TestGscAndKeywords(unittest.TestCase):
             self.assertTrue(f_body["ok"])
             self.assertGreaterEqual(f_body["saved_rows"], 5)
 
+        # Reject untrusted/internal token_uri inside Service Account JSON (SSRF/JWT exfil guard)
+        evil_sa = _json.dumps({
+            "type": "service_account",
+            "client_email": "bot@acme-gsc.iam.gserviceaccount.com",
+            "private_key": pem,
+            "token_uri": "http://127.0.0.1:9999/steal",
+        })
+        bad_code, bad_body = self.srv.handle_post("/api/gsc/fetch", {
+            "property_url": "sc-domain:acme.example",
+            "service_account_json": evil_sa,
+            "days": 7,
+        })
+        self.assertEqual(bad_code, 400)
+        self.assertFalse(bad_body["ok"])
+        self.assertIn("token_uri", bad_body["error"])
+
     def test_keyword_planner_research_persistence_and_csv(self) -> None:
         self.assertEqual(classify_intent("cnc işleme fiyatı", "tr")[0], "transactional")
         self.assertEqual(classify_intent("en iyi hvac firma", "tr")[0], "commercial")
