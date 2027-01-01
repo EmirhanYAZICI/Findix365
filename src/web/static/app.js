@@ -1129,10 +1129,10 @@
 
   function dbRenderRegionMapSvg(regionRows, isDark) {
     const wm = window.FINDIX_WORLD_MAP || { cols: 76, rows: 36, latMax: 82, latMin: -58, dots: [] };
-    const dotFill = isDark ? "#2b4177" : "#bdd0ea";
-    const ringFill = isDark ? "#15c0ff" : "#0166f7";
-    const ringHalo = isDark ? "rgba(11,159,255,0.24)" : "rgba(1,102,247,0.18)";
-    const lineStroke = isDark ? "rgba(21,192,255,0.38)" : "rgba(1,102,247,0.28)";
+    const dotFill = isDark ? "#2A4165" : "#bdd0ea";
+    const ringFill = isDark ? "#37C9F5" : "#3478F6";
+    const ringHalo = isDark ? "rgba(55,201,245,0.24)" : "rgba(52,120,246,0.18)";
+    const lineStroke = isDark ? "rgba(55,201,245,0.42)" : "rgba(52,120,246,0.28)";
     const cell = 6;
     const vw = wm.cols * cell;
     const vh = wm.rows * cell;
@@ -1203,14 +1203,14 @@
     // Strict ZERO-GREEN, ZERO-ORANGE Velzon Indigo + Cyan + Steel Blue + Violet palette
     const calmStagePalette = {
       New: "#6b7d96",
-      Interested: "#4a73ab",
-      "In Discussion": "#38bdf8",
+      Interested: "#426CFF",
+      "In Discussion": "#37C9F5",
       "Proposal Sent": "#7c72d8",
-      "Follow-Up": "#6e90c9",
-      Won: "#5b7cfa",
+      "Follow-Up": "#5a82c9",
+      Won: "#3478F6",
       Lost: "#a35b6d",
     };
-    const hbarPalette = ["#5b7cfa", "#38bdf8", "#6e90c9", "#7c72d8", "#4a6b94", "#8fa6ff", "#a35b6d"];
+    const hbarPalette = ["#3478F6", "#37C9F5", "#426CFF", "#7c72d8", "#5a82c9", "#69a8f5", "#a35b6d"];
     const stageColor = (st) => calmStagePalette[st] || "#6e90c9";
 
     const hotCount = leads.filter((l) => Number(l.score || 0) >= 70).length;
@@ -1286,10 +1286,10 @@
     const mPlotW = mSvgW - mPadL - mPadR, mPlotH = mSvgH - mPadT - mPadB;
     const mStep = mPlotW / 12;
     const mBarW = Math.min(18, Math.max(8, mStep * 0.42));
-    const mTrackCol = isDark ? "#182450" : "#e5e9f0";
-    const mActiveCol = isDark ? "#1777f1" : "#1777f1";
-    const mGridCol = isDark ? "rgba(131,184,255,0.10)" : "#eef2f6";
-    const mAxisCol = isDark ? "#8ea4c9" : "#64748b";
+    const mTrackCol = isDark ? "#182B49" : "#dce6f5";
+    const mActiveCol = isDark ? "#37C9F5" : "#3478F6";
+    const mGridCol = isDark ? "rgba(154,170,196,0.14)" : "#e3ebf5";
+    const mAxisCol = isDark ? "#9AAAC4" : "#566a85";
     const mBarsSvg = mLabels.map((lbl, i) => {
       const cx = mPadL + mStep * i + mStep / 2;
       const totH = Math.max(mLeads[i] > 0 ? 8 : 3, (mLeads[i] / maxMonth) * mPlotH);
@@ -1328,10 +1328,10 @@
       }
     });
     const hmColor = (cnt) => {
-      if (cnt <= 0) return isDark ? "#111b3b" : "#eef3fc";
-      if (cnt === 1) return isDark ? "#1e3a8a" : "#bac6ea";
-      if (cnt <= 3) return isDark ? "#1777f1" : "#1777f1";
-      return isDark ? "#15c0ff" : "#0b9fff";
+      if (cnt <= 0) return isDark ? "#101C35" : "#e8effa";
+      if (cnt === 1) return isDark ? "#1c3663" : "#b8cff2";
+      if (cnt <= 3) return isDark ? "#3478F6" : "#426CFF";
+      return isDark ? "#37C9F5" : "#37C9F5";
     };
     const hmGridHtml = dowLabels.map((dl, rIdx) => {
       const cells = hmMatrix[rIdx].map((cnt, cIdx) => {
@@ -1342,7 +1342,7 @@
     }).join("") + `<div></div>${mLabels.map((l) => `<div class="vz-hm-col-lbl">${l}</div>`).join("")}`;
 
     // Donut Distribution (Stage vs Source — zero green!)
-    const distPalette = ["#5b7cfa", "#38bdf8", "#6e90c9", "#7c72d8", "#4f6ef7", "#8fa6ff", "#a35b6d"];
+    const distPalette = ["#3478F6", "#37C9F5", "#426CFF", "#7c72d8", "#5a82c9", "#69a8f5", "#a35b6d"];
     let distItems = [];
     if (state.dashDistMode === "source") {
       const srcMap = new Map();
@@ -1554,10 +1554,10 @@
               <div class="db-card-sub">${isTr ? "Gün × Ay yoğunluğu (SQLite)" : "Day × Month density (SQLite)"}</div>
             </div>
             <div class="vz-heatmap-legend">
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#111b3b" : "#eef3fc"}"></i>0</span>
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#1e3a8a" : "#bac6ea"}"></i>1</span>
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#1777f1" : "#1777f1"}"></i>2-3</span>
-              <span><i class="vz-hm-dot" style="background:${isDark ? "#15c0ff" : "#0b9fff"}"></i>4+</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#101C35" : "#e8effa"}"></i>0</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#1c3663" : "#b8cff2"}"></i>1</span>
+              <span><i class="vz-hm-dot" style="background:${isDark ? "#3478F6" : "#426CFF"}"></i>2-3</span>
+              <span><i class="vz-hm-dot" style="background:#37C9F5"></i>4+</span>
             </div>
           </div>
           <div class="vz-heatmap-grid">
@@ -6917,9 +6917,9 @@
             <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Tüm Önbellekleri Temizle" : "Clear All Caches"}</button>
           </div>
 
-          ${optRes ? `<div class="card card-subtle" style="margin-top:12px;border-color:#a7f3d0;background:#ecfdf5">
-            <strong style="color:#065f46">${isTr ? "Optimizasyon tamamlandı" : "Optimization complete"} (${optRes.elapsed_ms} ms)</strong>
-            <div class="approval-meta" style="color:#065f46;margin-top:2px">
+          ${optRes ? `<div class="card card-subtle perf-opt-done" style="margin-top:12px">
+            <strong class="perf-opt-done-title">${isTr ? "Optimizasyon tamamlandı" : "Optimization complete"} (${optRes.elapsed_ms} ms)</strong>
+            <div class="approval-meta perf-opt-done-meta" style="margin-top:2px">
               RAM: ${optRes.before_rss_mb} MB &rarr; ${optRes.after_rss_mb} MB &middot;
               GC: ${optRes.gc_collected} &middot;
               DB+WAL: ${(((optRes.db && optRes.db.before_kb) || 0) + ((optRes.db && optRes.db.wal_before_kb) || 0)).toFixed(1)} KB &rarr; ${(((optRes.db && optRes.db.after_kb) || 0) + ((optRes.db && optRes.db.wal_after_kb) || 0)).toFixed(1)} KB
