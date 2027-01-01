@@ -44,7 +44,7 @@ Findix365 is a free, open-source, local-first CRM & ERP platform built on the wo
 | `reportlab` | `4.4.10` | BSD | https://www.reportlab.com/ |
 | `selenium` | `4.43.0` | Apache-2.0 | https://github.com/SeleniumHQ/selenium |
 | `webdriver-manager` | `4.0.2` | Apache-2.0 | https://github.com/SergeyPirogov/webdriver_manager |
-| `pytrends` | `4.9.2` | Apache-2.0 | https://github.com/GeneralMills/pytrends |
+| `trendspyg` | `2.0.0` | MIT | https://github.com/flack0x/trendspyg (replaces archived `GeneralMills/pytrends`) |
 | `python-dotenv` | `1.2.2` | BSD-3-Clause | https://github.com/theskumar/python-dotenv |
 | `certifi` | `2026.11.20` | MPL-2.0 | https://github.com/certifi/python-certifi |
 | `pyinstaller` (build) | `6.22.3` | GPL-2.0-or-later with bootloader exception | https://github.com/pyinstaller/pyinstaller |

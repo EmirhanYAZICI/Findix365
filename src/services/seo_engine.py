@@ -78,12 +78,12 @@ class SEOEngine:
     if not self._pytrends_init:
       self._pytrends_init = True
       try:
-        from pytrends.request import TrendReq
+        from trendspyg.compat.request import TrendReq
         lang = APP_SETTINGS.get("search_lang", "en")
         hl = "en-US" if lang == "en" else lang
         self.pytrends = TrendReq(hl=hl, tz=0, timeout=(5, 10))
       except Exception as exc:
-        logger.warning("Failed to initialize pytrends: %s", exc)
+        logger.warning("Failed to initialize trendspyg: %s", exc)
         self.pytrends = None
     return self.pytrends
 
@@ -140,7 +140,7 @@ class SEOEngine:
           }
       return trend_data or self._autocomplete_trends(kw_list)
     except Exception as exc:
-      logger.warning("Pytrends unavailable (%s); falling back to Google Autocomplete.", exc)
+      logger.warning("trendspyg unavailable (%s); falling back to Google Autocomplete.", exc)
       return self._autocomplete_trends(kw_list)
 
   def _autocomplete_trends(self, kw_list) -> dict:

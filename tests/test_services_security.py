@@ -219,7 +219,7 @@ class RepositoryHygieneTests(unittest.TestCase):
         probe = (
             "import sys; "
             "import src.services.exporter, src.services.scraper, src.services.seo_engine, src.web.server; "
-            "heavy = [m for m in ('pandas', 'selenium', 'webdriver_manager', 'pytrends', 'openpyxl') if m in sys.modules]; "
+            "heavy = [m for m in ('pandas', 'selenium', 'webdriver_manager', 'trendspyg', 'openpyxl') if m in sys.modules]; "
             "print(','.join(heavy)); "
             "assert not heavy, f'Eager heavy imports loaded: {heavy}'"
         )
