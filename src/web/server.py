@@ -4291,16 +4291,31 @@ class Findix24Server:
             if path == "/api/gsc/config":
                 if self.db.is_auth_required() and (not current_user or current_user.get("role") != "admin"):
                     return 403, {"ok": False, "error": "Admin role required to update Search Console settings."}
-                cfg = save_gsc_config(
-                    property_url=str(body.get("property_url") or ""),
-                    access_token=str(body.get("access_token") or ""),
-                )
+                try:
+                    cfg = save_gsc_config(
+                        property_url=str(body.get("property_url") or ""),
+                        access_token=str(body.get("access_token") or ""),
+                        auth_mode=str(body.get("auth_mode") or ""),
+                        service_account_json=str(body.get("service_account_json") or ""),
+                        client_id=str(body.get("client_id") or ""),
+                        client_secret=str(body.get("client_secret") or ""),
+                        refresh_token=str(body.get("refresh_token") or ""),
+                    )
+                except ValueError as exc:
+                    return 400, {"ok": False, "error": str(exc)}
                 return 200, {"ok": True, "config": cfg, "message": "Google Search Console settings saved locally."}
             if path == "/api/gsc/fetch":
                 prop = str(body.get("property_url") or get_gsc_config().get("property_url") or "").strip()
-                tok = str(body.get("access_token") or "").strip()
                 days = app_config._safe_int(body.get("days"), 28)
-                ok, msg, res = fetch_gsc_search_analytics(prop, access_token=tok, days=days)
+                ok, msg, res = fetch_gsc_search_analytics(
+                    prop,
+                    access_token=str(body.get("access_token") or "").strip(),
+                    service_account_json=str(body.get("service_account_json") or "").strip(),
+                    client_id=str(body.get("client_id") or "").strip(),
+                    client_secret=str(body.get("client_secret") or "").strip(),
+                    refresh_token=str(body.get("refresh_token") or "").strip(),
+                    days=days,
+                )
                 if not ok:
                     return 400, {"ok": False, "error": msg, "message": msg}
                 saved = save_gsc_rows(

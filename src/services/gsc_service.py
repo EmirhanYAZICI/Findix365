@@ -1,8 +1,10 @@
 """Google Search Console (GSC) integration service for Findix365.
 
-Supports two 100% real data ingestion modes (zero fake metrics):
-1. Live GSC API (OAuth 2.0 Bearer access token -> searchAnalytics/query)
-2. Direct GSC CSV Export import (English & Turkish Search Console headers)
+Supports four 100% real official data ingestion modes (zero fake metrics):
+1. Google Cloud Service Account JSON (permanent RS256 JWT -> OAuth2 token -> searchAnalytics/query)
+2. Google OAuth 2.0 Refresh Token (client_id + client_secret + refresh_token -> searchAnalytics/query)
+3. Direct OAuth 2.0 Bearer access token (ya29... -> searchAnalytics/query)
+4. Direct GSC CSV Export import (English & Turkish Search Console headers)
 
 All credentials stay inside gitignored logs/channel_credentials.json.
 All ingested rows are persisted in SQLite (`gsc_snapshots` table).
@@ -10,12 +12,15 @@ All ingested rows are persisted in SQLite (`gsc_snapshots` table).
 
 from __future__ import annotations
 
+import base64
 import csv
 import datetime
+import hashlib
 import io
 import json
 import re
 import sqlite3
+import time
 import urllib.parse
 from typing import Any
 
@@ -57,21 +62,218 @@ def ensure_gsc_tables(conn: sqlite3.Connection) -> None:
 def get_gsc_config() -> dict[str, Any]:
     sec = get_channel_secret("gsc")
     tok = str(sec.get("bearer_token") or "")
+    sa_raw = str(sec.get("service_account_json") or "")
+    sa_email = ""
+    if sa_raw:
+        try:
+            sa_email = str((json.loads(sa_raw) or {}).get("client_email") or "")
+        except Exception:
+            sa_email = ""
+    ref_tok = str(sec.get("refresh_token") or "")
+    cli_id = str(sec.get("client_id") or "")
+    auth_mode = str(sec.get("auth_mode") or ("service_account" if sa_raw else ("oauth_refresh" if ref_tok else "service_account")))
     return {
         "property_url": str(sec.get("base_url") or ""),
+        "auth_mode": auth_mode,
+        "has_service_account": bool(sa_raw and sa_email),
+        "service_account_email": sa_email,
+        "client_id": cli_id,
+        "has_client_secret": bool(sec.get("api_secret")),
+        "has_refresh_token": bool(ref_tok),
         "has_token": bool(tok),
         "token_hint": f"••••{tok[-4:]}" if len(tok) > 8 else ("••••" if tok else ""),
     }
 
 
-def save_gsc_config(property_url: str, access_token: str = "") -> dict[str, Any]:
+def save_gsc_config(
+    property_url: str,
+    access_token: str = "",
+    auth_mode: str = "",
+    service_account_json: str = "",
+    client_id: str = "",
+    client_secret: str = "",
+    refresh_token: str = "",
+) -> dict[str, Any]:
     prop = str(property_url or "").strip()
+    extra: dict[str, Any] = {}
+    if prop:
+        extra["base_url"] = prop
+    if auth_mode in ("service_account", "oauth_refresh", "bearer"):
+        extra["auth_mode"] = auth_mode
+    sa_clean = str(service_account_json or "").strip()
+    if sa_clean and not sa_clean.startswith("••••"):
+        parsed_sa = json.loads(sa_clean)
+        if not isinstance(parsed_sa, dict) or not parsed_sa.get("client_email") or not parsed_sa.get("private_key"):
+            raise ValueError("Invalid Service Account JSON: requires 'client_email' and 'private_key'.")
+        extra["service_account_json"] = json.dumps(parsed_sa)
+        extra.setdefault("auth_mode", "service_account")
+    cid = str(client_id or "").strip()
+    if cid:
+        extra["client_id"] = cid
+    rtok = str(refresh_token or "").strip()
+    if rtok and not rtok.startswith("••••"):
+        extra["refresh_token"] = rtok
     set_channel_secret(
         "gsc",
+        api_secret=str(client_secret or "").strip(),
         bearer_token=str(access_token or "").strip(),
-        extra={"base_url": prop} if prop else {},
+        extra=extra,
     )
     return get_gsc_config()
+
+
+def _der_read_tlv(buf: bytes, pos: int) -> tuple[int, bytes, int]:
+    if pos + 2 > len(buf):
+        raise ValueError("Truncated ASN.1 DER key")
+    tag = buf[pos]
+    first = buf[pos + 1]
+    pos += 2
+    if first < 0x80:
+        length = first
+    else:
+        nbytes = first & 0x7F
+        if nbytes == 0 or pos + nbytes > len(buf):
+            raise ValueError("Invalid ASN.1 DER length")
+        length = int.from_bytes(buf[pos : pos + nbytes], "big")
+        pos += nbytes
+    if pos + length > len(buf):
+        raise ValueError("ASN.1 DER value exceeds buffer")
+    return tag, buf[pos : pos + length], pos + length
+
+
+def _parse_rsa_private_key_pem(pem_text: str) -> tuple[int, int, int]:
+    """Extract RSA (n, e, d) from PKCS#8 or PKCS#1 PEM private key using pure Python stdlib."""
+    clean = re.sub(r"-----BEGIN [A-Z0-9 ]+-----|-----END [A-Z0-9 ]+-----|\s+", "", str(pem_text or ""))
+    if not clean:
+        raise ValueError("Empty RSA private key")
+    der = base64.b64decode(clean)
+    tag, seq, _ = _der_read_tlv(der, 0)
+    if tag != 0x30:
+        raise ValueError("Expected outer ASN.1 SEQUENCE")
+    t0, _ver, p = _der_read_tlv(seq, 0)
+    if t0 != 0x02:
+        raise ValueError("Expected ASN.1 version INTEGER")
+    t1, v1, p2 = _der_read_tlv(seq, p)
+    if t1 == 0x30:
+        # PKCS#8 PrivateKeyInfo -> next field is OCTET STRING wrapping PKCS#1 RSAPrivateKey
+        t2, pkcs1_bytes, _ = _der_read_tlv(seq, p2)
+        if t2 != 0x04:
+            raise ValueError("Expected PKCS#8 privateKey OCTET STRING")
+        ptag, seq, _ = _der_read_tlv(pkcs1_bytes, 0)
+        if ptag != 0x30:
+            raise ValueError("Expected inner PKCS#1 SEQUENCE")
+        _, _, p = _der_read_tlv(seq, 0)
+        t_n, n_bytes, p = _der_read_tlv(seq, p)
+    else:
+        # Already PKCS#1 RSAPrivateKey -> v1 is modulus n
+        t_n, n_bytes, p = t1, v1, p2
+    t_e, e_bytes, p = _der_read_tlv(seq, p)
+    t_d, d_bytes, _ = _der_read_tlv(seq, p)
+    if (t_n, t_e, t_d) != (0x02, 0x02, 0x02):
+        raise ValueError("Malformed RSA INTEGER components")
+    return (
+        int.from_bytes(n_bytes, "big"),
+        int.from_bytes(e_bytes, "big"),
+        int.from_bytes(d_bytes, "big"),
+    )
+
+
+def build_google_service_account_jwt(
+    client_email: str,
+    private_key_pem: str,
+    scope: str = "https://www.googleapis.com/auth/webmasters.readonly",
+    token_uri: str = "https://oauth2.googleapis.com/token",
+    now_epoch: int | None = None,
+) -> str:
+    """Sign a Google OAuth 2.0 RS256 JWT assertion in pure Python stdlib (with public-key self-verification)."""
+    n, e, d = _parse_rsa_private_key_pem(private_key_pem)
+    iat = int(time.time()) if now_epoch is None else int(now_epoch)
+    b64u = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode("ascii")
+    hdr = b64u(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    pld = b64u(
+        json.dumps(
+            {"iss": client_email, "scope": scope, "aud": token_uri, "iat": iat, "exp": iat + 3600},
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    signing_input = f"{hdr}.{pld}".encode("ascii")
+    digest_info = bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256(signing_input).digest()
+    k = (n.bit_length() + 7) // 8
+    ps_len = k - len(digest_info) - 3
+    if ps_len < 8:
+        raise ValueError("RSA modulus too short for RS256")
+    em = b"\x00\x01" + (b"\xff" * ps_len) + b"\x00" + digest_info
+    sig_int = pow(int.from_bytes(em, "big"), d, n)
+    if pow(sig_int, e, n).to_bytes(k, "big") != em:
+        raise ValueError("RSA signature self-verification failed")
+    return f"{hdr}.{pld}.{b64u(sig_int.to_bytes(k, 'big'))}"
+
+
+def _resolve_gsc_access_token(
+    access_token: str = "",
+    service_account_json: str = "",
+    client_id: str = "",
+    client_secret: str = "",
+    refresh_token: str = "",
+    timeout: int = 12,
+) -> tuple[str, str]:
+    """Resolve a live Google OAuth2 Bearer token from direct token, Service Account JSON, or Refresh Token."""
+    direct = str(access_token or "").strip()
+    if direct and not direct.startswith("••••"):
+        return direct, ""
+    sec = get_channel_secret("gsc")
+    mode = str(sec.get("auth_mode") or "")
+
+    sa_raw = str(service_account_json or "").strip()
+    if not sa_raw or sa_raw.startswith("••••"):
+        sa_raw = str(sec.get("service_account_json") or "").strip()
+    if sa_raw and (mode in ("", "service_account") or bool(service_account_json)):
+        sa = json.loads(sa_raw)
+        token_uri = str(sa.get("token_uri") or "https://oauth2.googleapis.com/token")
+        assertion = build_google_service_account_jwt(
+            client_email=str(sa["client_email"]),
+            private_key_pem=str(sa["private_key"]),
+            token_uri=token_uri,
+        )
+        r = requests.post(
+            token_uri,
+            data={"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion},
+            timeout=timeout,
+            allow_redirects=False,
+        )
+        if r.status_code != 200:
+            return "", f"Google Service Account token exchange HTTP {r.status_code}: {r.text[:180]}"
+        tok = str((r.json() or {}).get("access_token") or "").strip()
+        return (tok, "") if tok else ("", "Google token endpoint returned empty access_token.")
+
+    cid = str(client_id or sec.get("client_id") or "").strip()
+    csec = str(client_secret or "").strip()
+    if not csec or csec.startswith("••••"):
+        csec = str(sec.get("api_secret") or "").strip()
+    rtok = str(refresh_token or "").strip()
+    if not rtok or rtok.startswith("••••"):
+        rtok = str(sec.get("refresh_token") or "").strip()
+    if cid and csec and rtok and (mode in ("", "oauth_refresh") or bool(refresh_token)):
+        r = requests.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "client_id": cid,
+                "client_secret": csec,
+                "refresh_token": rtok,
+                "grant_type": "refresh_token",
+            },
+            timeout=timeout,
+            allow_redirects=False,
+        )
+        if r.status_code != 200:
+            return "", f"Google OAuth refresh HTTP {r.status_code}: {r.text[:180]}"
+        tok = str((r.json() or {}).get("access_token") or "").strip()
+        return (tok, "") if tok else ("", "Google OAuth refresh returned empty access_token.")
+
+    saved_bearer = str(sec.get("bearer_token") or "").strip()
+    if saved_bearer:
+        return saved_bearer, ""
+    return "", "Configure a Google Service Account JSON (recommended), OAuth Refresh Token, Bearer Token, or import a GSC CSV export."
 
 
 def _parse_num(raw: Any) -> float:
@@ -243,20 +445,31 @@ def save_gsc_rows(
 def fetch_gsc_search_analytics(
     property_url: str,
     access_token: str = "",
+    service_account_json: str = "",
+    client_id: str = "",
+    client_secret: str = "",
+    refresh_token: str = "",
     days: int = 28,
     row_limit: int = 250,
     timeout: int = 12,
 ) -> tuple[bool, str, dict[str, Any]]:
-    """Query live Google Search Console API (`searchAnalytics/query`) using an OAuth 2.0 Bearer token."""
+    """Query live Google Search Console API (`searchAnalytics/query`) using Service Account JSON, OAuth Refresh, or Bearer token."""
     prop = str(property_url or "").strip()
-    sec = get_channel_secret("gsc")
-    tok = str(access_token or "").strip()
-    if not tok or tok.startswith("••••"):
-        tok = str(sec.get("bearer_token") or "").strip()
     if not prop:
         return False, "Enter a Search Console property URL (e.g. sc-domain:example.com or https://example.com/).", {}
+    try:
+        tok, err = _resolve_gsc_access_token(
+            access_token=access_token,
+            service_account_json=service_account_json,
+            client_id=client_id,
+            client_secret=client_secret,
+            refresh_token=refresh_token,
+            timeout=timeout,
+        )
+    except Exception as exc:
+        return False, f"GSC credential error: {exc}", {}
     if not tok:
-        return False, "Enter a Google OAuth 2.0 Access Token (scope: webmasters.readonly) or import a GSC CSV export.", {}
+        return False, err, {}
 
     d_count = max(7, min(365, int(days or 28)))
     end_d = datetime.date.today() - datetime.timedelta(days=2)
@@ -265,7 +478,7 @@ def fetch_gsc_search_analytics(
     e_str = end_d.isoformat()
 
     encoded_site = urllib.parse.quote(prop, safe="")
-    endpoint = f"https://www.googleapis.com/webmasters/v3/sites/{encoded_site}/searchAnalytics/query"
+    endpoint = f"https://searchconsole.googleapis.com/webmasters/v3/sites/{encoded_site}/searchAnalytics/query"
     headers = {
         "Authorization": f"Bearer {tok}",
         "Content-Type": "application/json",
