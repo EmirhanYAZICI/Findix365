@@ -2462,6 +2462,50 @@ class Findix24Server:
                 self.db.log_timeline(bname, "STAGE_CHANGE", f"Bulk updated to {stage}")
             return 200, {"ok": True, "updated": len(names), "leads": self.db.get_leads()}
 
+        if path == "/api/leads/bulk-group":
+            group_name = (body.get("group_name") or "").strip()
+            names = [str(n).strip() for n in (body.get("names") or []) if str(n).strip()]
+            raw_items = body.get("items") or []
+            if not group_name:
+                return 400, {"error": "Provide a valid group name."}
+            if not names and not raw_items:
+                return 400, {"error": "Select at least one record to group."}
+            by_name = {
+                str(it.get("business_name") or "").strip(): it
+                for it in raw_items
+                if isinstance(it, dict) and str(it.get("business_name") or "").strip()
+            }
+            existing_map = {str(l.get("business_name") or "").strip(): l for l in self.db.get_leads()}
+            updated = 0
+            target_names = names or list(by_name.keys())
+            for bname in target_names:
+                src_item = by_name.get(bname) or existing_map.get(bname) or {}
+                email = str(src_item.get("email") or "").strip()
+                phone = str(src_item.get("phone") or "").strip()
+                website = str(src_item.get("website") or "").strip()
+                rating = _safe_float(src_item.get("rating"), 0.0)
+                score = int(src_item.get("score") or calculate_lead_score(rating, email, phone, website))
+                self.db.upsert_lead(
+                    {
+                        "business_name": bname,
+                        "phone": phone,
+                        "email": email,
+                        "website": website,
+                        "rating": rating,
+                        "address": str(src_item.get("address") or "").strip(),
+                        "score": score,
+                        "group_name": group_name,
+                        "notes": str(src_item.get("notes") or "").strip(),
+                        "stage": str(src_item.get("stage") or "New").strip() or "New",
+                        "company": src_item.get("company") or app_config.ACTIVE_COMPANY,
+                        "lat": src_item.get("lat"),
+                        "lng": src_item.get("lng"),
+                    }
+                )
+                self.db.log_timeline(bname, "GROUP_CHANGE", f"Grouped into {group_name}")
+                updated += 1
+            return 200, {"ok": True, "updated": updated, "group_name": group_name, "leads": self.db.get_leads()}
+
         if path == "/api/leads/update":
             bname = (body.get("business_name") or "").strip()
             if not bname:
