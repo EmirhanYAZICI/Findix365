@@ -23,7 +23,7 @@ class TestV660Features(unittest.TestCase):
         parts = tuple(int(p) for p in str(manifest.get(".", "0.0.0")).split("."))
         self.assertGreaterEqual(parts, (6, 6, 0))
         vi = (ROOT / "assets" / "brand" / "version_info.txt").read_text(encoding="utf-8")
-        self.assertIn("6.6.0", vi)
+        self.assertIn(manifest.get("."), vi)
         spec = (ROOT / "Findix365.spec").read_text(encoding="utf-8")
         self.assertIn('version="assets/brand/version_info.txt"', spec)
 
