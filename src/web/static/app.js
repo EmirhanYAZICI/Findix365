@@ -1563,7 +1563,9 @@
       const va = Number(a.estimated_value || 0);
       const vb = Number(b.estimated_value || 0);
       if (vb !== va) return vb - va;
-      return Number(b.score || 0) - Number(a.score || 0);
+      const sa = Number(b.score || 0) - Number(a.score || 0);
+      if (sa !== 0) return sa;
+      return Number(a.id || 0) - Number(b.id || 0);
     }).slice(0, 5);
 
     const stageCounts = stages.map((st, idx) => ({
@@ -1990,7 +1992,7 @@
                   recentDeals.length
                     ? recentDeals.map((l, idx) => `
                       <tr class="dash-open-lead" data-bname="${esc(l.business_name)}">
-                        <td class="db-id-cell">#DEL${String(l.id || idx + 1).padStart(4, "0")}</td>
+                        <td class="db-id-cell">#${isTr ? "FRS" : "DL"}${String(l.id || idx + 1).padStart(4, "0")}</td>
                         <td><strong>${esc(l.business_name)}</strong></td>
                         <td><span class="db-tag ${dbStageTagClass(l.stage)}">${esc(stageLabel(l.stage || "New"))}</span></td>
                         <td style="font-variant-numeric:tabular-nums">${Math.min(100, Math.max(0, Number(l.score || 0)))}%</td>

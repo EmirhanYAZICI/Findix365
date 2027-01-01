@@ -9531,13 +9531,20 @@ html[data-theme="dark"] :is(.card, .int-card, .kanban-card, .hub-tile, .gsc-step
   border-color: rgba(102, 184, 255, 0.42) !important;
 }
 
-/* Table luminous blue header band matching Crypto Wave Token Lists */
-html[data-theme="dark"] :is(.bx-table, .db-table, .op-table) thead tr,
+/* Table luminous blue header band — ONE seamless gradient across the row (no per-cell repeat) */
+html[data-theme="dark"] :is(.bx-table, .db-table, .op-table) thead tr {
+  background: linear-gradient(90deg, rgba(10, 92, 250, 0.46) 0%, rgba(8, 52, 174, 0.30) 55%, rgba(6, 18, 54, 0.72) 100%) !important;
+}
 html[data-theme="dark"] :is(.bx-table, .db-table, .op-table) th {
-  background: linear-gradient(90deg, rgba(10, 92, 250, 0.52) 0%, rgba(8, 52, 174, 0.34) 55%, rgba(6, 18, 54, 0.78) 100%) !important;
-  border-bottom: 1px solid rgba(92, 182, 255, 0.34) !important;
+  background: transparent !important;
+  border-bottom: 1px solid rgba(92, 182, 255, 0.30) !important;
+  border-right: 0 !important;
   color: #f0f6ff !important;
 }
+.db-pipe-row { gap: 8px; min-width: 0; }
+.db-pipe-left { min-width: 0; flex: 1 1 auto; }
+.db-pipe-left > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-count-chip { flex-shrink: 0; }
 html[data-theme="dark"] :is(.bx-table, .db-table, .op-table) td {
   border-bottom-color: rgba(64, 152, 255, 0.14) !important;
   color: #e6effc !important;
