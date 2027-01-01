@@ -646,7 +646,7 @@ class Findix24Server:
                         if not int_logo_p.is_file():
                             self._send_json(404, {"error": "Integration logo not found"}, start_t=t0)
                             return
-                        self._serve_file(int_logo_p, "image/png", start_t=t0, cache_control="private, max-age=86400")
+                        self._serve_file(int_logo_p, "image/png", start_t=t0, cache_control="private, max-age=3600")
                     elif path == "/api/brand-banner":
                         theme = query.get("theme", ["light"])[0]
                         fname = "findix365-logo-dark.png" if theme == "dark" else "findix365-logo-light.png"

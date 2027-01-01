@@ -6032,7 +6032,12 @@
 
     $("intDialogTitle").textContent = item.name;
     $("intDialogSub").textContent = `${item.protocol || ""} — ${isTr ? (item.summary_tr || item.summary_en) : item.summary_en}`;
-    $("btnCloseInt").textContent = isTr ? "Kapat" : "Close";
+    const closeIntBtn = $("btnCloseInt");
+    if (closeIntBtn) {
+      const closeLbl = isTr ? "Kapat" : "Close";
+      closeIntBtn.setAttribute("aria-label", closeLbl);
+      closeIntBtn.setAttribute("title", closeLbl);
+    }
     $("btnTestInt").textContent = isTr ? "Bağlantıyı Test Et" : "Test Connection";
     $("btnSaveInt").textContent = isTr ? "Kaydet" : "Save";
     $("intDialogFeedback").style.display = "none";
@@ -6132,7 +6137,7 @@
   function renderIntLogo(id) {
     const cleanId = String(id || "").trim().toLowerCase();
     if (REAL_INT_LOGO_IDS.has(cleanId)) {
-      return `<span class="int-logo-tile img-tile" aria-hidden="true"><img src="/api/integration-logo/${encodeURIComponent(cleanId)}.png?v=60" alt="" width="28" height="28" loading="lazy" decoding="async" /></span>`;
+      return `<span class="int-logo-tile img-tile" aria-hidden="true"><img src="/api/integration-logo/${encodeURIComponent(cleanId)}.png?v=642" data-int-id="${esc(cleanId)}" alt="" width="28" height="28" loading="eager" decoding="async" /></span>`;
     }
     const svg = INT_LOGOS[id] || `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"></rect><circle cx="12" cy="12" r="3"></circle></svg>`;
     const tone = INT_LOGO_TONES[id] || "tone-mono";
@@ -6257,6 +6262,20 @@
         </div>
       </div>
     `;
+
+    root.querySelectorAll(".int-logo-tile.img-tile img").forEach((img) => {
+      const swapToSvg = () => {
+        const cid = img.dataset.intId || "";
+        const tile = img.parentElement;
+        if (!tile) return;
+        const svg = INT_LOGOS[cid] || `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"></rect><circle cx="12" cy="12" r="3"></circle></svg>`;
+        const tone = INT_LOGO_TONES[cid] || "tone-mono";
+        tile.className = `int-logo-tile ${tone}`;
+        tile.innerHTML = svg;
+      };
+      img.addEventListener("error", swapToSvg, { once: true });
+      if (img.complete && img.naturalWidth === 0) swapToSvg();
+    });
 
     root.querySelectorAll(".int-tier-btn").forEach((b) => {
       b.onclick = () => {
