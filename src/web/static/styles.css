@@ -9384,30 +9384,39 @@ html[data-theme="dark"] .bx-sidebar {
   border-right: 1px solid rgba(56, 138, 255, 0.18) !important;
 }
 
-/* Active Sidebar Pill — luminous electric-blue to sky gradient */
+/* Active Sidebar Pill — soft, muted midnight-royal dark finish */
 html[data-theme="dark"] .bx-nav-item {
-  color: #9db7dc !important;
+  color: #9bb4d6 !important;
   border-radius: 10px !important;
-  transition: background-color 160ms ease, color 160ms ease, box-shadow 180ms ease !important;
+  border: 1px solid transparent !important;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease !important;
 }
 html[data-theme="dark"] .bx-nav-item:hover:not(.active) {
-  background: rgba(20, 96, 245, 0.14) !important;
-  color: #f4f8ff !important;
+  background: rgba(28, 86, 204, 0.12) !important;
+  border-color: rgba(84, 152, 238, 0.12) !important;
+  color: #dbe8fa !important;
+}
+html[data-theme="dark"] .bx-nav-item:active:not(.active) {
+  background: rgba(24, 78, 186, 0.18) !important;
 }
 html[data-theme="dark"] .bx-nav-item.active {
-  background: linear-gradient(92deg, #0042c7 0%, #0d6efd 56%, #34b3ff 100%) !important;
-  border: 1px solid rgba(118, 200, 255, 0.42) !important;
-  color: #ffffff !important;
-  box-shadow: 0 6px 18px rgba(8, 92, 240, 0.36) !important;
+  background: linear-gradient(92deg, rgba(16, 62, 168, 0.44) 0%, rgba(22, 86, 210, 0.30) 62%, rgba(24, 118, 232, 0.18) 100%) !important;
+  border: 1px solid rgba(92, 162, 245, 0.24) !important;
+  color: #e8f1ff !important;
+  box-shadow: 0 2px 10px rgba(4, 24, 78, 0.28) !important;
   font-weight: 600 !important;
 }
 html[data-theme="dark"] .bx-nav-item.active svg,
 html[data-theme="dark"] .bx-nav-item.active .bx-nav-chev {
-  color: #ffffff !important;
+  color: #79b8ff !important;
 }
 html[data-theme="dark"] .bx-nav-item.active .bx-nav-badge {
-  background: rgba(255, 255, 255, 0.22) !important;
-  color: #ffffff !important;
+  background: rgba(115, 184, 255, 0.16) !important;
+  color: #c7e2ff !important;
+}
+html[data-theme="dark"] .bx-nav-item:focus-visible {
+  outline: 1px solid rgba(96, 174, 255, 0.38) !important;
+  outline-offset: -1px;
 }
 
 /* Topbar, subnav, statusbar */
