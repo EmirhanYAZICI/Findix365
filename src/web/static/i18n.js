@@ -18,6 +18,16 @@
       btn_cancel: "Cancel",
       btn_save: "Save",
       guide_btn_label: "Quick Guide",
+      guide_start_bubbles: "Interactive Bubble Tour",
+      tour_example_lbl: "Example",
+      sc_minimap_title: "Live Discovery Mini Map",
+      sc_minimap_open_gmaps: "Open in Google Maps",
+      sc_minimap_open_3d: "Full 3D Map",
+      sc_minimap_gmaps_note: "Google Maps blocks external iframe embeds. Extracted coordinates stream live on this synced map, and one click opens the live search on Google Maps.",
+      sc_minimap_osm_note: "Pins appear live on the map as each company is discovered.",
+      sc_minimap_hide: "Hide Map",
+      sc_minimap_show: "Show Map",
+      sc_minimap_bubble_btn: "Bubble Tour",
       search_placeholder: "Search leads, emails, domains (FTS5)...",
       sb_sync: "Sync",
       sb_outbox: "Outbox Queue",
@@ -512,6 +522,16 @@
       btn_cancel: "Vazgeç",
       btn_save: "Kaydet",
       guide_btn_label: "Kullanım Rehberi",
+      guide_start_bubbles: "Örnekli Baloncuk Turu",
+      tour_example_lbl: "Örnek Kullanım",
+      sc_minimap_title: "Canlı Keşif Mini Haritası",
+      sc_minimap_open_gmaps: "Google Maps'te Aç",
+      sc_minimap_open_3d: "3D Harita",
+      sc_minimap_gmaps_note: "Google Maps güvenlik nedeniyle doğrudan gömülü pencereyi (iframe) engeller. Çekilen koordinatlar bu bağlı mini haritaya canlı akar; tek tıkla Google Maps aramasını açabilirsiniz.",
+      sc_minimap_osm_note: "Bulunan her işletmenin pini haritada canlı olarak belirir.",
+      sc_minimap_hide: "Haritayı Gizle",
+      sc_minimap_show: "Haritayı Göster",
+      sc_minimap_bubble_btn: "Baloncukla Anlat",
       search_placeholder: "Müşteri, e-posta, alan adı ara (FTS5)...",
       sb_sync: "Eşitle",
       sb_outbox: "Giden Kutusu",
@@ -1048,6 +1068,199 @@
     },
   };
 
+  const MODULE_BUBBLE_TOURS = {
+    dashboard: {
+      tr: [
+        { target: "#dashRangeSelect", title: "Dönem Filtresi", body: "KPI kartlarını ve grafik dağılımlarını seçtiğiniz tarih aralığına göre anında güncelleyin.", example: "Son 30 Gün seçerek yalnızca bu ay eklenen sıcak fırsatları ve ciroyu inceleyin." },
+        { target: "#dbLeadsChartCard", title: "Zaman Serisi & Aşama Grafiği", body: "Çubukların üzerine gelerek o döneme ait kayıt sayısını ve kümülatif artışı görün.", example: "Tek bir gün toplu veri çekildiğinde grafik otomatik olarak aşama dağılımına geçer." },
+        { target: "#dbCalendarCard", title: "Takvim & Ok Bağlantılı Planlayıcı", body: "Herhangi bir güne tıklayıp detaylı görüşme/alarm ekleyin veya Akış Planlayıcı ile görevleri oklarla bağlayın.", example: "14:00 Arama → 16:00 Teklif Hazırla → Ertesi gün Takip Maili zinciri kurun." },
+        { target: "#dashExportBtn", title: "Hızlı Dışa Aktarım", body: "Tek tıkla CSV, Excel (XLSX), JSON veya tam SQLite yedek (.db) dosyası indirin.", example: "Haftalık yönetici toplantısından önce XLSX dışa aktarımıyla güncel satış listesini alın." },
+      ],
+      en: [
+        { target: "#dashRangeSelect", title: "Period Filter", body: "Filter all KPI cards and charts dynamically by date range.", example: "Switch to Last 30 Days to track only this month's hot prospects and revenue." },
+        { target: "#dbLeadsChartCard", title: "Time-Series & Stage Chart", body: "Hover over bars to inspect per-period counts and cumulative growth.", example: "When leads are imported on one day, the chart automatically switches to stage breakdown." },
+        { target: "#dbCalendarCard", title: "Calendar & Visual Flow Planner", body: "Click any day to schedule alarms and notes, or launch Flow Planner to link tasks with arrows.", example: "Chain: 14:00 Discovery Call -> 16:00 Send Proposal -> Next-day Follow-Up." },
+        { target: "#dashExportBtn", title: "Instant Export", body: "Download CSV, Excel (XLSX), JSON snapshot, or hot SQLite (.db) backup in one click.", example: "Export XLSX right before a weekly pipeline review." },
+      ],
+    },
+    scrape: {
+      tr: [
+        { target: "#scQueries", title: "Sıralı Sorgu & Kota Kutusu", body: "Her satıra 'Sektör Şehir | Kota' yazarak birden fazla bölge ve sektörü sırayla tarayabilirsiniz.", example: "Mimarlık ofisi İstanbul | 25\nMakina CNC Bursa | 20\nCNC manufacturing Berlin | 15" },
+        { target: "#scEngine", title: "Keşif Motoru Seçimi", body: "Hızlı ve anahtarsız tarama için Overpass Pro, bölgesel adres için Nominatim veya Google Maps seçin.", example: "Google Maps seçtiğinizde sağdaki bağlı mini harita çekilen koordinatları canlı işler ve tek tıkla Google Maps aramasını açar." },
+        { target: "#scMiniMapCard", title: "Canlı Bağlı Mini Harita", body: "Sorgu veya ülke değiştirdiğinizde harita anında o bölgeye odaklanır; bulunan her işletme pini canlı düşer.", example: "Sol tarafta 'Otel & Turizm' şablonuna tıklayın, harita otomatik Antalya'ya kayar ve pinler aktıkça sayılır." },
+        { target: "#impPreviewBtn", title: "Doğrulamalı CSV/JSON İçe Aktarım", body: "Dışarıdan gelen listeleri CRM'e yazmadan önce hatalı e-posta ve mükerrer kayıt kontrolünden geçirin.", example: "business_name,email,phone,website,address,stage başlıklı CSV yapıştırıp önce 'Doğrula & Önizle' butonuna basın." },
+      ],
+      en: [
+        { target: "#scQueries", title: "Ordered Queries & Quotas", body: "Enter one query per line using 'Sector City | Quota' to scan multiple markets in order.", example: "Architecture studio London | 25\nCNC manufacturing Berlin | 20" },
+        { target: "#scEngine", title: "Discovery Engine Picker", body: "Pick keyless Overpass Pro for fast batch discovery, Nominatim for geocoding, or Google Maps.", example: "In Google Maps mode, the linked mini map plots extracted pins live and provides one-click Google Maps launch." },
+        { target: "#scMiniMapCard", title: "Live Linked Mini Map", body: "Updates instantly when you change region or query, and streams pins as records arrive.", example: "Click the 'Hospitality & Hotels' preset on the left to jump straight to Dubai with live pin counting." },
+        { target: "#impPreviewBtn", title: "Validated CSV/JSON Import", body: "Check malformed emails and skip duplicates before committing external lists to SQLite.", example: "Paste CSV rows with business_name,email,phone,website,address,stage and click Validate & Preview." },
+      ],
+    },
+    map: {
+      tr: [
+        { target: "#mapStageSel", title: "Aşama Filtresi", body: "Haritadaki pinleri yalnızca belirli bir satış aşamasına göre daraltın.", example: "'Teklifte' seçerek sahada ziyaret edilmesi gereken sıcak teklifleri görüntüleyin." },
+        { target: "#mapRouteBtn", title: "En Kısa Saha Rotası", body: "Konumlu firmalar arasında en verimli ziyaret sırasını otomatik hesaplar.", example: "Kadıköy/Ümraniye bölgesinde 8 firmayı tek rota halinde sıralayıp yakıt ve zaman kazanın." },
+        { target: "#mapGeocodeBtn", title: "Eksik Konumları Çöz", body: "Adresi olup koordinatı eksik olan CRM kayıtlarını arka planda enlem/boylama çevirir.", example: "CSV'den yeni yüklediğiniz 40 adresi tek tıkla 3D haritaya yerleştirin." },
+        { target: "#mapEnqueueBtn", title: "Görünür Firmaları Kuyruğa Ekle", body: "Ekrandaki konumlu kayıtları doğrudan güvenli mail gönderim kuyruğuna aktarır.", example: "Önce 'Sıcak' aşamayı filtreleyin, ardından görünür 12 firmaya özel kampanya başlatın." },
+      ],
+      en: [
+        { target: "#mapStageSel", title: "Stage Filter", body: "Filter map pins to inspect only prospects in a specific pipeline stage.", example: "Pick Proposal to highlight active deals ready for a field visit." },
+        { target: "#mapRouteBtn", title: "Nearest Field Route", body: "Computes an optimized multi-stop route across mapped companies.", example: "Order 8 nearby prospects automatically before heading out for site visits." },
+        { target: "#mapGeocodeBtn", title: "Geocode Missing Addresses", body: "Resolves latitude/longitude in the background for address-only CRM records.", example: "Upload a CSV batch and click once to place all 40 firms on the 3D map." },
+        { target: "#mapEnqueueBtn", title: "Enqueue Visible Leads", body: "Send currently visible mapped prospects straight to the paced email queue.", example: "Filter by Hot stage first, then queue the 12 visible prospects." },
+      ],
+    },
+    crm: {
+      tr: [
+        { target: "#fxSubNavTabs", title: "Kanban & Liste Geçişi", body: "Sürükle-bırak Kanban panosu ile hızlı sıralanabilir Liste görünümü arasında geçiş yapın.", example: "Kanban'da 'Marmara Yapı' kartını 'İletişimde' sütunundan 'Teklifte' sütununa sürükleyin." },
+        { target: "#crmStageFilterSel", title: "Aşama & Grup Filtreleri", body: "Kayıtları sektör keşif grubuna veya satış aşamasına göre anında süzün.", example: "Grup filtresinde 'Mimarlık ofisi İstanbul' seçerek o kampanyanın dönüşümünü ölçün." },
+        { target: "#crmExportXlsx", title: "Çoklu Format Dışa Aktarım", body: "Seçili veya tüm kayıtları Excel, CSV, vCard veya JSON olarak dışa aktarın.", example: "Telefon rehberine aktarmak için vCard (.vcf) indirip tüm müşterileri ekleyin." },
+        { target: "#btnQuickNewLead", title: "Yeni Fırsat Kaydı", body: "Sıcak bir telefon görüşmesinden sonra 10 saniyede yeni müşteri ve tahmini tutar ekleyin.", example: "Ad: Anadolu Lojistik · Aşama: İletişimde · Tutar: 15.000 USD." },
+      ],
+      en: [
+        { target: "#fxSubNavTabs", title: "Kanban & List Switch", body: "Toggle between drag-and-drop Kanban columns and sortable List rows.", example: "Drag an active account from Contacted to Proposal inside the Kanban board." },
+        { target: "#crmStageFilterSel", title: "Stage & Group Filters", body: "Narrow leads by discovery batch group or current pipeline stage.", example: "Filter by your 'Berlin CNC' batch to measure outreach conversion." },
+        { target: "#crmExportXlsx", title: "Multi-Format Export", body: "Export leads to XLSX, CSV, vCard (.vcf), or JSON snapshot.", example: "Download .vcf to import customer phones directly into mobile contacts." },
+        { target: "#btnQuickNewLead", title: "Quick New Lead", body: "Log a new prospect and deal estimate right after an inbound call.", example: "Name: Northwind Logistics · Stage: Contacted · Value: $15,000." },
+      ],
+    },
+    quotes: {
+      tr: [
+        { target: "#qtLeadSel", title: "CRM'den Otomatik Doldur", body: "Mevcut bir müşteriyi seçin; adres, telefon ve e-posta alanları otomatik dolar.", example: "Listeden bir firma seçip para birimini TRY, USD veya EUR olarak belirleyin." },
+        { target: "#qtInvPick", title: "Stoktan Ürün Ekleme", body: "Stoktaki SKU kalemlerini tek tıkla teklife ekleyin; fiyat ve KDV otomatik hesaplanır.", example: "10 adet ürün · %10 iskonto · %20 KDV girdiğinizde net ve genel toplam canlı yenilenir." },
+        { target: "#qtSaveBtn", title: "Kurumsal PDF & Kazanıldı Otomasyonu", body: "Teklifi kaydedip Türkçe logolu PDF indirin; onaylandığında CRM fırsatı otomatik Kazanıldı olur.", example: "FX-2027-0001 numaralı teklifi 'Onaylandı' yapıp satış hattını otomatik güncelleyin." },
+      ],
+      en: [
+        { target: "#qtLeadSel", title: "Auto-Fill from CRM", body: "Select a CRM record to populate contact details and pick TRY, USD, or EUR.", example: "Select an account and switch currency before adding line items." },
+        { target: "#qtInvPick", title: "Add Inventory SKU", body: "Insert stocked items with live discount % and VAT % calculation.", example: "10 units · 10% discount · 20% VAT computes totals automatically." },
+        { target: "#qtSaveBtn", title: "PDF Export & Auto-Win", body: "Download branded PDF quotes; Approved status promotes the linked CRM deal to Won.", example: "Save FX-2027-0001 and mark Approved to close the deal." },
+      ],
+    },
+    erp: {
+      tr: [
+        { target: "#viewRoot .st-tabs", title: "Modüler ERP Sekmeleri", body: "Cari/Tedarikçi, Satın Alma (PO), Faturalar, Kasa, İK ve Üretim arasında tek ekrandan geçin.", example: "Satın Alma sekmesinde yeni sipariş açıp mal kabul yaptığınızda stok otomatik artar." },
+        { target: "#viewRoot .card", title: "Tekliften Faturaya Dönüşüm", body: "Onaylı teklifi tek tıkla faturaya çevirin ve 'Ödendi' işaretleyerek kasaya gelir işleyin.", example: "FX-2027-0001 teklifini faturaya dönüştürüp vade takibini başlatın." },
+        { target: "#viewRoot .table-wrap", title: "Denetim İzli Hareket Tablosu", body: "Her tahsilat, gider ve iş emri mamul girişi tarih ve kullanıcı ile kayıt altına alınır.", example: "Üretim iş emrini 'Tamamlandı' yaptığınızda üretilen adet stok kartına eklenir." },
+      ],
+      en: [
+        { target: "#viewRoot .st-tabs", title: "Modular ERP Tabs", body: "Jump between Accounts, Purchase Orders, Invoices, Cashbook, HR, and Production.", example: "Click Receive on a PO to increment SKU stock and log supplier expense." },
+        { target: "#viewRoot .card", title: "Quote-to-Invoice Flow", body: "Convert approved quotes into invoices and mark Paid to log cashbook income.", example: "Turn FX-2027-0001 into an invoice and track due dates automatically." },
+        { target: "#viewRoot .table-wrap", title: "Audited Ledger", body: "Every payment, expense, and completed work order updates balances atomically.", example: "Complete a Work Order to add finished units straight into Inventory." },
+      ],
+    },
+    inventory: {
+      tr: [
+        { target: "#fxSubNavTabs", title: "Stok & Pazaryeri Sekmeleri", body: "Stok kartları, pazaryeri bağlantıları (Trendyol/Hepsiburada/n11/Shopier) ve hareket defterini ayırır.", example: "Pazaryeri sekmesinden Trendyol güvenlik stoğunu 2 olarak ayarlayıp aşırı satışı önleyin." },
+        { target: "#viewRoot .card", title: "Özel Ürün Alanları", body: "Sektörünüze göre SKU'lara ek teknik sütunlar (renk, ölçü, watt, parti no) ekleyin.", example: "'Boyut: 80x60cm' veya 'Güç: 14kW' alanıyla stok filtrelemesini hızlandırın." },
+        { target: "#viewRoot .table-wrap", title: "Kanal Bağlantılı Stok Düşümü", body: "Mağaza veya pazaryeri satışında stok tek kaynaktan düşer ve hareket defterine işlenir.", example: "Web sitesi webhook'u geldiğinde 1 adet düşülür, tüm kanallar güncel kalır." },
+      ],
+      en: [
+        { target: "#fxSubNavTabs", title: "Stock & Marketplace Tabs", body: "Switch between SKU cards, marketplace sync, Logo ERP bridge, and ledger.", example: "Set safety stock = 2 on Trendyol to prevent overselling." },
+        { target: "#viewRoot .card", title: "Custom SKU Fields", body: "Define sector-specific attributes (size, wattage, batch ID) per product.", example: "Add 'Size: 80x60cm' to filter inventory fast during quotes." },
+        { target: "#viewRoot .table-wrap", title: "Channel-Linked Ledger", body: "Track every inbound/outbound movement across online and store channels.", example: "Incoming webhook orders decrement stock from one single source of truth." },
+      ],
+    },
+    tasks: {
+      tr: [
+        { target: "#viewRoot .card", title: "Hızlı Takip Görevi Ekle", body: "Müşteriye bağlı veya genel görevleri tarih, saat ve öncelikle kaydedin.", example: "Başlık: Teklif güncellemesini gönder · Öncelik: Yüksek · Son tarih: Yarın 14:00." },
+        { target: "#viewRoot .table-wrap", title: "Öncelik & Tamamlama Kontrolü", body: "Gecikmiş görevleri üstte görün; bitenleri tek tıkla kapatın.", example: "Ekip Sohbeti'nde '/task @ayse Ara' yazdığınız görevler de buraya otomatik düşer." },
+      ],
+      en: [
+        { target: "#viewRoot .card", title: "Add Follow-Up Task", body: "Create lead-linked or general tasks with due date and priority.", example: "Title: Send revised proposal · Priority: High · Due: Tomorrow 14:00." },
+        { target: "#viewRoot .table-wrap", title: "Priority & Completion", body: "Overdue items float to the top so nothing slips through.", example: "Slash commands like '/task @alex Call back' from Team Chat land here." },
+      ],
+    },
+    mail: {
+      tr: [
+        { target: "#viewRoot .grid-2", title: "Kampanya Stüdyosu & Canlı Önizleme", body: "Solda metin ve spintax yazarken sağda masaüstü/mobil HTML çıktısını anlık görün.", example: "{Merhaba|İyi günler} {{company}} ekibi şeklinde doğal çeşitlilik ekleyin." },
+        { target: "#viewRoot .ml-dns-card", title: "Teslim Edilebilirlik & DNS Kontrolü", body: "SPF, DMARC ve MX kayıtlarını kontrol ederek e-postaların spam'e düşmesini azaltın.", example: "Gönderim öncesi alan adınızı test edip eksik TXT kayıtlarını düzeltin." },
+        { target: "#viewRoot .btn-primary", title: "Güvenli Kuyruğa Ekleme", body: "Toplu gönderimi tek seferde patlatmak yerine insan ritminde aralıklı kuyruğa alır.", example: "Saatlik 20 mail ve 7 gün tekrar koruması ile alan adı itibarınızı koruyun." },
+      ],
+      en: [
+        { target: "#viewRoot .grid-2", title: "Studio & Live HTML Preview", body: "Edit copy and spintax on the left with instant sandboxed preview on the right.", example: "Use {Hello|Hi} {{company}} team to vary outreach openings safely." },
+        { target: "#viewRoot .ml-dns-card", title: "Deliverability & DNS Check", body: "Verify MX, SPF, and DMARC records before launching a campaign.", example: "Catch missing SPF entries before queueing your next batch." },
+        { target: "#viewRoot .btn-primary", title: "Human-Paced Enqueueing", body: "Schedule emails into the drip queue instead of sending bursts.", example: "Cap sending at 20/hour with 7-day duplicate protection." },
+      ],
+    },
+    queue: {
+      tr: [
+        { target: "#viewRoot .card", title: "Kuyruk Kontrolü & Limitler", body: "Saatlik ve günlük limitleri yönetin, gönderimi başlatın veya istediğiniz an duraklatın.", example: "50 aday beklerken saatlik 15 limitiyle güvenli gönderim yapın." },
+        { target: "#viewRoot .table-wrap", title: "IMAP Yanıt & Bounce Takibi", body: "Gelen yanıtları okur ve geri dönen (bounce) adresleri otomatik engel listesine alır.", example: "'IMAP Kontrol' ile geçersiz adreslere tekrar mail gitmesini engelleyin." },
+      ],
+      en: [
+        { target: "#viewRoot .card", title: "Queue Pacing & Limits", body: "Start, pause, or cap hourly/daily SMTP throughput safely.", example: "Queue 50 leads at 15/hour to maintain sender reputation." },
+        { target: "#viewRoot .table-wrap", title: "IMAP Reply & Bounce Detection", body: "Polls read-only IMAP to suppress bounced addresses automatically.", example: "Click Check IMAP to block invalid addresses from future campaigns." },
+      ],
+    },
+    seo: {
+      tr: [
+        { target: "#viewRoot .seo-tabs-bar", title: "SEO, Search Console & Anahtar Kelime", body: "Site takibi, Google Search Console grafikleri ve anahtar kelime planlayıcısı arasında geçin.", example: "Google Search Console sekmesinden Dates.csv yükleyip tıklama trendini çizin." },
+        { target: "#viewRoot .gsc-main-card, #viewRoot .card", title: "Kendi Sitenizi Bağlayın", body: "Service Account JSON, OAuth token veya CSV ile kendi mülkünüzün verilerini çekin.", example: "Mülk URL: sc-domain:sirketiniz.com veya https://sirketiniz.com/" },
+        { target: "#viewRoot .table-wrap", title: "Sorgu & Sayfa Sıralama Tablosu", body: "En çok gösterim alıp az tıklanan kelimeleri bulup başlık/içerik iyileştirmesi yapın.", example: "Konumu 4–12 arasında olan sorgulara odaklanarak hızlı trafik artışı yakalayın." },
+      ],
+      en: [
+        { target: "#viewRoot .seo-tabs-bar", title: "SEO, GSC & Keyword Tabs", body: "Switch between own-site audits, Search Console analytics, and keyword planner.", example: "Import Dates.csv in Search Console to visualize clicks vs impressions." },
+        { target: "#viewRoot .gsc-main-card, #viewRoot .card", title: "Connect Your Property", body: "Use Service Account JSON, OAuth token, or GSC CSV exports.", example: "Property URL: sc-domain:yourdomain.com or https://yourdomain.com/" },
+        { target: "#viewRoot .table-wrap", title: "Queries & Pages Breakdown", body: "Spot high-impression, low-CTR keywords to prioritize title updates.", example: "Target average positions 4-12 for quick organic traffic gains." },
+      ],
+    },
+    team: {
+      tr: [
+        { target: "#viewRoot .card", title: "Departman Kanalları & WhatsApp", body: "Satış, saha ve destek kanallarını yönetin; tek tıkla WhatsApp grubuna görev gönderin.", example: "'#satis' kanalına WhatsApp grup linkinizi kaydedip ekip içi yönlendirmeyi hızlandırın." },
+        { target: "#viewRoot .team-wa-bar, #viewRoot input, #viewRoot textarea", title: "Sohbetten Doğrudan Görev Açma", body: "Mesaj kutusunda '/task' komutu kullanarak Takvim Planlayıcı'ya görev düşürün.", example: "/task @ahmet Yarın 14:00 Marmara Yapı teklif araması" },
+      ],
+      en: [
+        { target: "#viewRoot .card", title: "Channels & WhatsApp Groups", body: "Organize department rooms and link each channel to its WhatsApp group.", example: "Attach your team WA invite URL to dispatch tasks in one click." },
+        { target: "#viewRoot .team-wa-bar, #viewRoot input, #viewRoot textarea", title: "Create Tasks from Chat", body: "Type '/task' in the composer to add an item straight into Calendar Planner.", example: "/task @alex Tomorrow 14:00 follow up on proposal" },
+      ],
+    },
+    assistant: {
+      tr: [
+        { target: "#viewRoot .st-tabs", title: "Asistan Yapılandırma Sekmeleri", body: "Sohbet, API/Limitler, Sektör Promptu ve Bilgi Bankası sekmeleri arasında geçin.", example: "API anahtarı girmeseniz bile 'Yerel Veri Motoru' SQLite kayıtlarınızdan gerçek yanıt üretir." },
+        { target: "#viewRoot .card", title: "Hazır Operasyon Komutları", body: "Bugünkü görevleri, gecikmiş işleri ve sıcak fırsatları tek tıkla özetleyin.", example: "Soru örneği: 'Bugün aranması gereken yüksek skorlu 5 firmayı listele.'" },
+        { target: "#viewRoot .ai-chat-box", title: "Güvenli & Onaylı İşlemler", body: "Veritabanına kontrolsüz SQL yazılmaz; yazma işlemleri onayınızla ve denetim kaydıyla çalışır.", example: "Sektörünüze özel terimleri 'Sektör & Prompt' sekmesinden güncelleyebilirsiniz." },
+      ],
+      en: [
+        { target: "#viewRoot .st-tabs", title: "Assistant Config Tabs", body: "Switch between Chat, API/Quotas, Sector Prompt, and Knowledge Base.", example: "Works offline with the Local Data Engine even without an LLM API key." },
+        { target: "#viewRoot .card", title: "Operational Quick Prompts", body: "Summarize today's tasks, overdue items, and hot deals in one click.", example: "Try: 'List the top 5 hot leads we should follow up today.'" },
+        { target: "#viewRoot .ai-chat-box", title: "Safe Permissioned Actions", body: "No raw SQL writes; all state changes require explicit approval and logging.", example: "Upload SOP docs in Knowledge Base for grounded internal answers." },
+      ],
+    },
+    integrations: {
+      tr: [
+        { target: "#viewRoot .int-tier-btn", title: "Kategori & Durum Filtreleri", body: "Tümü, Aktif, Devre Dışı, Hazır ve Webhook filtreleriyle entegrasyonları süzün.", example: "Webhook filtresiyle WooCommerce/Shopier sipariş eşitleme adreslerini görüntüleyin." },
+        { target: "#viewRoot .int-card", title: "API Ayarla & Canlı Test", body: "Her karttaki 'API Ayarla' ile anahtarlarınızı girin ve bağlantıyı anında test edin.", example: "Zoho Mail / Gmail için Uygulama Şifresi girip SMTP bağlantısını doğrulayın." },
+        { target: "#viewRoot .hook-explainer", title: "Webhook Mantığı", body: "Sipariş oluştuğunda mağazanız Findix365'e anında bildirim yollar; stok elle düşülmez.", example: "Trendyol veya Shopier'de 1 ürün satıldığında ERP stoğu otomatik güncellenir." },
+      ],
+      en: [
+        { target: "#viewRoot .int-tier-btn", title: "Status & Category Filters", body: "Filter All, Active, Disabled, Ready, and Webhook integrations fast.", example: "Select Webhook to inspect instant storefront sync endpoints." },
+        { target: "#viewRoot .int-card", title: "Configure & Test Live", body: "Open API Settings on any card to save credentials and test connectivity.", example: "Enter an App Password for Gmail/Zoho to verify SMTP/IMAP live." },
+        { target: "#viewRoot .hook-explainer", title: "How Webhooks Work", body: "Your store notifies Findix365 instantly when an order arrives.", example: "One checkout on Shopier decrements SKU inventory automatically." },
+      ],
+    },
+    settings: {
+      tr: [
+        { target: "#viewRoot .st-tabs", title: "Gelişmiş Ayar Bölümleri", body: "Şirket/Logo, SMTP/IMAP, Kullanıcı Yetkileri, Performans ve Yedekler ayrı sekmelerdedir.", example: "Yeni çalışan eklerken 'E-posta Doğrulama' ile yalnızca izinli adreslere giriş açın." },
+        { target: "#viewRoot .card", title: "Logo, Bellek & Yedek Yönetimi", body: "Şirket logonuzu sürükleyip bırakın, canlı RAM kullanımını izleyin ve rolling yedek alın.", example: "Haftada bir 'SQLite Yedek (.db)' indirerek verinizi güvenle arşivleyin." },
+      ],
+      en: [
+        { target: "#viewRoot .st-tabs", title: "Settings Sections", body: "Company/Logo, SMTP/IMAP, Access/Seats, Performance, and Backups are organized cleanly.", example: "Enable email-allowlist verification so only approved staff can sign in." },
+        { target: "#viewRoot .card", title: "Branding, Memory & Backups", body: "Upload workspace logos, monitor live RSS RAM, and take rolling snapshots.", example: "Download a hot SQLite (.db) backup regularly for safe archiving." },
+      ],
+    },
+    hub: {
+      tr: [
+        { target: "#viewRoot .hub-cats", title: "Modül Kategorileri", body: "CRM, ERP, Keşif, İletişim ve SEO araçlarını kategorilere göre hızla tarayın.", example: "'Keşif' kategorisinden Müşteri Keşfi veya 3D Bölge Haritası'na tek tıkla geçin." },
+        { target: "#viewRoot .hub-grid", title: "Araç Kartları", body: "Her kart ilgili modülün özetini gösterir; tıklayarak doğrudan çalışma ekranını açarsınız.", example: "Google Search Console veya Rakip Kıyası için kartı tıklamanız yeterlidir." },
+      ],
+      en: [
+        { target: "#viewRoot .hub-cats", title: "Module Categories", body: "Browse CRM, ERP, Discovery, Outreach, and SEO modules by category.", example: "Open Discovery to jump straight into Lead Discovery or 3D Territory Map." },
+        { target: "#viewRoot .hub-grid", title: "Tool Cards", body: "Each card summarizes the module and opens it in one click.", example: "Click Google Search Console or Company Compare to launch immediately." },
+      ],
+    },
+  };
+
   let currentLang = "tr";
   try {
     const saved = global.localStorage && (global.localStorage.getItem("findix365_lang") || global.localStorage.getItem("findix24_lang"));
@@ -1094,6 +1307,11 @@
     return item[currentLang] || item.en;
   }
 
+  function getModuleTour(viewId) {
+    const item = MODULE_BUBBLE_TOURS[viewId] || MODULE_BUBBLE_TOURS.dashboard;
+    return item[currentLang] || item.en;
+  }
+
   function checkParity() {
     const enKeys = Object.keys(DICTS.en);
     const trKeys = Object.keys(DICTS.tr);
@@ -1109,8 +1327,10 @@
     t,
     getTourSteps,
     getModuleGuide,
+    getModuleTour,
     checkParity,
     DICTS,
     MODULE_GUIDES,
+    MODULE_BUBBLE_TOURS,
   };
 })(window);

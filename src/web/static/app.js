@@ -41,7 +41,10 @@
     intTier: "all",
     tourIndex: 0,
     tourActive: false,
+    tourMode: "global",
+    tourView: "dashboard",
     guideOpen: false,
+    scMiniMapOpen: true,
     settingsTab: "company",
     lastLogoStats: null,
     lastPerfStats: null,
@@ -99,6 +102,12 @@
     if (mf && mf.contentWindow) {
       try {
         mf.contentWindow.postMessage({ type: "findix-theme", theme: t }, window.location.origin);
+      } catch (_e) { /* cross-origin safe */ }
+    }
+    const smf = $("scMiniMapFrame");
+    if (smf && smf.contentWindow) {
+      try {
+        smf.contentWindow.postMessage({ type: "findix-theme", theme: t }, window.location.origin);
       } catch (_e) { /* cross-origin safe */ }
     }
   }
@@ -521,16 +530,29 @@
       return;
     }
     const isTr = currentLang() === "tr";
+    const mTour = window.FindixI18n && typeof window.FindixI18n.getModuleTour === "function"
+      ? window.FindixI18n.getModuleTour(state.view)
+      : [];
     bar.hidden = false;
     bar.innerHTML = `
       <div class="fx-guide-head">
         <strong>${esc(g.title)}</strong>
-        <button type="button" id="btnCloseGuideBar" class="btn btn-secondary btn-sm">${esc(tr("btn_close", isTr ? "Kapat" : "Close"))}</button>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          ${mTour.length ? `<button type="button" id="btnStartPageBubbles" class="btn btn-primary btn-sm">${esc(tr("guide_start_bubbles", isTr ? "Örnekli Baloncuk Turu" : "Interactive Bubble Tour"))}</button>` : ""}
+          <button type="button" id="btnCloseGuideBar" class="btn btn-secondary btn-sm">${esc(tr("btn_close", isTr ? "Kapat" : "Close"))}</button>
+        </div>
       </div>
       <div class="fx-guide-steps">
-        ${(g.steps || []).map((st, i) => `<div class="fx-guide-step"><span class="fx-guide-num">${i + 1}</span><span>${esc(st)}</span></div>`).join("")}
+        ${(g.steps || []).map((st, i) => `<button type="button" class="fx-guide-step fx-guide-step-btn" data-jump-tour="${Math.min(i, Math.max(0, mTour.length - 1))}"><span class="fx-guide-num">${i + 1}</span><span>${esc(st)}</span></button>`).join("")}
       </div>
     `;
+    const bubbleBtn = $("btnStartPageBubbles");
+    if (bubbleBtn) {
+      bubbleBtn.onclick = () => startTour(0, state.view);
+    }
+    bar.querySelectorAll("[data-jump-tour]").forEach((el) => {
+      el.onclick = () => startTour(Number(el.dataset.jumpTour || 0), state.view);
+    });
     const closeBtn = $("btnCloseGuideBar");
     if (closeBtn) {
       closeBtn.onclick = () => {
@@ -3623,22 +3645,152 @@
       .join("");
   }
 
+  const _SC_CITY_CENTERS = {
+    istanbul: [41.0082, 28.9784, 10.6, "İstanbul"],
+    ankara: [39.9334, 32.8597, 10.8, "Ankara"],
+    izmir: [38.4237, 27.1428, 10.8, "İzmir"],
+    bursa: [40.1885, 29.0610, 11.0, "Bursa"],
+    antalya: [36.8969, 30.7133, 11.0, "Antalya"],
+    kocaeli: [40.7654, 29.9408, 11.0, "Kocaeli"],
+    adana: [37.0000, 35.3213, 11.0, "Adana"],
+    konya: [37.8746, 32.4932, 11.0, "Konya"],
+    gaziantep: [37.0662, 37.3833, 11.0, "Gaziantep"],
+    berlin: [52.5200, 13.4050, 10.8, "Berlin"],
+    munich: [48.1351, 11.5820, 11.0, "Munich"],
+    munih: [48.1351, 11.5820, 11.0, "Münih"],
+    london: [51.5072, -0.1276, 10.6, "London"],
+    londra: [51.5072, -0.1276, 10.6, "Londra"],
+    paris: [48.8566, 2.3522, 10.8, "Paris"],
+    amsterdam: [52.3676, 4.9041, 11.0, "Amsterdam"],
+    rotterdam: [51.9244, 4.4777, 11.0, "Rotterdam"],
+    milan: [45.4642, 9.1900, 11.0, "Milan"],
+    milano: [45.4642, 9.1900, 11.0, "Milano"],
+    madrid: [40.4168, -3.7038, 10.8, "Madrid"],
+    dubai: [25.2048, 55.2708, 10.8, "Dubai"],
+    austin: [30.2672, -97.7431, 10.8, "Austin"],
+    toronto: [43.6532, -79.3832, 10.8, "Toronto"],
+    "new york": [40.7128, -74.0060, 10.5, "New York"],
+    tokyo: [35.6895, 139.6917, 10.5, "Tokyo"],
+  };
+
+  const _SC_COUNTRY_CENTERS = {
+    TR: [39.9334, 32.8597, 5.8, "Türkiye"],
+    DE: [51.1657, 10.4515, 5.6, "Germany"],
+    GB: [53.4808, -2.2426, 5.6, "United Kingdom"],
+    US: [39.8283, -98.5795, 3.8, "United States"],
+    AE: [25.2048, 55.2708, 8.8, "UAE"],
+    FR: [46.6034, 2.2137, 5.4, "France"],
+    NL: [52.1326, 5.2913, 6.8, "Netherlands"],
+    IT: [42.8333, 12.8333, 5.5, "Italy"],
+    ES: [40.4637, -3.7492, 5.4, "Spain"],
+  };
+
+  function _normalizeScLookup(str) {
+    return String(str || "")
+      .replace(/İ/g, "i")
+      .replace(/I/g, "i")
+      .replace(/ı/g, "i")
+      .replace(/ü/g, "u")
+      .replace(/ö/g, "o")
+      .replace(/ş/g, "s")
+      .replace(/ğ/g, "g")
+      .replace(/ç/g, "c")
+      .toLowerCase();
+  }
+
+  function _firstScrapeQueryLine(raw) {
+    const line = String(raw || "").split(/\r?\n/).map((s) => s.trim()).find(Boolean) || "";
+    return line.split("|")[0].trim();
+  }
+
+  function _resolveMiniMapCenter(queryRaw, regionCode) {
+    const qNorm = _normalizeScLookup(_firstScrapeQueryLine(queryRaw));
+    const keys = Object.keys(_SC_CITY_CENTERS);
+    for (let i = 0; i < keys.length; i++) {
+      if (qNorm.includes(keys[i])) {
+        const c = _SC_CITY_CENTERS[keys[i]];
+        return { lat: c[0], lng: c[1], zoom: c[2], label: c[3] };
+      }
+    }
+    const cc = String(regionCode || "TR:tr").split(":")[0].toUpperCase();
+    const fc = _SC_COUNTRY_CENTERS[cc] || _SC_COUNTRY_CENTERS.TR;
+    return { lat: fc[0], lng: fc[1], zoom: fc[2], label: fc[3] };
+  }
+
+  function _buildGmapsSearchUrl(queryRaw, regionCode) {
+    const qLine = _firstScrapeQueryLine(queryRaw);
+    const cc = String(regionCode || "TR:tr").split(":")[0].toUpperCase();
+    const full = qLine || ((_SC_COUNTRY_CENTERS[cc] && _SC_COUNTRY_CENTERS[cc][3]) || "Istanbul");
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(full)}`;
+  }
+
+  function _syncMiniMapControls(itemsOverride) {
+    const frame = $("scMiniMapFrame");
+    const qVal = ($("scQueries") && $("scQueries").value) || "";
+    const rVal = ($("scRegion") && $("scRegion").value) || "TR:tr";
+    const engVal = ($("scEngine") && $("scEngine").value) || "overpass";
+    const isTr = currentLang() === "tr";
+    const center = _resolveMiniMapCenter(qVal, rVal);
+    const items = Array.isArray(itemsOverride)
+      ? itemsOverride
+      : ((state.bootstrap && state.bootstrap.scrape_status && state.bootstrap.scrape_status.items) || []);
+    const pinCount = items.filter((it) => it && it.lat != null && it.lng != null && Number.isFinite(Number(it.lat)) && Number.isFinite(Number(it.lng))).length;
+
+    const gLink = $("scGmapsOpenLink");
+    if (gLink) gLink.href = _buildGmapsSearchUrl(qVal, rVal);
+
+    const engBadge = $("scMiniEngineBadge");
+    if (engBadge) {
+      engBadge.textContent = engVal === "maps" ? "Google Maps" : engVal === "osm" ? "Nominatim" : "Overpass Pro";
+      engBadge.className = `badge ${engVal === "maps" ? "badge-info" : "badge-ok"}`;
+    }
+
+    const noteEl = $("scMiniModeNote");
+    if (noteEl) {
+      noteEl.textContent = engVal === "maps"
+        ? tr("sc_minimap_gmaps_note", isTr ? "Google Maps güvenlik nedeniyle doğrudan gömülü pencereyi engeller. Çekilen koordinatlar burada canlı akar; tek tıkla Google Maps aramasını açabilirsiniz." : "Google Maps blocks external iframe embeds. Extracted pins stream live here and one click opens Google Maps.")
+        : tr("sc_minimap_osm_note", isTr ? "Bulunan her işletmenin pini haritada canlı olarak belirir." : "Pins appear live on the map as each company is discovered.");
+    }
+
+    const cntEl = $("scMiniPinCount");
+    if (cntEl) cntEl.textContent = isTr ? `${pinCount} pin` : `${pinCount} pins`;
+
+    const locEl = $("scMiniCenterLabel");
+    if (locEl) locEl.textContent = center.label;
+
+    if (frame && frame.contentWindow) {
+      try {
+        frame.contentWindow.postMessage({ type: "fx-mini-center", lat: center.lat, lng: center.lng, zoom: center.zoom, label: isTr ? `${center.label} · ${pinCount} pin` : `${center.label} · ${pinCount} pins` }, window.location.origin);
+        if (pinCount > 0) {
+          frame.contentWindow.postMessage({ type: "fx-mini-pins", items }, window.location.origin);
+        }
+      } catch (_e) { /* iframe initializing */ }
+    }
+  }
+
   function renderScrape(root) {
     const isTr = currentLang() === "tr";
     const st = state.bootstrap.scrape_status || {};
     const appSt = state.bootstrap.app_settings || {};
     const defaultRegion = `${(appSt.search_country || "TR").toUpperCase()}:${(appSt.search_lang || "tr").toLowerCase()}`;
     const items = st.items || [];
+    const pinCount = items.filter((it) => it && it.lat != null && it.lng != null).length;
     const prefill = state.pendingScrapeQuery || (isTr ? "Mimarlık ofisi İstanbul | 25" : "Architecture studio London | 25");
     state.pendingScrapeQuery = "";
     const imp = state.importPreview;
+    const initCenter = _resolveMiniMapCenter(prefill, defaultRegion);
+    const initGmapsUrl = _buildGmapsSearchUrl(prefill, defaultRegion);
+    const miniOpen = state.scMiniMapOpen !== false;
 
     root.innerHTML = `
       <div class="grid-2">
         <div class="card">
-          <div class="card-head">
+          <div class="card-head" style="gap:8px;flex-wrap:wrap">
             <h3 class="card-title">${esc(tr("sc_title", "B2B Lead Discovery"))}</h3>
-            <span class="badge badge-ok">${isTr ? "Overpass Pro + 6 İşçi" : "Overpass Pro + 6 Workers"}</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="badge badge-ok">${isTr ? "Overpass Pro + 6 İşçi" : "Overpass Pro + 6 Workers"}</span>
+              <button id="scStartTourBtn" type="button" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Bu sayfadaki her alanı örneklerle baloncuk üzerinden anlatır." : "Walk through Discovery controls with real examples."}">? ${esc(tr("sc_minimap_bubble_btn", isTr ? "Baloncukla Anlat" : "Bubble Tour"))}</button>
+            </div>
           </div>
           <label class="full-label">
             ${esc(tr("sc_queries_lbl", "Ordered Queries & Quotas"))}
@@ -3685,16 +3837,37 @@
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">${esc(tr("sc_results_title", "Discovered Candidates"))} (<span id="scResultsCount">${items.length}</span>)</h3>
-            <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "View on 3D Map"))}</button>
+        <div class="sc-right-stack">
+          <div class="card sc-minimap-card" id="scMiniMapCard">
+            <div class="card-head sc-minimap-head">
+              <div class="sc-minimap-title-row">
+                <h3 class="card-title">${esc(tr("sc_minimap_title", isTr ? "Canlı Keşif Mini Haritası" : "Live Discovery Mini Map"))}</h3>
+                <span id="scMiniEngineBadge" class="badge badge-ok">Overpass Pro</span>
+                <span id="scMiniPinCount" class="badge badge-muted">${isTr ? `${pinCount} pin` : `${pinCount} pins`}</span>
+                <span id="scMiniCenterLabel" class="approval-meta">${esc(initCenter.label)}</span>
+              </div>
+              <div class="sc-minimap-actions">
+                <a id="scGmapsOpenLink" class="btn btn-secondary btn-sm" href="${esc(initGmapsUrl)}" target="_blank" rel="noopener noreferrer">${esc(tr("sc_minimap_open_gmaps", isTr ? "Google Maps'te Aç" : "Open in Google Maps"))}</a>
+                <button id="scMiniMapToggleBtn" class="btn btn-secondary btn-sm" type="button">${esc(miniOpen ? tr("sc_minimap_hide", isTr ? "Haritayı Gizle" : "Hide Map") : tr("sc_minimap_show", isTr ? "Haritayı Göster" : "Show Map"))}</button>
+              </div>
+            </div>
+            <div class="sc-minimap-note" id="scMiniModeNote">${esc(tr("sc_minimap_osm_note", isTr ? "Bulunan her işletmenin pini haritada canlı olarak belirir." : "Pins appear live on the map as each company is discovered."))}</div>
+            <div id="scMiniMapWrap" class="sc-minimap-wrap" ${miniOpen ? "" : "hidden"}>
+              <iframe id="scMiniMapFrame" class="sc-minimap-frame" loading="eager" src="/map-viewer?embed=1&amp;mini=1&amp;mode=scrape&amp;lang=${currentLang()}&amp;theme=${encodeURIComponent(state.theme || "light")}&amp;lat=${encodeURIComponent(initCenter.lat)}&amp;lng=${encodeURIComponent(initCenter.lng)}&amp;zoom=${encodeURIComponent(initCenter.zoom)}" title="${esc(tr("sc_minimap_title", isTr ? "Canlı Keşif Mini Haritası" : "Live Discovery Mini Map"))}"></iframe>
+            </div>
           </div>
-          <div class="table-wrap">
-            <table class="bx-table">
-              <thead><tr><th>${esc(tr("th_business", "Business"))}</th><th>${esc(tr("th_score", "Score"))}</th><th>${esc(tr("th_email", "Email"))}</th><th>${esc(tr("th_phone", "Phone"))}</th><th>${esc(tr("th_website", "Website"))}</th></tr></thead>
-              <tbody id="scResultsBody">${_scrapeTableRowsHtml(items)}</tbody>
-            </table>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">${esc(tr("sc_results_title", "Discovered Candidates"))} (<span id="scResultsCount">${items.length}</span>)</h3>
+              <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "View on 3D Map"))}</button>
+            </div>
+            <div class="table-wrap">
+              <table class="bx-table">
+                <thead><tr><th>${esc(tr("th_business", "Business"))}</th><th>${esc(tr("th_score", "Score"))}</th><th>${esc(tr("th_email", "Email"))}</th><th>${esc(tr("th_phone", "Phone"))}</th><th>${esc(tr("th_website", "Website"))}</th></tr></thead>
+                <tbody id="scResultsBody">${_scrapeTableRowsHtml(items)}</tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -3752,8 +3925,36 @@
         const ta = $("scQueries");
         if (ta) ta.value = btn.dataset.q;
         if ($("scEngine")) $("scEngine").value = "overpass";
+        _syncMiniMapControls();
       };
     });
+    if ($("scStartTourBtn")) {
+      $("scStartTourBtn").onclick = () => startTour(0, "scrape");
+    }
+    if ($("scMiniMapToggleBtn")) {
+      $("scMiniMapToggleBtn").onclick = () => {
+        state.scMiniMapOpen = !(state.scMiniMapOpen !== false);
+        const wrap = $("scMiniMapWrap");
+        if (wrap) wrap.hidden = !state.scMiniMapOpen;
+        $("scMiniMapToggleBtn").textContent = state.scMiniMapOpen
+          ? tr("sc_minimap_hide", isTr ? "Haritayı Gizle" : "Hide Map")
+          : tr("sc_minimap_show", isTr ? "Haritayı Göster" : "Show Map");
+      };
+    }
+    let _scMapDebounce = null;
+    if ($("scQueries")) {
+      $("scQueries").addEventListener("input", () => {
+        clearTimeout(_scMapDebounce);
+        _scMapDebounce = setTimeout(() => _syncMiniMapControls(), 220);
+      });
+    }
+    if ($("scRegion")) $("scRegion").addEventListener("change", () => _syncMiniMapControls());
+    if ($("scEngine")) $("scEngine").addEventListener("change", () => _syncMiniMapControls());
+    if ($("scMiniMapFrame")) {
+      $("scMiniMapFrame").addEventListener("load", () => {
+        setTimeout(() => _syncMiniMapControls(), 120);
+      });
+    }
     if ($("impFileInput")) {
       $("impFileInput").onchange = (ev) => {
         const f = ev.target.files && ev.target.files[0];
@@ -3841,9 +4042,11 @@
         const st = await apiGet("/api/scrape/status");
         state.bootstrap.scrape_status = st;
         // Update ONLY status & results DOM so user textarea edits are never wiped!
+        const liveItems = st.items || [];
         if ($("scStatusLine")) $("scStatusLine").textContent = st.status || "";
-        if ($("scResultsCount")) $("scResultsCount").textContent = String((st.items || []).length);
-        if ($("scResultsBody")) $("scResultsBody").innerHTML = _scrapeTableRowsHtml(st.items || []);
+        if ($("scResultsCount")) $("scResultsCount").textContent = String(liveItems.length);
+        if ($("scResultsBody")) $("scResultsBody").innerHTML = _scrapeTableRowsHtml(liveItems);
+        _syncMiniMapControls(liveItems);
         if ($("scStartBtn")) $("scStartBtn").disabled = Boolean(st.running);
         if ($("scStopBtn")) $("scStopBtn").disabled = !st.running;
         if (!st.running) {
@@ -7566,12 +7769,31 @@
     }
   }
 
-  // ── Guided Onboarding Bubble Tour, Language & Fullscreen ────
+  // ── Guided Onboarding Bubble Tour (Global & Per-Section), Language & Fullscreen ────
   function getTourSteps() {
+    if (state.tourMode === "module" && window.FindixI18n && typeof window.FindixI18n.getModuleTour === "function") {
+      const mSteps = window.FindixI18n.getModuleTour(state.tourView || state.view);
+      if (Array.isArray(mSteps) && mSteps.length) return mSteps;
+    }
     if (window.FindixI18n && typeof window.FindixI18n.getTourSteps === "function") {
       return window.FindixI18n.getTourSteps();
     }
     return [];
+  }
+
+  function _findTourTarget(selector) {
+    if (!selector) return null;
+    const parts = String(selector).split(",").map((s) => s.trim()).filter(Boolean);
+    for (let i = 0; i < parts.length; i++) {
+      try {
+        const el = document.querySelector(parts[i]);
+        if (el) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) return el;
+        }
+      } catch (_e) { /* skip invalid selector */ }
+    }
+    return null;
   }
 
   function positionTourStep() {
@@ -7581,35 +7803,51 @@
     const step = steps[state.tourIndex] || steps[0];
     const sh = $("appShell");
 
-    // Ensure target view & collapsed sidebar groups are visible before measuring rect
-    if (step.target === "#dbCalendarCard" && state.view !== "dashboard") {
-      navigate("dashboard");
-      requestAnimationFrame(() => positionTourStep());
-      return;
-    }
-    if (step.target === "#fxSubNavTabs" && !(VIEW_SUBTABS[state.view] || []).length) {
-      navigate("dashboard");
-      requestAnimationFrame(() => positionTourStep());
-      return;
-    }
-    if (sh && (step.target.startsWith("[data-nav=") || step.target === "#companySwitch" || step.target === "#btnNavOpenMap")) {
-      if (sh.classList.contains("nav-collapsed")) {
-        sh.classList.remove("nav-collapsed");
-        renderSidebar();
+    // Ensure target view & collapsed sidebar groups are visible ONLY in global tour
+    if (state.tourMode !== "module") {
+      if (step.target === "#dbCalendarCard" && state.view !== "dashboard") {
+        navigate("dashboard");
+        requestAnimationFrame(() => positionTourStep());
+        return;
       }
-      if (!state.navShowAll && /seo|compare|domain|competitors|chat|integrations|settings/.test(step.target)) {
-        state.navShowAll = true;
-        renderSidebar();
+      if (step.target === "#fxSubNavTabs" && !(VIEW_SUBTABS[state.view] || []).length) {
+        navigate("dashboard");
+        requestAnimationFrame(() => positionTourStep());
+        return;
+      }
+      if (sh && (step.target.startsWith("[data-nav=") || step.target === "#companySwitch" || step.target === "#btnNavOpenMap")) {
+        if (sh.classList.contains("nav-collapsed")) {
+          sh.classList.remove("nav-collapsed");
+          renderSidebar();
+        }
+        if (!state.navShowAll && /seo|compare|domain|competitors|chat|integrations|settings/.test(step.target)) {
+          state.navShowAll = true;
+          renderSidebar();
+        }
       }
     }
 
-    const target = document.querySelector(step.target);
+    const target = _findTourTarget(step.target);
     const hl = $("tourHighlight");
     const pop = $("tourPopover");
 
     $("tourStepBadge").textContent = `${tr("tour_step_prefix", "Step")} ${state.tourIndex + 1} / ${steps.length}`;
     $("tourTitle").textContent = step.title;
     $("tourBody").textContent = step.body;
+
+    const exBox = $("tourExample");
+    const exLbl = $("tourExampleLbl");
+    const exTxt = $("tourExampleText");
+    if (exBox && exTxt) {
+      if (step.example) {
+        if (exLbl) exLbl.textContent = tr("tour_example_lbl", currentLang() === "tr" ? "Örnek Kullanım" : "Example");
+        exTxt.textContent = step.example;
+        exBox.hidden = false;
+      } else {
+        exBox.hidden = true;
+      }
+    }
+
     $("tourBackBtn").style.visibility = state.tourIndex === 0 ? "hidden" : "visible";
     $("tourNextBtn").textContent = state.tourIndex === steps.length - 1 ? tr("tour_done", "Finish") : tr("tour_next", "Next");
     $("tourDots").innerHTML = steps
@@ -7627,8 +7865,8 @@
         hl.style.width = `${Math.min(window.innerWidth - 8, Math.round(rect.width + pad * 2))}px`;
         hl.style.height = `${Math.min(window.innerHeight - 8, Math.round(rect.height + pad * 2))}px`;
 
-        const popW = Math.min(350, window.innerWidth - 28);
-        const popH = Math.max(185, pop.offsetHeight || 195);
+        const popW = Math.min(372, window.innerWidth - 28);
+        const popH = Math.max(200, pop.offsetHeight || 220);
         let top = rect.bottom + 14;
         let left = rect.left;
         const inSidebar = Boolean(target.closest && target.closest(".bx-sidebar"));
@@ -7647,13 +7885,20 @@
     }
     hl.style.display = "none";
     pop.style.top = "50%";
-    pop.style.left = "calc(50% - 170px)";
+    pop.style.left = "calc(50% - 180px)";
   }
 
-  function startTour(idx) {
+  function startTour(idx, modeView) {
+    if (modeView && typeof modeView === "string") {
+      state.tourMode = "module";
+      state.tourView = modeView;
+    } else {
+      state.tourMode = "global";
+      state.tourView = "dashboard";
+      if (state.view !== "dashboard") navigate("dashboard");
+    }
     const steps = getTourSteps();
     if (!steps.length) return;
-    if (state.view !== "dashboard") navigate("dashboard");
     state.tourIndex = Math.max(0, Math.min(idx || 0, steps.length - 1));
     state.tourActive = true;
     $("tourOverlay").hidden = false;
