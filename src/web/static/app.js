@@ -555,7 +555,7 @@
         color: "#0b9fff",
         tools: [
           { title: isTr ? "AI Operasyon Asistanı" : "Operational AI Assistant", desc: isTr ? "Bugünkü işleri, gecikmiş görevleri ve sıcak fırsatları kendi API anahtarınızla veya yerel veri motoruyla sorgulayın." : "Query today's tasks, overdue follow-ups, and pipeline plans with your own API key or the Local Data Engine.", view: "assistant" },
-          { title: isTr ? "Kanban & CRM Satış Hattı" : "Kanban & CRM Pipeline", desc: isTr ? "Fırsatları Yeni aşamasından Kazanıldı aşamasına SQLite FTS5 hızında taşıyın." : "Move deals from New to Won with instant SQLite WAL + FTS5 persistence.", view: "crm" },
+          { title: isTr ? "Kanban & CRM Satış Hattı" : "Kanban & CRM Pipeline", desc: isTr ? "Fırsatları Yeni aşamasından Kazanıldı aşamasına anlık hızda taşıyın." : "Move deals from New to Won with instant local persistence.", view: "crm" },
           { title: isTr ? "Ticari Teklif & Proforma PDF" : "Commercial Quotes & PDF", desc: isTr ? "Çok para birimli, KDV/iskonto hesaplı Türkçe/İngilizce kurumsal PDF teklifler üretin." : "Generate multi-currency commercial PDF quotes with automatic Won promotion.", view: "quotes" },
           { title: isTr ? "Modüler Kurumsal ERP" : "Modular Enterprise ERP", desc: isTr ? "Cari/tedarikçi, satın alma mal kabul, fatura, kasa, İK izin/bordro ve üretim iş emirleri." : "Accounts, Purchase Orders, Invoices, Cashbook, HR payroll/leave, and Work Orders.", view: "erp" },
           { title: isTr ? "Özelleştirilebilir Stok & Senkron" : "Customizable Stock & Sync", desc: isTr ? "Çok kanallı SKU, Logo ERP XML/REST, Trendyol/Hepsiburada/N11/Shopier ve webhook stok takibi." : "Manage multi-channel SKUs, Logo ERP XML/REST, marketplaces, and website webhooks.", view: "inventory" },
@@ -1729,7 +1729,7 @@
               <button type="button" data-exp="/api/export/crm.csv">${esc(tr("db_export_csv", "Export CSV"))}</button>
               <button type="button" data-exp="/api/export/crm.xlsx">${esc(tr("db_export_xlsx", "Export XLSX"))}</button>
               <button type="button" data-exp="/api/export/crm.json">${esc(tr("db_export_json", "Export JSON"))}</button>
-              <button type="button" data-exp="/api/export/database.db">${esc(tr("db_export_db", "SQLite Backup (.db)"))}</button>
+              <button type="button" data-exp="/api/export/database.db">${esc(tr("db_export_db", "Database Backup (.db)"))}</button>
             </div>
           </div>
         </div>
@@ -1847,7 +1847,7 @@
           <div class="vz-card-head">
             <div>
               <h2 class="vz-card-title">${isTr ? "Aylık Müşteri &amp; Görev Metrikleri" : "Lead &amp; Task Metrics"}</h2>
-              <div class="db-card-sub">${isTr ? "Gerçek SQLite kayıt zamanları (12 ay)" : "Real SQLite timestamps (12 months)"}</div>
+              <div class="db-card-sub">${isTr ? "Aylık kayıt zamanları (12 ay)" : "Monthly record activity (12 months)"}</div>
             </div>
             <span class="vz-chip-btn active">${allLeads.length}</span>
           </div>
@@ -1882,7 +1882,7 @@
           <div class="vz-card-head">
             <div>
               <h2 class="vz-card-title">${isTr ? "Aktivite Isı Haritası" : "Activity Heatmap"}</h2>
-              <div class="db-card-sub">${isTr ? "Gün × Ay yoğunluğu (SQLite)" : "Day × Month density (SQLite)"}</div>
+              <div class="db-card-sub">${isTr ? "Gün × Ay yoğunluğu" : "Day × Month density"}</div>
             </div>
             <div class="vz-heatmap-legend">
               <span><i class="vz-hm-dot" style="background:${isDark ? "rgba(8, 24, 58, 0.85)" : "#eaedf4"};border:${isDark ? "1px solid rgba(64,152,255,0.22)" : "0"}"></i>0</span>
@@ -2278,7 +2278,7 @@
             <button id="crmExportVcf" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Kişileri telefon rehberine uygun vCard (.vcf) olarak indirir." : "Export contacts as a phone-ready vCard (.vcf) address book."}">vCard</button>
             <button id="crmExportJson" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Taşınabilir tam CRM JSON yedeği indirir." : "Download portable JSON snapshot of CRM records."}">JSON</button>
             <button id="crmExportAds" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "E-posta hedef kitle listesini CSV olarak dışa aktarır." : "Export verified email audience CSV."}">${currentLang() === "tr" ? "Kitle CSV" : "Ads CSV"}</button>
-            <button id="crmExportDb" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Doğrulanmış SQLite (.db) tam veritabanı yedeğini indirir." : "Download verified hot SQLite (.db) database backup."}">${currentLang() === "tr" ? "DB Yedek" : "DB Backup"}</button>
+            <button id="crmExportDb" class="btn btn-secondary btn-sm" type="button" data-tip="${currentLang() === "tr" ? "Doğrulanmış tam veritabanı yedeğini (.db) indirir." : "Download a verified full database backup (.db)."}">${currentLang() === "tr" ? "DB Yedek" : "DB Backup"}</button>
           </div>
         </div>
       </div>
@@ -2852,7 +2852,7 @@
               <h3 class="card-title">${esc(tr("team_health_title", "Line Health Check"))}</h3>
               <button id="tmHealthBtn" class="btn btn-teal btn-sm" type="button">${esc(tr("team_health_btn", "Run Check"))}</button>
             </div>
-            <p class="approval-meta">${esc(tr("team_health_desc", "Verify SQLite chat persistence, auto-grouped teams, task sync, and WhatsApp dispatch formatting."))}</p>
+            <p class="approval-meta">${esc(tr("team_health_desc", "Verify chat persistence, auto-grouped teams, task sync, and WhatsApp dispatch formatting."))}</p>
             ${
               diag
                 ? `<div style="margin-top:8px">
@@ -4250,7 +4250,7 @@
               <input id="scQuota" type="number" min="1" max="100" value="25" />
             </label>
           </div>
-          <label class="check-line"><input id="scAutoSave" type="checkbox" checked /> ${esc(tr("sc_autosave_lbl", "Automatically upsert discovered leads into SQLite CRM"))}</label>
+          <label class="check-line"><input id="scAutoSave" type="checkbox" checked /> ${esc(tr("sc_autosave_lbl", "Automatically save discovered leads into CRM"))}</label>
           <div class="toolbar-row" style="margin-top:12px">
             <button id="scStartBtn" class="btn btn-primary" type="button" ${st.running ? "disabled" : ""} data-tip="${isTr ? "Seçili bölge ve motor üzerinden açık kaynak firma keşfini başlatır." : "Start open-source B2B business discovery using the selected engine."}">${esc(tr("sc_start_btn", "Start Discovery"))}</button>
             <button id="scStopBtn" class="btn btn-danger" type="button" ${st.running ? "" : "disabled"} data-tip="${isTr ? "Çalışan keşif işçisini güvenli biçimde durdurur." : "Safely stop the running discovery worker."}">${esc(tr("sc_stop_btn", "Stop"))}</button>
@@ -4310,7 +4310,7 @@
         <div class="card-head" style="flex-wrap:wrap;gap:8px">
           <div>
             <h3 class="card-title">${isTr ? "Doğrulamalı CSV / JSON Veri İçe Aktarma & Mükerrer Kontrolü" : "Validated CSV / JSON Lead Import & Deduplication Preview"}</h3>
-            <p class="status-note" style="margin-top:2px">${isTr ? "Dış kaynaklı veya scraper çıktılarını CRM'e yazmadan önce bozuk e-postaları tespit edin, mükerrer (yinelenen) firmaları atlayın ve önizleyin." : "Validate scraped or external CSV/JSON lists, detect malformed emails, and skip duplicates before committing to SQLite CRM."}</p>
+            <p class="status-note" style="margin-top:2px">${isTr ? "Dış kaynaklı veya scraper çıktılarını CRM'e yazmadan önce bozuk e-postaları tespit edin, mükerrer (yinelenen) firmaları atlayın ve önizleyin." : "Validate scraped or external CSV/JSON lists, detect malformed emails, and skip duplicates before committing to CRM."}</p>
           </div>
           <label class="btn btn-secondary btn-sm" style="cursor:pointer">
             ${isTr ? "CSV / JSON Dosyası Seç" : "Load CSV / JSON File"}
@@ -4323,8 +4323,8 @@
         </label>
         <div class="toolbar-row" style="margin-top:10px;flex-wrap:wrap">
           <input id="impGroupName" type="text" value="${isTr ? "İçe Aktarılan Liste" : "Imported Batch"}" placeholder="${isTr ? "Grup / Kaynak Adı" : "Group / Source Name"}" style="width:210px" />
-          <button id="impPreviewBtn" class="btn btn-secondary" type="button" data-tip="${isTr ? "Veritabanına kaydetmeden önce satırları doğrular ve mükerrer kayıt sayısını gösterir." : "Dry-run validation and duplicate check without writing to SQLite."}">${isTr ? "Doğrula & Önizle" : "Validate & Preview"}</button>
-          <button id="impCommitBtn" class="btn btn-teal" type="button" data-tip="${isTr ? "Yalnızca geçerli ve tekil kayıtları tek işlemde SQLite CRM'e aktarır." : "Import only valid, non-duplicate rows into SQLite CRM atomically."}">${isTr ? "Geçerli Kayıtları CRM'e Aktar" : "Commit Valid Leads to CRM"}</button>
+          <button id="impPreviewBtn" class="btn btn-secondary" type="button" data-tip="${isTr ? "Veritabanına kaydetmeden önce satırları doğrular ve mükerrer kayıt sayısını gösterir." : "Dry-run validation and duplicate check without saving."}">${isTr ? "Doğrula & Önizle" : "Validate & Preview"}</button>
+          <button id="impCommitBtn" class="btn btn-teal" type="button" data-tip="${isTr ? "Yalnızca geçerli ve tekil kayıtları tek işlemde CRM'e aktarır." : "Import only valid, non-duplicate rows into CRM atomically."}">${isTr ? "Geçerli Kayıtları CRM'e Aktar" : "Commit Valid Leads to CRM"}</button>
         </div>
         ${imp && imp.summary ? `
           <div style="margin-top:12px">
@@ -5248,7 +5248,7 @@
           <input id="trkSiteUrl" type="url" value="${esc(activeProfile().website ? defaultSiteDomain() : "")}" placeholder="https://sirketiniz.com" style="flex:1;min-width:210px" />
           <input id="trkSiteLabel" type="text" placeholder="${isTr ? "Site etiketi" : "Site label"}" style="width:160px" />
           <input id="trkSiteKw" type="text" placeholder="${isTr ? "Hedef kelimeler (opsiyonel)" : "Target keywords (optional)"}" style="width:195px" />
-          <button id="trkConnectBtn" class="btn btn-primary" type="button" data-tip="${isTr ? "Web sitenizi sürekli SEO takibi için yerel SQLite listesine bağlar." : "Connect website to local SQLite for ongoing SEO monitoring."}">${isTr ? "+ Sitemi Bağla" : "+ Connect My Website"}</button>
+          <button id="trkConnectBtn" class="btn btn-primary" type="button" data-tip="${isTr ? "Web sitenizi sürekli SEO takibi için izleme listesine bağlar." : "Connect website for ongoing SEO monitoring."}">${isTr ? "+ Sitemi Bağla" : "+ Connect My Website"}</button>
         </div>
 
         ${sites.length ? `
@@ -7598,7 +7598,7 @@
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
             <div>
               <h3 class="card-title" style="display:flex;align-items:center">${isTr ? "Performans & Bellek Optimizasyonu" : "Performance & Memory Optimization"}<button type="button" class="cfg-help-btn" data-tip="${esc(isTr ? "Düşük RAM modunu eski/hafif bilgisayarlar için açabilirsiniz. 'Belleği Optimize Et' aktif önbellekleri temizler ve açılışta otomatik bakım tercihi kaydeder." : "Enable Low-Memory mode on lighter laptops. Click Optimize to trim caches and optionally run maintenance automatically on launch.")}" aria-label="?">?</button></h3>
-              <p class="status-note" style="margin-top:2px">${isTr ? "Uygulama RAM kullanımı, SQLite WAL havuzu ve önbellekleri canlı izleyin; tek tıkla belleği boşaltıp hızlandırın." : "Monitor live RSS memory, SQLite WAL pool, and bounded caches; reclaim memory in one click."}</p>
+              <p class="status-note" style="margin-top:2px">${isTr ? "Uygulama bellek kullanımı, veritabanı havuzu ve önbellekleri canlı izleyin; tek tıkla belleği boşaltıp hızlandırın." : "Monitor live memory usage, database pool, and caches; reclaim memory in one click."}</p>
             </div>
             <button id="stPerfRefreshBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Ölçümü Yenile" : "Refresh Metrics"}</button>
           </div>
@@ -7610,9 +7610,9 @@
               <div class="perf-kpi-sub">${isTr ? "Tepe" : "Peak"}: ${mem.peak_mb != null ? `${mem.peak_mb} MB` : "-"}</div>
             </div>
             <div class="perf-kpi-card">
-              <div class="perf-kpi-label">${isTr ? "SQLite DB & WAL" : "SQLite DB & WAL"}</div>
+              <div class="perf-kpi-label">${isTr ? "Yerel Veritabanı" : "Local Database"}</div>
               <div class="perf-kpi-val">${dbS.size_kb != null ? `${dbS.size_kb} KB` : `${health.size_kb || 0} KB`}</div>
-              <div class="perf-kpi-sub">WAL: ${dbS.wal_kb || 0} KB &middot; ${isTr ? "Havuz" : "Pool"}: ${dbS.pool_idle || 0}/${dbS.pool_max || 4}</div>
+              <div class="perf-kpi-sub">${isTr ? "Önbellek" : "Buffer"}: ${dbS.wal_kb || 0} KB &middot; ${isTr ? "Havuz" : "Pool"}: ${dbS.pool_idle || 0}/${dbS.pool_max || 4}</div>
             </div>
             <div class="perf-kpi-card">
               <div class="perf-kpi-label">${isTr ? "Statik & Logo Önbellek" : "Static & Logo Cache"}</div>
@@ -7628,7 +7628,7 @@
 
           <div class="toolbar-row" style="flex-wrap:wrap">
             <button id="stOptQuickBtn" class="btn btn-primary" type="button">${isTr ? "Hızlı Bellek Temizle & Hızlandır" : "Quick Optimize & Free RAM"}</button>
-            <button id="stOptVacuumBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "SQLite VACUUM & Sıkıştır" : "SQLite VACUUM & Compact"}</button>
+            <button id="stOptVacuumBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "Veritabanını Sıkıştır & Temizle" : "Compact & Clean Database"}</button>
             <button id="stClearCacheBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Tüm Önbellekleri Temizle" : "Clear All Caches"}</button>
           </div>
 
@@ -7637,8 +7637,8 @@
             <div class="approval-meta perf-opt-done-meta" style="margin-top:2px">
               RAM: ${optRes.before_rss_mb} MB &rarr; ${optRes.after_rss_mb} MB &middot;
               GC: ${optRes.gc_collected} &middot;
-              DB+WAL: ${(((optRes.db && optRes.db.before_kb) || 0) + ((optRes.db && optRes.db.wal_before_kb) || 0)).toFixed(1)} KB &rarr; ${(((optRes.db && optRes.db.after_kb) || 0) + ((optRes.db && optRes.db.wal_after_kb) || 0)).toFixed(1)} KB
-              (WAL: ${(optRes.db && optRes.db.wal_after_kb) || 0} KB)
+              ${isTr ? "Veritabanı" : "Database"}: ${(((optRes.db && optRes.db.before_kb) || 0) + ((optRes.db && optRes.db.wal_before_kb) || 0)).toFixed(1)} KB &rarr; ${(((optRes.db && optRes.db.after_kb) || 0) + ((optRes.db && optRes.db.wal_after_kb) || 0)).toFixed(1)} KB
+              (${isTr ? "Önbellek" : "Buffer"}: ${(optRes.db && optRes.db.wal_after_kb) || 0} KB)
               ${(optRes.db && optRes.db.vacuumed) ? " (VACUUM)" : ""}
             </div>
           </div>` : ""}
@@ -7657,7 +7657,7 @@
               <input id="pfNoAnim" type="checkbox" ${perfPrefs.disable_animations ? "checked" : ""} />
             </label>
             <label class="perf-toggle-item">
-              <div><strong>${isTr ? "Açılışta Otomatik Optimize Et" : "Auto-Optimize on Startup"}</strong><span>${isTr ? "Program her açıldığında WAL temizliği ve bellek küçültme uygular." : "Runs WAL checkpoint and memory shrink at startup."}</span></div>
+              <div><strong>${isTr ? "Açılışta Otomatik Optimize Et" : "Auto-Optimize on Startup"}</strong><span>${isTr ? "Program her açıldığında önbellek temizliği ve bellek küçültme uygular." : "Runs database cleanup and memory shrink at startup."}</span></div>
               <input id="pfAutoOpt" type="checkbox" ${perfPrefs.auto_optimize_on_start ? "checked" : ""} />
             </label>
           </div>
@@ -7822,11 +7822,11 @@
         <div class="card">
           <div class="card-head" style="flex-wrap:wrap;gap:8px">
             <h3 class="card-title" style="display:flex;align-items:center">${esc(tr("settings_db_health", "Database Health & Verified Backups"))}<button type="button" class="cfg-help-btn" data-tip="${esc(isTr ? "Tüm verileriniz bu bilgisayarda yerel olarak tutulur. Düzenli aralıklarla 'Şimdi Yedekle' butonuna basarak doğrulanmış kopya alabilir, gerektiğinde dışa aktarabilirsiniz." : "All records stay strictly on this computer. Use Snapshot Now to save verified rolling backups anytime.")}" aria-label="?">?</button></h3>
-            <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${esc(health.quick_check || "ok").toUpperCase()} (${esc(health.journal_mode || "wal").toUpperCase()} + FTS5)</span>
+            <span class="badge ${health.ok ? "badge-ok" : "badge-danger"}">${health.ok ? (isTr ? "SAĞLIKLI" : "HEALTHY") : (isTr ? "KONTROL GEREKLİ" : "CHECK NEEDED")}</span>
           </div>
           <div class="kv-list" style="margin-bottom:12px">
-            <div class="kv-key">${isTr ? "Veritabanı Motoru" : "Storage Engine"}</div><div class="kv-val">SQLite WAL + FTS5 Full-Text Search (PRAGMA user_version = ${health.schema_version || 365})</div>
-            <div class="kv-key">${isTr ? "Veritabanı Dosyası" : "Database File"}</div><div class="kv-val">${esc(health.db_path || "crm_database.db")} (${health.size_kb || 0} KB &middot; WAL ${health.wal_kb || 0} KB)</div>
+            <div class="kv-key">${isTr ? "Veritabanı Motoru" : "Storage Engine"}</div><div class="kv-val">${isTr ? "Yerel Veritabanı & Hızlı Tam Metin Arama" : "Local Database & Instant Full-Text Search"}</div>
+            <div class="kv-key">${isTr ? "Veritabanı Dosyası" : "Database File"}</div><div class="kv-val">${esc(health.db_path || "crm_database.db")} (${health.size_kb || 0} KB)</div>
             <div class="kv-key">${isTr ? "Sayfa / Boşluk" : "Pages / Freelist"}</div><div class="kv-val">${health.page_count || 0} ${isTr ? "sayfa" : "pages"} &middot; ${health.freelist_count || 0} ${isTr ? "boş" : "free"} &middot; ${isTr ? "Havuz" : "Pool"} ${health.pool_idle || 0}/${health.pool_max || 4}</div>
             <div class="kv-key">${isTr ? "Kayıtlı Veri" : "Stored Records"}</div><div class="kv-val">${isTr ? "Müşteri" : "Leads"}: ${tblCounts.leads || 0} | ${isTr ? "Teklif" : "Quotes"}: ${tblCounts.quotes || 0} | ${isTr ? "Görev" : "Tasks"}: ${tblCounts.tasks || 0} | ${isTr ? "Kuyruk" : "Queue"}: ${tblCounts.mail_queue || 0} | Log: ${tblCounts.campaign_logs || 0}</div>
           </div>
@@ -9260,7 +9260,7 @@
           state.bootstrap.task_links = res.task_links || [];
           state.cfLinkFromId = null;
           state.cfLinkMode = false;
-          showToast(tr("cf_toast_linked", "Arrow connection saved to SQLite."), "success");
+          showToast(tr("cf_toast_linked", "Arrow connection saved."), "success");
           renderCalFlow();
           if (state.view === "dashboard") renderDashboard($("viewRoot"));
         } catch (err) {
