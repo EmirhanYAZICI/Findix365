@@ -45,6 +45,7 @@
     tourView: "dashboard",
     guideOpen: false,
     scMiniMapOpen: true,
+    scSelectedNames: new Set(),
     settingsTab: "company",
     lastLogoStats: null,
     lastPerfStats: null,
@@ -3627,22 +3628,95 @@
     { label: "Mobilya & Dekor", label_en: "Furniture & Interiors", q: "Mobilya dekorasyon İzmir | 25", q_en: "Furniture showroom Milan | 25", sub: "Showroom & üretim", sub_en: "Showrooms & manufacturing" },
   ];
 
+  function _safeHttpUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s || s === "-" || s === "Unavailable") return "";
+    const withProto = /^https?:\/\//i.test(s) ? s : (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(s) ? `https://${s}` : "");
+    if (!withProto) return "";
+    try {
+      const u = new URL(withProto);
+      return (u.protocol === "https:" || u.protocol === "http:") ? u.href : "";
+    } catch (_e) {
+      return "";
+    }
+  }
+
   function _scrapeTableRowsHtml(items) {
     const isTr = currentLang() === "tr";
     if (!items.length) {
-      return `<tr><td colspan="5">${isTr ? "Aday firmaları görmek için bir sektör araması başlatın." : "Run a discovery query to populate candidates here."}</td></tr>`;
+      return `<tr><td colspan="6">${isTr ? "Aday firmaları görmek için bir sektör araması başlatın." : "Run a discovery query to populate candidates here."}</td></tr>`;
     }
+    const sel = state.scSelectedNames || new Set();
     return items
-      .map(
-        (it) => `<tr>
-          <td><strong>${esc(it.business_name)}</strong>${it.group_name ? `<br/><span class="approval-meta">${esc(it.group_name)}</span>` : ""}</td>
+      .map((it, idx) => {
+        const bname = String(it.business_name || "").trim();
+        const checked = sel.has(bname);
+        const rawEmail = String(it.email || "").trim();
+        const hasEmail = Boolean(rawEmail && rawEmail !== "Not found" && rawEmail !== "No website" && rawEmail !== "Not found (checked)" && rawEmail.includes("@"));
+        const rawPhone = String(it.phone || "").trim();
+        const hasPhone = Boolean(rawPhone && rawPhone !== "Unavailable" && /\d{5,}/.test(rawPhone));
+        const telHref = hasPhone ? `tel:${rawPhone.replace(/[^+\d]/g, "")}` : "";
+        const safeWeb = _safeHttpUrl(it.website);
+        let webLabel = "-";
+        if (safeWeb) {
+          try {
+            const u = new URL(safeWeb);
+            webLabel = u.hostname.replace(/^www\./, "") + (u.pathname && u.pathname !== "/" ? u.pathname.slice(0, 22) + (u.pathname.length > 22 ? "..." : "") : "");
+          } catch (_e) {
+            webLabel = safeWeb;
+          }
+        }
+        return `<tr class="sc-row ${checked ? "is-selected" : ""}" data-sc-name="${esc(bname)}">
+          <td class="sc-num-cell">
+            <button type="button" class="sc-num-btn ${checked ? "active" : ""}" data-sc-pick="${esc(bname)}" title="${isTr ? "Gruplamak için seç/kaldır" : "Toggle selection for grouping"}">${idx + 1}</button>
+          </td>
+          <td><strong>${esc(bname)}</strong>${it.group_name ? `<br/><span class="approval-meta">${esc(it.group_name)}</span>` : ""}</td>
           <td>${scoreBadge(it.score)}</td>
-          <td>${esc(it.email && it.email !== "Not found" ? it.email : "-")}</td>
-          <td>${esc(it.phone && it.phone !== "Unavailable" ? it.phone : "-")}</td>
-          <td>${esc(it.website || "-")}</td>
-        </tr>`
-      )
+          <td>${hasEmail ? `<a class="sc-cell-link" href="mailto:${esc(rawEmail)}">${esc(rawEmail)}</a>` : "-"}</td>
+          <td class="sc-phone-cell">${hasPhone ? `<a class="sc-cell-link sc-phone-link" href="${esc(telHref)}">${esc(rawPhone)}</a><button type="button" class="sc-mini-pick-tag ${checked ? "active" : ""}" data-sc-pick="${esc(bname)}" title="${isTr ? "Bu numarayı gruba ekle/çıkar" : "Select this number for grouping"}">${checked ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>' : "+"}</button>` : "-"}</td>
+          <td class="sc-web-cell">${safeWeb ? `<a class="sc-cell-link sc-web-link" href="${esc(safeWeb)}" target="_blank" rel="noopener noreferrer" title="${esc(safeWeb)}">${esc(webLabel)}</a>` : "-"}</td>
+        </tr>`;
+      })
       .join("");
+  }
+
+  function _bindScrapeRowActions() {
+    const body = $("scResultsBody");
+    if (!body) return;
+    const isTr = currentLang() === "tr";
+    body.querySelectorAll("[data-sc-pick]").forEach((btn) => {
+      btn.onclick = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const nm = btn.dataset.scPick;
+        if (!nm) return;
+        if (!state.scSelectedNames) state.scSelectedNames = new Set();
+        if (state.scSelectedNames.has(nm)) {
+          state.scSelectedNames.delete(nm);
+        } else {
+          state.scSelectedNames.add(nm);
+        }
+        const items = (state.bootstrap && state.bootstrap.scrape_status && state.bootstrap.scrape_status.items) || [];
+        body.innerHTML = _scrapeTableRowsHtml(items);
+        _bindScrapeRowActions();
+        _updateScSelectionHud();
+      };
+    });
+    const selAllBtn = $("scSelectAllBtn");
+    if (selAllBtn) {
+      selAllBtn.textContent = isTr ? "Tümünü Seç" : "Select All";
+    }
+  }
+
+  function _updateScSelectionHud() {
+    const isTr = currentLang() === "tr";
+    const cnt = state.scSelectedNames ? state.scSelectedNames.size : 0;
+    const badge = $("scSelectedCount");
+    if (badge) badge.textContent = isTr ? `${cnt} seçili` : `${cnt} selected`;
+    const gBtn = $("scGroupSelectedBtn");
+    if (gBtn) gBtn.disabled = cnt === 0;
+    const eBtn = $("scEnqueueSelectedBtn");
+    if (eBtn) eBtn.disabled = cnt === 0;
   }
 
   const _SC_CITY_CENTERS = {
@@ -3858,13 +3932,22 @@
           </div>
 
           <div class="card">
-            <div class="card-head">
-              <h3 class="card-title">${esc(tr("sc_results_title", "Discovered Candidates"))} (<span id="scResultsCount">${items.length}</span>)</h3>
+            <div class="card-head" style="flex-wrap:wrap;gap:8px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h3 class="card-title">${esc(tr("sc_results_title", "Discovered Candidates"))} (<span id="scResultsCount">${items.length}</span>)</h3>
+                <span id="scSelectedCount" class="badge badge-muted">${isTr ? `${(state.scSelectedNames || new Set()).size} seçili` : `${(state.scSelectedNames || new Set()).size} selected`}</span>
+              </div>
               <button id="scPushMapBtn" class="btn btn-secondary btn-sm" type="button">${esc(tr("sc_view_map_btn", "View on 3D Map"))}</button>
             </div>
+            <div class="sc-group-bar">
+              <button id="scSelectAllBtn" type="button" class="btn btn-secondary btn-sm">${isTr ? "Tümünü Seç" : "Select All"}</button>
+              <input id="scGroupNameInput" type="text" placeholder="${isTr ? "Yeni grup adı (ör. Sıcak Şube)" : "Group name (e.g. Hot Leads)"}" style="flex:1;min-width:140px;padding:5px 9px;font-size:12.5px" />
+              <button id="scGroupSelectedBtn" type="button" class="btn btn-primary btn-sm" ${(state.scSelectedNames || new Set()).size ? "" : "disabled"}>${isTr ? "Seçilenleri Grupla" : "Group Selected"}</button>
+              <button id="scEnqueueSelectedBtn" type="button" class="btn btn-secondary btn-sm" ${(state.scSelectedNames || new Set()).size ? "" : "disabled"}>${isTr ? "Mail Kuyruğuna Ekle" : "Queue Selected"}</button>
+            </div>
             <div class="table-wrap">
-              <table class="bx-table">
-                <thead><tr><th>${esc(tr("th_business", "Business"))}</th><th>${esc(tr("th_score", "Score"))}</th><th>${esc(tr("th_email", "Email"))}</th><th>${esc(tr("th_phone", "Phone"))}</th><th>${esc(tr("th_website", "Website"))}</th></tr></thead>
+              <table class="bx-table sc-results-table">
+                <thead><tr><th style="width:42px">#</th><th>${esc(tr("th_business", "Business"))}</th><th>${esc(tr("th_score", "Score"))}</th><th>${esc(tr("th_email", "Email"))}</th><th>${esc(tr("th_phone", "Phone"))}</th><th>${esc(tr("th_website", "Website"))}</th></tr></thead>
                 <tbody id="scResultsBody">${_scrapeTableRowsHtml(items)}</tbody>
               </table>
             </div>
@@ -4028,6 +4111,74 @@
       showToast(isTr ? "Durdurma sinyali gönderildi." : "Stop signal sent to discovery worker.");
     };
     $("scPushMapBtn").onclick = () => navigate("map");
+    _bindScrapeRowActions();
+    _updateScSelectionHud();
+    if ($("scSelectAllBtn")) {
+      $("scSelectAllBtn").onclick = () => {
+        const curItems = (state.bootstrap && state.bootstrap.scrape_status && state.bootstrap.scrape_status.items) || [];
+        if (!state.scSelectedNames) state.scSelectedNames = new Set();
+        const allPicked = curItems.length > 0 && curItems.every((it) => state.scSelectedNames.has(String(it.business_name || "").trim()));
+        if (allPicked) {
+          state.scSelectedNames.clear();
+        } else {
+          curItems.forEach((it) => {
+            const nm = String(it.business_name || "").trim();
+            if (nm) state.scSelectedNames.add(nm);
+          });
+        }
+        if ($("scResultsBody")) $("scResultsBody").innerHTML = _scrapeTableRowsHtml(curItems);
+        _bindScrapeRowActions();
+        _updateScSelectionHud();
+      };
+    }
+    if ($("scGroupSelectedBtn")) {
+      $("scGroupSelectedBtn").onclick = async () => {
+        const names = Array.from(state.scSelectedNames || []);
+        const gName = ($("scGroupNameInput") && $("scGroupNameInput").value.trim()) || "";
+        if (!names.length) return;
+        if (!gName) {
+          showToast(isTr ? "Lütfen bir grup adı yazın." : "Enter a group name first.", true);
+          if ($("scGroupNameInput")) $("scGroupNameInput").focus();
+          return;
+        }
+        const curItems = (state.bootstrap && state.bootstrap.scrape_status && state.bootstrap.scrape_status.items) || [];
+        const pickedItems = curItems.filter((it) => state.scSelectedNames.has(String(it.business_name || "").trim()));
+        try {
+          const res = await apiPost("/api/leads/bulk-group", { group_name: gName, names, items: pickedItems });
+          state.bootstrap.leads = res.leads;
+          curItems.forEach((it) => {
+            if (state.scSelectedNames.has(String(it.business_name || "").trim())) it.group_name = gName;
+          });
+          if ($("scResultsBody")) $("scResultsBody").innerHTML = _scrapeTableRowsHtml(curItems);
+          _bindScrapeRowActions();
+          showToast(isTr ? `${res.updated} firma '${gName}' grubuna eklendi.` : `Grouped ${res.updated} lead(s) into '${gName}'.`, "success");
+          updateChrome();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    }
+    if ($("scEnqueueSelectedBtn")) {
+      $("scEnqueueSelectedBtn").onclick = async () => {
+        const curItems = (state.bootstrap && state.bootstrap.scrape_status && state.bootstrap.scrape_status.items) || [];
+        const withMail = curItems.filter((it) => {
+          const nm = String(it.business_name || "").trim();
+          const em = String(it.email || "").trim();
+          return state.scSelectedNames.has(nm) && em.includes("@");
+        });
+        if (!withMail.length) {
+          showToast(isTr ? "Seçili kayıtlarda geçerli e-posta adresi bulunamadı." : "No valid emails among selected rows.", true);
+          return;
+        }
+        try {
+          const res = await apiPost("/api/mail/queue/enqueue", { items: withMail });
+          showToast(isTr ? `${res.added || withMail.length} firma gönderim kuyruğuna eklendi.` : `Queued ${res.added || withMail.length} lead(s).`, "success");
+          updateChrome();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+    }
     if (st.running) startScrapePolling();
   }
 
@@ -4045,7 +4196,11 @@
         const liveItems = st.items || [];
         if ($("scStatusLine")) $("scStatusLine").textContent = st.status || "";
         if ($("scResultsCount")) $("scResultsCount").textContent = String(liveItems.length);
-        if ($("scResultsBody")) $("scResultsBody").innerHTML = _scrapeTableRowsHtml(liveItems);
+        if ($("scResultsBody")) {
+          $("scResultsBody").innerHTML = _scrapeTableRowsHtml(liveItems);
+          _bindScrapeRowActions();
+        }
+        _updateScSelectionHud();
         _syncMiniMapControls(liveItems);
         if ($("scStartBtn")) $("scStartBtn").disabled = Boolean(st.running);
         if ($("scStopBtn")) $("scStopBtn").disabled = !st.running;

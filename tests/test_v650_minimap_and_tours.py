@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class TestV650MinimapAndTours(unittest.TestCase):
     def test_release_manifest_bumped_to_650(self) -> None:
         manifest = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest.get("."), "6.5.0")
+        parts = tuple(int(p) for p in str(manifest.get(".", "0.0.0")).split("."))
+        self.assertGreaterEqual(parts, (6, 5, 0))
 
     def test_map_viewer_supports_mini_mode_and_live_postmessage(self) -> None:
         html = (ROOT / "assets" / "map_viewer" / "index.html").read_text(encoding="utf-8")

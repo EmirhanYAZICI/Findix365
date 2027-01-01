@@ -47,7 +47,8 @@ Get-FileHash .\Findix365.exe -Algorithm SHA256
 
 ## What Works Today
 
-- **CRM & Lead Discovery:** Kanban pipeline (7 stages), sortable list, full-text search (SQLite FTS5), lead scoring, bulk actions, CSV/XLSX/JSON/vCard exports, validated dry-run CSV/JSON imports, and keyless global business discovery via OpenStreetMap Overpass & Nominatim.
+- **CRM & Lead Discovery:** Kanban pipeline (7 stages), sortable list, full-text search (SQLite FTS5), lead scoring, bulk actions, CSV/XLSX/JSON/vCard exports, validated dry-run CSV/JSON imports, and keyless global business discovery via OpenStreetMap Overpass & Nominatim with **diacritic-insensitive niche keyword search**, concatenated query/city splitting, **linked live mini map** (including Google Maps mode quick-launch), **clickable phone (`tel:`), email (`mailto:`), and website links**, and **one-click row/number selection for grouping**.
+- **Per-Section Interactive Tours:** Contextual bubble walkthroughs with real TR/EN usage examples on every module (open `?` -> **Interactive Bubble Tour** or click any numbered guide step directly).
 - **Quotes & Core ERP Suite:** Sequential multi-currency proforma PDF quotes (`TRY`/`USD`/`EUR`, VAT/discount math, auto-promote to `Won`), plus six core modules: Accounts & Vendors, Purchase Orders (atomic stock receipt), Invoices, Cashbook, HR & basic payroll ledger, and Work Orders.
 - **Customizable Inventory & Channel Sync:** Custom SKU fields, immutable stock movement log, Logo ERP XML/CSV/REST bridge, inbound checkout webhook, and dry-run/live connectors for Trendyol, Hepsiburada, N11, Shopier, and WooCommerce.
 - **Team Chat, Calendar & Flow Planner:** Internal channels with `/task` parsing, WhatsApp group dispatch links, monthly drag-and-drop calendar, detailed activity modal (calls, meetings, alarms, recurrence, `.ics` export), and interactive arrow dependency flow planner.
@@ -112,6 +113,16 @@ Findix365 is actively developed in the open. It covers daily B2B sales, quoting,
 - **Granular Row-Level RBAC:** Department, branch, and record-owner visibility policies across leads, quotes, and financial ledgers.
 - **Scheduled Reports:** Automated daily/weekly PDF or email digests for managers.
 
+### Discovery, Maps & Search Quality
+- **Broader Local Sector Taxonomy:** Expand OpenStreetMap tag mappings and multilingual keyword synonyms across regional industries and countries.
+- **Optional Google Places API Connector:** Allow users who supply their own Google Cloud API key to pull official Places ratings, hours, and photos alongside keyless OpenStreetMap data.
+- **Persistent Saved Discovery Lists:** Save recurring regional watchlists and diff newly opened businesses automatically against existing CRM leads.
+
+### Packaging, Verification & Desktop Trust
+- **Windows Code Signing:** Integrate SignPath.io (open-source program) or Azure Trusted Signing so downloaded Windows binaries pass SmartScreen without an unknown-publisher warning.
+- **Signed Installer Wizard:** Package an optional Inno Setup installer (`Setup.exe`) with license terms, Start Menu entries, uninstaller, and versioned PE `VersionInfo` metadata.
+- **Automated E2E & Accessibility Suite:** Expand headless browser checks covering full RTL/mobile layouts, keyboard navigation, and live map marker interactions.
+
 If you want to help with any item above, open an issue or review [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
@@ -160,8 +171,20 @@ Runtime files live beside `Findix365.exe` so upgrades never overwrite local busi
 
 See [SECURITY.md](SECURITY.md) to report vulnerabilities.
 
-## Open-Source Credits & License
+## Open-Source Projects Powering Findix365
 
-Built with [OpenFreeMap](https://github.com/hyperknot/openfreemap), [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js), [OpenStreetMap & Overpass](https://www.openstreetmap.org/), [Nominatim](https://github.com/osm-search/Nominatim), [Natural Earth](https://github.com/johan/world.geo.json), [Cloudflare DoH](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/), `requests`, `beautifulsoup4`, `openpyxl`, `pandas`, `pillow`, `reportlab`, `pytrends`, and `pyinstaller`. Full list and licenses are in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+Findix365 stands on open-source software and open data. If you find Findix365 useful, please consider starring, contributing data/fixes to, or sponsoring these upstream projects:
+
+| Area | Open-Source Project / Service | Role |
+| :--- | :--- | :--- |
+| **Maps & 3D Tiles** | [OpenFreeMap](https://github.com/hyperknot/openfreemap) & [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) | Keyless 3D vector tiles and WebGL rendering |
+| **Lead Discovery & Geocoding** | [OpenStreetMap & Overpass API](https://www.openstreetmap.org/), [Nominatim](https://github.com/osm-search/Nominatim) | Global business POIs, niche name search, and coordinates |
+| **Dashboard Geography** | [Natural Earth / `world.geo.json`](https://github.com/johan/world.geo.json) | Offline world landmass dot map |
+| **SEO, DNS & Research** | [Cloudflare DoH](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/), [Common Crawl](https://commoncrawl.org/), [Wayback Machine](https://web.archive.org/), [crt.sh](https://crt.sh/), [Tranco](https://tranco-list.eu/), [RDAP](https://rdap.org/) | Zero-key DNS, certificate, archive, and popularity probes |
+| **Database & Runtime** | SQLite 3 (`WAL` + `FTS5`), Python, `requests`, `beautifulsoup4`, `openpyxl`, `pandas`, `pillow`, `reportlab`, `pytrends`, `pyinstaller` | Local storage, exports, PDFs, web parsing, and EXE packaging |
+
+Full third-party notices, versions, and licenses are listed in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+
+## License
 
 Released under the [MIT License](LICENSE).

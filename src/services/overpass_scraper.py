@@ -68,6 +68,50 @@ SECTOR_TAG_RULES: list[tuple[tuple[str, ...], list[tuple[str, str]]]] = [
         [("office", "it"), ("office", "software"), ("office", "advertising_agency"), ("office", "lawyer"), ("office", "accountant"), ("office", "consulting")],
     ),
     (
+        ("fireplace", "hearth", "stove", "soba", "isitma", "ısıtma", "heating", "hvac", "klima", "havalandirma", "havalandırma", "dogalgaz", "doğalgaz", "kombi"),
+        [("shop", "fireplace"), ("shop", "heating"), ("office", "hvac"), ("craft", "hvac")],
+    ),
+    (
+        ("mermer", "marble", "granit", "granite", "dogaltas", "doğaltaş", "stone", "seramik", "ceramic", "fayans", "tile"),
+        [("shop", "tiles"), ("craft", "stonemason"), ("industrial", "quarry")],
+    ),
+    (
+        ("cam balkon", "pvc", "aluminyum", "alüminyum", "glazier", "window", "pencere", "kapi", "kapı", "door"),
+        [("craft", "glazier"), ("craft", "window_construction"), ("shop", "doors"), ("shop", "windows")],
+    ),
+    (
+        ("emlak", "gayrimenkul", "real estate", "realtor", "property"),
+        [("office", "estate_agent"), ("office", "property_management")],
+    ),
+    (
+        ("matbaa", "print", "baski", "baskı", "ambalaj", "packaging", "tabela", "sign"),
+        [("shop", "copyshop"), ("craft", "printer"), ("craft", "signmaker")],
+    ),
+    (
+        ("tekstil", "textile", "konfeksiyon", "garment", "kumas", "kumaş", "fabric", "giyim"),
+        [("shop", "fabric"), ("industrial", "textile"), ("craft", "tailor")],
+    ),
+    (
+        ("peyzaj", "landscape", "bahce", "bahçe", "garden", "havuz", "pool"),
+        [("shop", "garden_centre"), ("craft", "gardener"), ("shop", "swimming_pool")],
+    ),
+    (
+        ("guvenlik", "güvenlik", "security", "kamera", "alarm", "cctv"),
+        [("office", "security"), ("shop", "security")],
+    ),
+    (
+        ("temizlik", "cleaning", "hali yikama", "halı yıkama", "laundry"),
+        [("shop", "laundry"), ("shop", "dry_cleaning"), ("craft", "cleaning")],
+    ),
+    (
+        ("sigorta", "insurance", "finans", "finance"),
+        [("office", "insurance"), ("office", "financial")],
+    ),
+    (
+        ("egitim", "eğitim", "okul", "school", "kurs", "academy", "kolej", "college"),
+        [("amenity", "school"), ("amenity", "language_school"), ("amenity", "college")],
+    ),
+    (
         ("toptan", "wholesale", "tedarik", "supplier", "ticaret", "magaza", "mağaza", "e-ticaret", "ecommerce", "retail", "store"),
         [("shop", "wholesale"), ("office", "company"), ("industrial", "warehouse"), ("shop", "hardware"), ("shop", "doityourself")],
     ),
@@ -79,6 +123,35 @@ CITY_BBOX_FALLBACKS: dict[str, tuple[float, float, float, float]] = {
     "izmir": (26.95, 38.30, 27.32, 38.54),
     "bursa": (28.88, 40.12, 29.24, 40.28),
     "antalya": (30.54, 36.82, 30.88, 36.98),
+    "kocaeli": (29.30, 40.68, 30.22, 41.05),
+    "izmit": (29.82, 40.72, 30.08, 40.84),
+    "gebze": (29.36, 40.76, 29.52, 40.86),
+    "sakarya": (30.28, 40.68, 30.54, 40.86),
+    "adana": (35.20, 36.92, 35.48, 37.08),
+    "konya": (32.40, 37.78, 32.64, 37.98),
+    "gaziantep": (37.28, 36.98, 37.48, 37.14),
+    "kayseri": (35.38, 38.66, 35.62, 38.80),
+    "trabzon": (39.62, 40.96, 39.82, 41.05),
+    "samsun": (36.22, 41.24, 36.44, 41.36),
+    "eskisehir": (30.42, 39.72, 30.64, 39.84),
+    "eskişehir": (30.42, 39.72, 30.64, 39.84),
+    "mersin": (34.50, 36.74, 34.74, 36.88),
+    "denizli": (29.00, 37.72, 29.20, 37.84),
+    "manisa": (27.36, 38.58, 27.52, 38.66),
+    "balikesir": (27.82, 39.58, 27.98, 39.70),
+    "mugla": (28.30, 37.16, 28.46, 37.26),
+    "bodrum": (27.34, 37.00, 27.52, 37.10),
+    "tekirdag": (27.46, 40.94, 27.60, 41.02),
+    "corlu": (27.74, 41.12, 27.88, 41.20),
+    "diyarbakir": (40.12, 37.86, 40.32, 37.98),
+    "hatay": (36.10, 36.16, 36.24, 36.28),
+    "aydin": (27.78, 37.80, 27.92, 37.88),
+    "kusadasi": (27.22, 37.82, 27.34, 37.92),
+    "canakkale": (26.36, 40.10, 26.48, 40.18),
+    "yalova": (29.22, 40.62, 29.36, 40.68),
+    "bolu": (31.54, 40.70, 31.68, 40.78),
+    "duzce": (31.10, 40.80, 31.24, 40.88),
+    "edirne": (26.50, 41.64, 26.64, 41.72),
     "berlin": (13.20, 52.42, 13.62, 52.62),
     "munich": (11.42, 48.06, 11.72, 48.22),
     "munih": (11.42, 48.06, 11.72, 48.22),
@@ -129,29 +202,98 @@ def _tr_lower(text: str) -> str:
     return (text or "").replace("İ", "i").replace("I", "ı").lower()
 
 
-def resolve_overpass_tags(query: str) -> tuple[list[tuple[str, str]], str]:
-    """Match a user query to real OSM tag pairs and extract an optional city hint."""
-    q_low = _tr_lower(query)
+def _fold_tr_ascii(text: str) -> str:
+    return (
+        (text or "")
+        .replace("İ", "i").replace("I", "i").replace("ı", "i")
+        .replace("Ş", "s").replace("ş", "s")
+        .replace("Ğ", "g").replace("ğ", "g")
+        .replace("Ü", "u").replace("ü", "u")
+        .replace("Ö", "o").replace("ö", "o")
+        .replace("Ç", "c").replace("ç", "c")
+        .lower()
+    )
+
+
+def _to_overpass_diacritic_regex(term: str) -> str:
+    """Convert a user search term into a safe case/diacritic-insensitive Overpass QL regex."""
+    cleaned = re.sub(r"[^0-9A-Za-zÇĞİÖŞÜçğıöşü\s\-]", "", (term or "").strip())
+    cleaned = re.sub(r"\s+", " ", cleaned)[:40].strip()
+    if len(cleaned) < 2:
+        return ""
+    fold_map = {
+        "s": "[sş]", "ş": "[sş]",
+        "o": "[oö]", "ö": "[oö]",
+        "u": "[uü]", "ü": "[uü]",
+        "g": "[gğ]", "ğ": "[gğ]",
+        "c": "[cç]", "ç": "[cç]",
+        "i": "[iı]", "ı": "[iı]",
+    }
+    out: list[str] = []
+    for ch in _fold_tr_ascii(cleaned):
+        if ch in fold_map:
+            out.append(fold_map[ch])
+        elif ch == "-":
+            out.append(r"\-")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def split_query_and_city(query: str) -> tuple[str, str]:
+    """Split a query into (keyword_part, city_hint), handling concatenated strings like 'bakeryberlin'."""
+    raw = (query or "").strip()
+    if not raw:
+        return "", ""
+    q_low = _tr_lower(raw)
+    q_fold = _fold_tr_ascii(raw)
+    # Sort longest city names first so e.g. 'eskisehir' beats shorter substrings
+    cities_sorted = sorted(CITY_BBOX_FALLBACKS.keys(), key=len, reverse=True)
+    for city_name in cities_sorted:
+        c_fold = _fold_tr_ascii(city_name)
+        if c_fold in q_fold:
+            # Handle normal spaced match OR concatenated suffix/prefix
+            pat = re.compile(re.escape(city_name), re.IGNORECASE)
+            if pat.search(raw):
+                kw = re.sub(r"\s+", " ", pat.sub(" ", raw)).strip(" ,.-")
+                return kw, city_name
+            idx = q_fold.find(c_fold)
+            before = raw[:idx].strip(" ,.-")
+            after = raw[idx + len(c_fold):].strip(" ,.-")
+            kw = f"{before} {after}".strip()
+            if len(kw) >= 2 or raw.lower() == c_fold:
+                return kw, city_name
+    words = [w.strip(",.") for w in raw.split() if len(w.strip(",.")) >= 3]
+    if len(words) >= 2:
+        return " ".join(words[:-1]).strip(), words[-1]
+    return raw, ""
+
+
+def _is_generic_query(keyword: str) -> bool:
+    kw_fold = _fold_tr_ascii(keyword).strip()
+    return not kw_fold or kw_fold in ("firma", "firmalar", "sirket", "sirketler", "isletme", "isletmeler", "company", "companies", "business", "businesses", "shop", "store")
+
+
+def resolve_overpass_query(query: str) -> tuple[list[tuple[str, str]], str, str]:
+    """Match a user query to real OSM tag pairs, city hint, and cleaned keyword text."""
+    kw_part, city_hint = split_query_and_city(query)
+    q_fold = _fold_tr_ascii(kw_part or query)
     matched: list[tuple[str, str]] = []
     for keywords, tags in SECTOR_TAG_RULES:
-        if any(k in q_low for k in keywords):
+        if any(_fold_tr_ascii(k) in q_fold for k in keywords):
             for t in tags:
                 if t not in matched:
                     matched.append(t)
-    if not matched:
+    # Only fall back to generic company tags when the user truly gave a generic query
+    if not matched and _is_generic_query(kw_part):
         matched = [("office", "company"), ("industrial", "factory"), ("shop", "wholesale")]
+    return matched[:6], city_hint, kw_part.strip()
 
-    city_hint = ""
-    for city_name in CITY_BBOX_FALLBACKS:
-        if city_name in q_low:
-            city_hint = city_name
-            break
-    if not city_hint:
-        # Take trailing word if multi-word query looks like "<sector> <city>"
-        words = [w.strip(",.") for w in (query or "").split() if len(w.strip(",.")) >= 3]
-        if len(words) >= 2:
-            city_hint = words[-1]
-    return matched[:6], city_hint
+
+def resolve_overpass_tags(query: str) -> tuple[list[tuple[str, str]], str]:
+    """Backwards-compatible 2-tuple wrapper returning (tags, city_hint)."""
+    tags, city_hint, _kw = resolve_overpass_query(query)
+    return tags, city_hint
 
 
 def _format_phone(raw: str) -> str:
@@ -307,15 +449,93 @@ class OverpassScraper:
     def close(self) -> None:
         pass
 
-    def _build_ql(self, tags: list[tuple[str, str]], bbox: tuple[float, float, float, float], limit: int) -> str:
+    def _build_ql(
+        self,
+        tags: list[tuple[str, str]],
+        bbox: tuple[float, float, float, float],
+        limit: int,
+        keyword: str = "",
+    ) -> str:
         west, south, east, north = bbox
         bb_str = f"{south:.5f},{west:.5f},{north:.5f},{east:.5f}"
         clauses: list[str] = []
+        if keyword and not _is_generic_query(keyword):
+            rx = _to_overpass_diacritic_regex(keyword)
+            if rx:
+                clauses.append(f'  node["name"~"{rx}",i]({bb_str});')
+                clauses.append(f'  way["name"~"{rx}",i]({bb_str});')
+                clauses.append(f'  node["brand"~"{rx}",i]({bb_str});')
+                clauses.append(f'  way["brand"~"{rx}",i]({bb_str});')
         for k, v in tags:
             clauses.append(f'  node["{k}"="{v}"]["name"]({bb_str});')
             clauses.append(f'  way["{k}"="{v}"]["name"]({bb_str});')
-        cap = max(20, min(int(limit * 3), 250))
+        if not clauses:
+            clauses.append(f'  node["office"="company"]["name"]({bb_str});')
+        cap = max(25, min(int(limit * 3), 250))
         return f"[out:json][timeout:18];\n(\n" + "\n".join(clauses) + f"\n);\nout center {cap};"
+
+    def _supplement_nominatim(
+        self,
+        keyword: str,
+        city_hint: str,
+        bbox: tuple[float, float, float, float],
+        country_code: str,
+        limit: int,
+    ) -> list[dict]:
+        """Supplement Overpass with Nominatim free-text POI hits for niche queries."""
+        search_q = f"{keyword} {city_hint}".strip()
+        if not search_q:
+            return []
+        params: dict[str, object] = {
+            "q": search_q,
+            "format": "jsonv2",
+            "addressdetails": 1,
+            "extratags": 1,
+            "limit": min(max(limit, 10), 40),
+        }
+        if len(country_code) == 2:
+            params["countrycodes"] = country_code.lower()
+        west, south, east, north = bbox
+        params["viewbox"] = f"{west},{north},{east},{south}"
+        params["bounded"] = 0
+        try:
+            r = requests.get(
+                "https://nominatim.openstreetmap.org/search",
+                params=params,
+                headers={"User-Agent": "Findix365/6.5 (OpenB2BDiscovery)"},
+                timeout=10,
+            )
+            if r.status_code != 200:
+                return []
+            out: list[dict] = []
+            for it in (r.json() or []):
+                if it.get("category") in ("boundary", "place", "highway", "natural"):
+                    continue
+                nm = str(it.get("name") or "").strip()
+                if not nm:
+                    continue
+                ext = it.get("extratags") or {}
+                addr = it.get("address") or {}
+                tags = {
+                    "name": nm,
+                    "website": ext.get("website") or ext.get("contact:website") or "",
+                    "email": ext.get("email") or ext.get("contact:email") or "",
+                    "phone": ext.get("phone") or ext.get("contact:phone") or "",
+                    "addr:full": str(it.get("display_name") or "").strip(),
+                    "addr:city": str(addr.get("city") or addr.get("town") or addr.get("province") or "").strip(),
+                    str(it.get("category") or "office"): str(it.get("type") or "business"),
+                }
+                out.append({
+                    "type": "nom",
+                    "id": it.get("osm_id") or it.get("place_id"),
+                    "lat": it.get("lat"),
+                    "lon": it.get("lon"),
+                    "tags": tags,
+                })
+            return out
+        except Exception as exc:
+            logger.debug("Nominatim supplement failed for %s: %s", search_q, exc)
+            return []
 
     def collect_search_urls(
         self,
@@ -335,14 +555,14 @@ class OverpassScraper:
         for idx, (query, quota) in enumerate(zip(queries, quotas)):
             if self._stop.is_set():
                 break
-            tags, city_hint = resolve_overpass_tags(query)
+            tags, city_hint, kw_part = resolve_overpass_query(query)
             bbox = tuple(viewbox) if (viewbox and len(viewbox) == 4) else _geocode_city_bbox(city_hint, sc)
             if not bbox:
                 default_city = (APP_SETTINGS.get("default_city") or "Istanbul").strip()
                 bbox = _geocode_city_bbox(default_city, sc) or CITY_BBOX_FALLBACKS["istanbul"]
 
-            cb(f"Overpass Pro {idx+1}/{len(queries)}: '{query}' ({quota} hedef, {len(tags)} sektör etiketi)...", "blue")
-            ql = self._build_ql(tags, bbox, quota)
+            cb(f"Overpass Pro {idx+1}/{len(queries)}: '{kw_part or query}' / {city_hint or 'genel'} ({quota} hedef)...", "blue")
+            ql = self._build_ql(tags, bbox, quota, keyword=kw_part)
             elements: list[dict] = []
             for ep in OVERPASS_ENDPOINTS:
                 if self._stop.is_set():
@@ -356,6 +576,10 @@ class OverpassScraper:
                     logger.warning("Overpass mirror %s HTTP %s", ep, resp.status_code)
                 except Exception as exc:
                     logger.warning("Overpass mirror %s error: %s", ep, exc)
+
+            # Supplement niche queries with Nominatim if Overpass returned fewer hits than quota
+            if len(elements) < quota and kw_part and not _is_generic_query(kw_part) and not self._stop.is_set():
+                elements.extend(self._supplement_nominatim(kw_part, city_hint, bbox, sc, quota - len(elements)))
 
             # Prioritize POIs that already carry a website, email, or phone
             def _richness(el: dict) -> int:
@@ -426,26 +650,28 @@ class OverpassScraper:
         if not safe:
             return out
         fetched = fetch_html_limited(safe, timeout=6, max_bytes=450_000)
-        if not fetched or not fetched.html:
+        html_body = getattr(fetched, "text", str(fetched or ""))
+        if not html_body:
             return out
-        out["email"] = _pick_best_email(fetched.html)
-        low = fetched.html.lower()
+        out["email"] = _pick_best_email(html_body)
+        low = html_body.lower()
         out["tech"] = _extract_tech_signals(low)
         socials: list[str] = []
         for pat in _SOCIAL_PATTERNS.values():
-            m = pat.search(fetched.html)
+            m = pat.search(html_body)
             if m:
                 socials.append(m.group(0))
         out["socials"] = socials[:3]
 
         # Probe /contact or /iletisim once if homepage lacked an email
         if out["email"] == "Not found" and not self._stop.is_set():
-            parsed = urllib.parse.urlparse(fetched.final_url or safe)
+            parsed = urllib.parse.urlparse(getattr(fetched, "url", "") or safe)
             root = f"{parsed.scheme}://{parsed.netloc}"
             for path in ("/iletisim", "/contact"):
                 sub = fetch_html_limited(root + path, timeout=5, max_bytes=320_000)
-                if sub and sub.html:
-                    em2 = _pick_best_email(sub.html)
+                sub_body = getattr(sub, "text", str(sub or ""))
+                if sub_body:
+                    em2 = _pick_best_email(sub_body)
                     if em2 != "Not found":
                         out["email"] = em2
                         break

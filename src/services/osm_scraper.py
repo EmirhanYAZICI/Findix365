@@ -10,6 +10,7 @@ import requests
 
 from src.core.config import APP_SETTINGS
 from src.core.logger import get_logger
+from src.services.overpass_scraper import split_query_and_city
 from src.services.scraper import (
   extract_emails_from_html,
   fetch_html_limited,
@@ -70,12 +71,14 @@ class OsmScraper:
         cb("Stopped.", "muted")
         break
 
-      cb(f"OSM search {idx+1}/{len(queries)}: '{query}' ({quota} businesses)...", "blue")
+      kw_part, city_hint = split_query_and_city(query)
+      effective_query = f"{kw_part} {city_hint}".strip() if (kw_part and city_hint) else query
+      cb(f"OSM search {idx+1}/{len(queries)}: '{effective_query}' ({quota} businesses)...", "blue")
 
       url = "https://nominatim.openstreetmap.org/search"
       sc_code = (APP_SETTINGS.get("search_country") or "").strip().lower()
       params = {
-        "q": query,
+        "q": effective_query,
         "format": "jsonv2",
         "addressdetails": 1,
         "extratags": 1,
