@@ -9384,39 +9384,61 @@ html[data-theme="dark"] .bx-sidebar {
   border-right: 1px solid rgba(56, 138, 255, 0.18) !important;
 }
 
-/* Active Sidebar Pill — soft, muted midnight-royal dark finish */
+/* Sidebar items — borderless, boxless, light-mode-matched SVG-first design */
 html[data-theme="dark"] .bx-nav-item {
-  color: #9bb4d6 !important;
-  border-radius: 10px !important;
-  border: 1px solid transparent !important;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease !important;
+  color: #a9c0de !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 html[data-theme="dark"] .bx-nav-item:hover:not(.active) {
-  background: rgba(28, 86, 204, 0.12) !important;
-  border-color: rgba(84, 152, 238, 0.12) !important;
-  color: #dbe8fa !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #eef5ff !important;
+  transform: translateX(2px);
 }
-html[data-theme="dark"] .bx-nav-item:active:not(.active) {
-  background: rgba(24, 78, 186, 0.18) !important;
+html[data-theme="dark"] .bx-nav-item:hover:not(.active) svg {
+  color: #5cc4ff !important;
+  transform: scale(1.08);
+}
+html[data-theme="dark"] .bx-nav-item:active {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 html[data-theme="dark"] .bx-nav-item.active {
-  background: linear-gradient(92deg, rgba(16, 62, 168, 0.44) 0%, rgba(22, 86, 210, 0.30) 62%, rgba(24, 118, 232, 0.18) 100%) !important;
-  border: 1px solid rgba(92, 162, 245, 0.24) !important;
-  color: #e8f1ff !important;
-  box-shadow: 0 2px 10px rgba(4, 24, 78, 0.28) !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #f8fbff !important;
   font-weight: 600 !important;
 }
 html[data-theme="dark"] .bx-nav-item.active svg,
 html[data-theme="dark"] .bx-nav-item.active .bx-nav-chev {
-  color: #79b8ff !important;
+  color: #38b6ff !important;
+  transform: scale(1.1);
 }
 html[data-theme="dark"] .bx-nav-item.active .bx-nav-badge {
-  background: rgba(115, 184, 255, 0.16) !important;
-  color: #c7e2ff !important;
+  background: rgba(56, 182, 255, 0.16) !important;
+  color: #cfe8ff !important;
+  border: 0 !important;
+}
+html[data-theme="dark"] .bx-nav-item:focus:not(:focus-visible) {
+  outline: none !important;
 }
 html[data-theme="dark"] .bx-nav-item:focus-visible {
-  outline: 1px solid rgba(96, 174, 255, 0.38) !important;
+  outline: 1px solid rgba(56, 182, 255, 0.42) !important;
   outline-offset: -1px;
+  border-radius: 4px;
+}
+html[data-theme="dark"] .app-shell.nav-collapsed .bx-nav-item:hover {
+  transform: none;
 }
 
 /* Topbar, subnav, statusbar */
