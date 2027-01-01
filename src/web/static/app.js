@@ -3080,24 +3080,24 @@
     const tab = state.invTab || "stock";
 
     const kpiHtml = `
-      <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_total_skus", "Total SKUs"))}</div><div class="kpi-value">${summary.total_skus ?? items.length}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_master_units", "Master Units"))}</div><div class="kpi-value">${summary.total_units ?? 0}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_low_stock", "Low Stock Alerts"))}</div><div class="kpi-value">${summary.low_stock_skus ?? 0}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_sales_channels", "Sales Channels"))}</div><div class="kpi-value">${summary.active_channels ?? channels.length}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${esc(tr("inv_pending_sync", "Pending Channel Sync"))}</div><div class="kpi-value">${summary.pending_syncs ?? 0}</div></div>
+      <div class="inv-kpi-strip">
+        <div class="kpi-card inv-kpi-card"><div class="kpi-label">${esc(tr("inv_total_skus", "Total SKUs"))}</div><div class="kpi-value">${summary.total_skus ?? items.length}</div></div>
+        <div class="kpi-card inv-kpi-card"><div class="kpi-label">${esc(tr("inv_master_units", "Master Units"))}</div><div class="kpi-value">${summary.total_units ?? 0}</div></div>
+        <div class="kpi-card inv-kpi-card"><div class="kpi-label">${esc(tr("inv_low_stock", "Low Stock Alerts"))}</div><div class="kpi-value">${summary.low_stock_skus ?? 0}</div></div>
+        <div class="kpi-card inv-kpi-card"><div class="kpi-label">${esc(tr("inv_sales_channels", "Sales Channels"))}</div><div class="kpi-value">${summary.active_channels ?? channels.length}</div></div>
+        <div class="kpi-card inv-kpi-card"><div class="kpi-label">${esc(tr("inv_pending_sync", "Pending Channel Sync"))}</div><div class="kpi-value">${summary.pending_syncs ?? 0}</div></div>
       </div>
-      <div class="crm-toolbar">
+      <div class="crm-toolbar inv-toolbar">
         <div class="segmented">
           <button type="button" class="inv-tab-btn ${tab === "stock" ? "active" : ""}" data-itab="stock">${esc(tr("sub_inv_stock", "Stock & Custom Fields"))}</button>
           <button type="button" class="inv-tab-btn ${tab === "channels" ? "active" : ""}" data-itab="channels">${esc(tr("sub_inv_channels", "Websites & Marketplaces"))}</button>
           <button type="button" class="inv-tab-btn ${tab === "logo" ? "active" : ""}" data-itab="logo">${esc(tr("sub_inv_logo", "Logo ERP Bridge"))}</button>
           <button type="button" class="inv-tab-btn ${tab === "ledger" ? "active" : ""}" data-itab="ledger">${esc(tr("sub_inv_ledger", "Movement Ledger"))} (${movements.length})</button>
         </div>
-        <div class="export-group">
-          <a href="/api/export/inventory.xlsx" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Stok ve kanal dağılımını Excel (.xlsx) olarak dışa aktarır." : "Export inventory and channel allocations to Excel (.xlsx)."}">${esc(tr("inv_export_xlsx", "Stock XLSX"))}</a>
-          <a href="/api/export/inventory.csv" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Stok kartlarını CSV olarak indirir." : "Export inventory SKUs as CSV."}">${esc(tr("inv_export_csv", "Stock CSV"))}</a>
-          <a href="/api/export/stock-movements.csv" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Değiştirilemez stok hareket defterini CSV olarak indirir." : "Export immutable stock movement ledger as CSV."}">${esc(tr("inv_export_ledger", "Ledger CSV"))}</a>
+        <div class="inv-export-pills">
+          <a href="/api/export/inventory.xlsx" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Stok ve kanal dağılımını Excel (.xlsx) olarak dışa aktarır." : "Export inventory and channel allocations to Excel (.xlsx)."}">${esc(tr("inv_export_xlsx", "XLSX"))}</a>
+          <a href="/api/export/inventory.csv" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Stok kartlarını CSV olarak indirir." : "Export inventory SKUs as CSV."}">${esc(tr("inv_export_csv", "CSV"))}</a>
+          <a href="/api/export/stock-movements.csv" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Değiştirilemez stok hareket defterini CSV olarak indirir." : "Export immutable stock movement ledger as CSV."}">${esc(tr("inv_export_ledger", "Defter"))}</a>
           <a href="/api/export/logo-items.xml" class="btn btn-secondary btn-sm" data-tip="${isTr ? "Logo Tiger/GO uyumlu ITEMS XML çıktısı indirir." : "Download Logo Tiger/GO compatible ITEMS XML."}">${esc(tr("inv_export_logo", "Logo XML"))}</a>
         </div>
       </div>
@@ -3106,74 +3106,76 @@
     let bodyHtml = "";
     if (tab === "stock") {
       bodyHtml = `
-        <div class="card" style="margin-bottom:14px">
-          <div class="card-head">
-            <h3 class="card-title">${isTr ? "Kanal Bağlantılı Stok Düşümü & Sipariş Girişi" : "Channel-Linked Stock Deduction & Order Entry"}</h3>
-            <span class="approval-meta">${isTr ? "Herhangi bir satış kanalından düşülen stok; Web Sitesi, Pazaryerleri ve CRM tahsislerini otomatik günceller" : "Deducting stock on any connected channel automatically recalculates Website, Marketplace & CRM allocations"}</span>
+        <div class="card inv-card-compact" style="margin-bottom:12px">
+          <div class="card-head inv-head-compact">
+            <h3 class="card-title">${isTr ? "Kanal Bağlantılı Stok Hareketi" : "Channel-Linked Stock Movement"}</h3>
+            <span class="approval-meta">${isTr ? "Web, Pazaryeri ve CRM tahsisleri otomatik eşitlenir" : "Website, Marketplace & CRM allocations sync automatically"}</span>
           </div>
-          <div class="team-assign-grid">
+          <div class="inv-move-bar">
             <label>SKU *
               <select id="mvSku">
-                ${items.map((it) => `<option value="${esc(it.sku)}">${esc(it.sku)} — ${esc(it.name)} (${isTr ? "Mevcut" : "On hand"}: ${it.quantity})</option>`).join("") || `<option value="">${isTr ? "Önce bir SKU ekleyin" : "Add an SKU first"}</option>`}
+                ${items.map((it) => `<option value="${esc(it.sku)}">${esc(it.sku)} — ${esc(it.name)} (${it.quantity})</option>`).join("") || `<option value="">${isTr ? "Önce bir SKU ekleyin" : "Add an SKU first"}</option>`}
               </select>
             </label>
-            <label>${isTr ? "Satış Kanalı" : "Sales Channel"}
+            <label>${isTr ? "Kanal" : "Channel"}
               <select id="mvChannel">
-                <option value="direct">${isTr ? "Doğrudan Satış / CRM" : "B2B Direct / CRM"}</option>
-                ${channels.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)} (${esc(c.channel_type)})</option>`).join("")}
+                <option value="direct">${isTr ? "Doğrudan / CRM" : "Direct / CRM"}</option>
+                ${channels.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("")}
               </select>
             </label>
-            <label>${isTr ? "Hareket Türü" : "Movement Type"}
+            <label>${isTr ? "Tür" : "Type"}
               <select id="mvType">
-                <option value="SALE">${isTr ? "Satış / Stok Düş" : "Sale / Deduct Stock"}</option>
-                <option value="WEBSITE_ORDER">${isTr ? "Web Sitesi Siparişi" : "Website Checkout Order"}</option>
-                <option value="TRENDYOL_ORDER">${isTr ? "Pazaryeri Siparişi" : "Marketplace Order"}</option>
-                <option value="RESTOCK">${isTr ? "Stok Girişi / Mal Kabul" : "Restock / Purchase Receipt"}</option>
-                <option value="RETURN">${isTr ? "Müşteri İadesi" : "Customer Return"}</option>
+                <option value="SALE">${isTr ? "Satış / Düş" : "Sale / Deduct"}</option>
+                <option value="WEBSITE_ORDER">${isTr ? "Web Siparişi" : "Web Order"}</option>
+                <option value="TRENDYOL_ORDER">${isTr ? "Pazaryeri" : "Marketplace"}</option>
+                <option value="RESTOCK">${isTr ? "Stok Girişi" : "Restock"}</option>
+                <option value="RETURN">${isTr ? "İade" : "Return"}</option>
               </select>
             </label>
-            <label>${isTr ? "Adet & Sipariş No" : "Quantity & Order Ref"}
-              <div class="toolbar-row">
-                <input id="mvQty" type="number" min="1" value="1" style="width:85px" />
-                <input id="mvRef" type="text" placeholder="ORD-1024" style="flex:1;min-width:90px" />
-                <button id="mvApplyBtn" class="btn btn-teal btn-sm" type="button" ${items.length ? "" : "disabled"} data-tip="${isTr ? "Stok hareketini kaydeder ve tüm bağlı kanalları eşitler." : "Record stock movement and recalculate channel allocations."}">${isTr ? "Uygula" : "Apply"}</button>
-              </div>
+            <label>${isTr ? "Adet" : "Qty"}
+              <input id="mvQty" type="number" min="1" value="1" />
             </label>
+            <label>${isTr ? "Sipariş No" : "Ref"}
+              <input id="mvRef" type="text" placeholder="ORD-1024" />
+            </label>
+            <button id="mvApplyBtn" class="btn btn-primary btn-sm inv-move-submit" type="button" ${items.length ? "" : "disabled"} data-tip="${isTr ? "Stok hareketini kaydeder ve tüm bağlı kanalları eşitler." : "Record stock movement and recalculate channel allocations."}">${isTr ? "Uygula" : "Apply"}</button>
           </div>
         </div>
 
-        <div class="grid-2" style="margin-bottom:14px">
-          <div class="card">
-            <div class="card-head"><h3 class="card-title">${isTr ? "SKU Ekle / Güncelle" : "Add / Update SKU"}</h3></div>
-            <div class="form-grid">
-              <label>${isTr ? "SKU Kodu *" : "SKU Code *"}<input id="invSku" type="text" placeholder="${isTr ? "ör. FX-PANEL-01" : "e.g. FX-PANEL-01"}" /></label>
-              <label>${isTr ? "Barkod / EAN (Pazaryeri & Logo)" : "Barcode / EAN (Marketplace & Logo)"}<input id="invBarcode" type="text" placeholder="8690001000012" /></label>
-              <label>${isTr ? "Ürün / Hizmet Adı *" : "Product Name *"}<input id="invName" type="text" placeholder="${isTr ? "Akustik Alüminyum Panel 120cm" : "Acoustic Aluminum Panel 120cm"}" /></label>
-              <label>${isTr ? "Kategori / Logo Grup Kodu" : "Category / Logo STGRPCODE"}<input id="invCat" type="text" value="${isTr ? "Genel" : "General"}" /></label>
+        <div class="inv-split-grid" style="margin-bottom:12px">
+          <div class="card inv-card-compact">
+            <div class="card-head inv-head-compact"><h3 class="card-title">${isTr ? "SKU Ekle / Güncelle" : "Add / Update SKU"}</h3></div>
+            <div class="inv-form-grid">
+              <label>${isTr ? "SKU Kodu *" : "SKU Code *"}<input id="invSku" type="text" placeholder="${isTr ? "FX-PANEL-01" : "FX-PANEL-01"}" /></label>
+              <label>${isTr ? "Barkod / EAN" : "Barcode / EAN"}<input id="invBarcode" type="text" placeholder="8690001000012" /></label>
+              <label class="inv-col-span2">${isTr ? "Ürün / Hizmet Adı *" : "Product Name *"}<input id="invName" type="text" placeholder="${isTr ? "Akustik Alüminyum Panel 120cm" : "Acoustic Aluminum Panel 120cm"}" /></label>
+              <label>${isTr ? "Kategori / Grup" : "Category"}<input id="invCat" type="text" value="${isTr ? "Genel" : "General"}" /></label>
               <label>${isTr ? "Depo" : "Warehouse"}<input id="invWh" type="text" value="${isTr ? "Ana Depo" : "Main Warehouse"}" /></label>
-              <label>${isTr ? "Ana Stok Adedi" : "Master Quantity"}<input id="invQty" type="number" min="0" value="25" /></label>
+              <label>${isTr ? "Ana Stok" : "Master Qty"}<input id="invQty" type="number" min="0" value="25" /></label>
               <label>${isTr ? "Satış Fiyatı" : "Sale Price"}<input id="invPrice" type="number" min="0" step="0.01" value="149.00" /></label>
-              <label>${isTr ? "Kritik Stok Eşiği" : "Min Alert Threshold"}<input id="invMin" type="number" min="0" value="5" /></label>
+              <label>${isTr ? "Kritik Eşik" : "Min Alert"}<input id="invMin" type="number" min="0" value="5" /></label>
               ${cfields
                 .map(
                   (f) => `<label>${esc(f.label)}<input class="inv-custom-inp" data-ckey="${esc(f.key)}" type="${f.type === "number" ? "number" : "text"}" placeholder="${isTr ? "Özel değer" : "Custom value"}" /></label>`
                 )
                 .join("")}
             </div>
-            <button id="invSaveBtn" class="btn btn-primary" type="button">${isTr ? "Ürünü Kaydet & Kanalları Eşitle" : "Save Product & Sync Channels"}</button>
+            <div class="inv-card-foot">
+              <button id="invSaveBtn" class="btn btn-primary btn-sm" type="button">${isTr ? "Ürünü Kaydet & Eşitle" : "Save & Sync"}</button>
+            </div>
           </div>
 
-          <div class="card">
-            <div class="card-head">
-              <h3 class="card-title">${isTr ? "Özel Ürün Alanlarını Yapılandır" : "Customize Product Attributes"}</h3>
+          <div class="card inv-card-compact">
+            <div class="card-head inv-head-compact">
+              <h3 class="card-title">${isTr ? "Özel Ürün Alanları" : "Custom Attributes"}</h3>
               <button id="cfSaveBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Şemayı Kaydet" : "Save Schema"}</button>
             </div>
-            <p class="approval-meta" style="margin-bottom:10px">${isTr ? "İşletmenize özel stok özellikleri (ölçü, malzeme, renk, seri kodu) tanımlayın." : "Define custom inventory attributes (size, material, color, serial spec) matching your ERP workflow."}</p>
-            <div id="cfRows">
+            <p class="approval-meta" style="margin:0 0 8px">${isTr ? "Ölçü, malzeme, renk veya seri kodu gibi ek sütunlar tanımlayın." : "Define custom specs like size, finish, or serial code."}</p>
+            <div id="cfRows" class="inv-cf-list">
               ${cfields
                 .map(
-                  (f, idx) => `<div class="toolbar-row" style="margin-bottom:6px">
-                    <input class="cf-label" data-idx="${idx}" type="text" value="${esc(f.label)}" placeholder="${isTr ? "Özellik Adı" : "Attribute Label"}" style="flex:1" />
+                  (f, idx) => `<div class="inv-cf-row">
+                    <input class="cf-label" data-idx="${idx}" type="text" value="${esc(f.label)}" placeholder="${isTr ? "Özellik Adı" : "Attribute Label"}" />
                     <select class="cf-type" data-idx="${idx}">
                       <option value="text" ${f.type === "text" ? "selected" : ""}>${isTr ? "Metin" : "Text"}</option>
                       <option value="number" ${f.type === "number" ? "selected" : ""}>${isTr ? "Sayı" : "Number"}</option>
@@ -3183,10 +3185,10 @@
                 )
                 .join("")}
             </div>
-            <div class="toolbar-row" style="margin-top:8px">
-              <input id="cfNewLabel" type="text" placeholder="${isTr ? "Yeni özellik (ör. Renk / Kaplama)" : "New attribute (e.g. Color Finish)"}" style="flex:1" />
+            <div class="inv-cf-add">
+              <input id="cfNewLabel" type="text" placeholder="${isTr ? "Yeni özellik (ör. Renk)" : "New field (e.g. Color)"}" />
               <select id="cfNewType"><option value="text">${isTr ? "Metin" : "Text"}</option><option value="number">${isTr ? "Sayı" : "Number"}</option></select>
-              <button id="cfAddBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "+ Alan Ekle" : "+ Add Field"}</button>
+              <button id="cfAddBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "+ Ekle" : "+ Add"}</button>
             </div>
           </div>
         </div>
@@ -3264,7 +3266,9 @@
               <label>${isTr ? "API Anahtarı (Yerel Kasada)" : "API Key / Token (Local Vault)"}<input id="chApiKey" type="password" placeholder="${isTr ? "İsteğe bağlı API anahtarı" : "Optional API Key"}" /></label>
               <label>${isTr ? "API Gizli Anahtar (Secret)" : "API Secret (Local Vault)"}<input id="chApiSecret" type="password" placeholder="${isTr ? "İsteğe bağlı API Secret" : "Optional API Secret"}" /></label>
             </div>
-            <button id="chAddBtn" class="btn btn-primary" type="button">${isTr ? "Kanalı Kaydet & Bağla" : "Save & Link Channel"}</button>
+            <div class="inv-card-foot">
+              <button id="chAddBtn" class="btn btn-primary btn-sm" type="button">${isTr ? "Kanalı Kaydet & Bağla" : "Save & Link Channel"}</button>
+            </div>
           </div>
 
           <div class="card">

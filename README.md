@@ -5,7 +5,7 @@
 <h3 align="center">Plan it, track it, grow. One local workspace to run your business.</h3>
 
 <p align="center">
-  <strong>Beta / Trial Open-Source Release (v6.6.0)</strong> &middot; Local-first CRM, micro-ERP, inventory sync, shift tracking, outreach, and SEO workstation.<br />
+  <strong>Beta / Trial Open-Source Release (v6.6.1)</strong> &middot; Local-first CRM, micro-ERP, inventory sync, shift tracking, outreach, and SEO workstation.<br />
   <a href="https://github.com/EmirhanYAZICI/Findix365/releases/latest/download/Findix365.exe"><strong>Download Windows EXE</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/EmirhanYAZICI/Findix365/releases/latest">Release Notes</a>
@@ -22,7 +22,7 @@
 > **Trial / Beta Notice:** Findix365 is an actively evolving trial release built in the open. Core CRM, discovery, quoting, stock sync, mail, SEO, and shift-tracking workflows run locally today, and many enterprise modules are still maturing. Feedback, bug reports, and pull requests from the open-source community are genuinely welcome to help shape what comes next.
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-dark.png" alt="Findix365 Analytics Dashboard (Dark Mode)" width="100%" />
+  <img src="docs/screenshots/dashboard-light.png" alt="Findix365 Analytics Dashboard (Light Mode)" width="100%" />
 </p>
 
 ---
@@ -66,9 +66,9 @@ Get-FileHash .\Findix365.exe -Algorithm SHA256
 
 Screenshots use anonymized demo data (`Company One` / `acmesystems.io`) captured directly from the compiled Windows executable.
 
-**Analytics Dashboard (Light)**
+**Analytics Dashboard (Dark)**
 
-![Analytics Dashboard Light](docs/screenshots/dashboard-light.png)
+![Analytics Dashboard Dark](docs/screenshots/dashboard-dark.png)
 
 **CRM Kanban Pipeline & Multi-Format Exports**
 
