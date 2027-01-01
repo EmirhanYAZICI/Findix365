@@ -698,6 +698,15 @@ class Findix24Server:
                         self._send_json(200, {"leads": server_ref.db.search_leads_fts(q_str)}, start_t=t0)
                     elif path == "/api/db/backups":
                         self._send_json(200, {"backups": server_ref.db.list_rolling_backups()}, start_t=t0)
+                    elif path == "/api/worktime/me":
+                        uname = (signed_user or {}).get("username") or "operator"
+                        self._send_json(200, server_ref.db.get_my_worktime(uname), start_t=t0)
+                    elif path == "/api/worktime/admin":
+                        if auth_info["auth_required"] and (not signed_user or signed_user.get("role") != "admin"):
+                            self._send_json(403, {"error": "Admin privileges required."}, start_t=t0)
+                        else:
+                            dkey = (query.get("date", [""])[0] or "").strip()
+                            self._send_json(200, server_ref.db.get_admin_worktime_overview(dkey), start_t=t0)
                     elif path == "/api/assistant/state":
                         self._send_json(
                             200,
@@ -4429,6 +4438,30 @@ class Findix24Server:
                 if not pid or not delete_keyword_plan(self.db, pid):
                     return 404, {"ok": False, "error": "Keyword plan not found."}
                 return 200, {"ok": True, "plans": list_keyword_plans(self.db, limit=30)}
+
+        # --- Employee Shift & Break Tracking (/api/worktime/*) ---
+        if path.startswith("/api/worktime/"):
+            uname = (current_user or {}).get("username") or (body.get("username") or "operator").strip() or "operator"
+            dname = (current_user or {}).get("display_name") or (body.get("display_name") or uname).strip()
+            if path == "/api/worktime/start":
+                t_min = app_config._safe_int(body.get("target_minutes"), 480)
+                sess = self.db.start_work_session(uname, display_name=dname, target_minutes=t_min, notes=str(body.get("notes") or ""))
+                return 200, {"ok": True, "session": sess, "state": self.db.get_my_worktime(uname)}
+            if path == "/api/worktime/break/start":
+                sess = self.db.start_work_break(uname, reason=str(body.get("reason") or ""))
+                if not sess:
+                    return 400, {"ok": False, "error": "Start a work shift before taking a break."}
+                return 200, {"ok": True, "session": sess, "state": self.db.get_my_worktime(uname)}
+            if path == "/api/worktime/break/end":
+                sess = self.db.end_work_break(uname)
+                if not sess:
+                    return 400, {"ok": False, "error": "No active break or shift found."}
+                return 200, {"ok": True, "session": sess, "state": self.db.get_my_worktime(uname)}
+            if path == "/api/worktime/end":
+                sess = self.db.end_work_session(uname, notes=str(body.get("notes") or ""))
+                if not sess:
+                    return 400, {"ok": False, "error": "No active work shift to finish."}
+                return 200, {"ok": True, "session": sess, "state": self.db.get_my_worktime(uname)}
 
         return 404, {"error": f"Unknown POST endpoint: {path}"}
 

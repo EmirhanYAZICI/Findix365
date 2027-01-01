@@ -5,10 +5,12 @@
 <h3 align="center">Plan it, track it, grow. One local workspace to run your business.</h3>
 
 <p align="center">
-  Free and open-source local-first CRM, micro-ERP, inventory sync, outreach, and SEO workstation for small businesses.<br />
+  <strong>Beta / Trial Open-Source Release (v6.6.0)</strong> &middot; Local-first CRM, micro-ERP, inventory sync, shift tracking, outreach, and SEO workstation.<br />
   <a href="https://github.com/EmirhanYAZICI/Findix365/releases/latest/download/Findix365.exe"><strong>Download Windows EXE</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/EmirhanYAZICI/Findix365/releases/latest">Release Notes</a>
+  &nbsp;&middot;&nbsp;
+  <a href="docs/ARCHITECTURE_REPORT.md">Architecture Report</a>
   &nbsp;&middot;&nbsp;
   <a href="#open-source-roadmap--help-wanted">Roadmap &amp; Help Wanted</a>
   &nbsp;&middot;&nbsp;
@@ -16,6 +18,8 @@
   &nbsp;&middot;&nbsp;
   <a href="LICENSE">MIT License</a>
 </p>
+
+> **Trial / Beta Notice:** Findix365 is an actively evolving trial release built in the open. Core CRM, discovery, quoting, stock sync, mail, SEO, and shift-tracking workflows run locally today, and many enterprise modules are still maturing. Feedback, bug reports, and pull requests from the open-source community are genuinely welcome to help shape what comes next.
 
 <p align="center">
   <img src="docs/screenshots/dashboard-dark.png" alt="Findix365 Analytics Dashboard (Dark Mode)" width="100%" />
@@ -47,7 +51,8 @@ Get-FileHash .\Findix365.exe -Algorithm SHA256
 
 ## What Works Today
 
-- **CRM & Lead Discovery:** Kanban pipeline (7 stages), sortable list, full-text search (SQLite FTS5), lead scoring, bulk actions, CSV/XLSX/JSON/vCard exports, validated dry-run CSV/JSON imports, and keyless global business discovery via OpenStreetMap Overpass & Nominatim with **diacritic-insensitive niche keyword search**, concatenated query/city splitting, **linked live mini map** (including Google Maps mode quick-launch), **clickable phone (`tel:`), email (`mailto:`), and website links**, and **one-click row/number selection for grouping**.
+- **CRM & Lead Discovery (50/50 Split + Full-Width Table):** Balanced 50/50 query panel and live linked mini map above a full-width action table with **clickable phone (`tel:`), email (`mailto:`), and website links**, row-number selection & grouping (`POST /api/leads/bulk-group`), one-click **Save to CRM**, **Open in Mail Studio**, and **Send to Mail Funnel Queue**. Powered by cached, multi-mirror OpenStreetMap Overpass Pro (8 workers, root-domain enrichment dedup, diacritic-insensitive niche keyword regex, concatenated city splitting, and Nominatim supplement).
+- **Employee Shift & Break Tracking:** Click the topbar shift pill to start 4h / 6h / 8h / custom shifts, log breaks with start/end timestamps and reasons, view live remaining time, and end the day with net totals stored in SQLite. Admins monitor the whole team live from **Admin Team View** or **Settings -> Team & Security**.
 - **Per-Section Interactive Tours:** Contextual bubble walkthroughs with real TR/EN usage examples on every module (open `?` -> **Interactive Bubble Tour** or click any numbered guide step directly).
 - **Quotes & Core ERP Suite:** Sequential multi-currency proforma PDF quotes (`TRY`/`USD`/`EUR`, VAT/discount math, auto-promote to `Won`), plus six core modules: Accounts & Vendors, Purchase Orders (atomic stock receipt), Invoices, Cashbook, HR & basic payroll ledger, and Work Orders.
 - **Customizable Inventory & Channel Sync:** Custom SKU fields, immutable stock movement log, Logo ERP XML/CSV/REST bridge, inbound checkout webhook, and dry-run/live connectors for Trendyol, Hepsiburada, N11, Shopier, and WooCommerce.
@@ -127,9 +132,17 @@ If you want to help with any item above, open an issue or review [CONTRIBUTING.m
 
 ---
 
-## Local Database Design
+## Local Database & Backend Architecture Analysis
 
-Findix365 uses **SQLite 3 in WAL mode with FTS5 full-text search**, versioned migrations, `BEGIN IMMEDIATE` write guards, and verified hot backups. That gives small businesses a zero-daemon single-file database that runs straight out of a portable EXE. A PostgreSQL adapter is listed on the roadmap for larger concurrent teams.
+Findix365 currently runs as a single-process Python workstation backed by **SQLite 3 in WAL mode with FTS5 full-text search**, versioned migrations, `BEGIN IMMEDIATE` write guards, and verified hot backups. It requires zero external daemons and keeps memory light (~50–65 MB idle).
+
+To grow beyond small local teams (1–8 operators on one machine), the backend architecture needs clear next steps:
+1. **Modular Domain Routers & Typed Schemas:** Split `src/web/server.py` into focused routers with schema validation and OpenAPI docs (FastAPI/ASGI ready).
+2. **Durable Job Queue & SSE Real-Time Events:** Persist scrape jobs and mail campaigns in resumable tables and push live updates via Server-Sent Events instead of REST polling.
+3. **Optional PostgreSQL Repository Mode:** Keep SQLite as the zero-config default while enabling PostgreSQL + background workers for multi-branch deployments.
+4. **Shift/Break Exports & Audit Reporting:** Add CSV/XLSX payroll export and monthly summaries on top of `work_sessions` and `work_breaks`.
+
+Read the full technical breakdown in [docs/ARCHITECTURE_REPORT.md](docs/ARCHITECTURE_REPORT.md).
 
 ## Running From Source & Testing
 

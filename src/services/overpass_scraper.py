@@ -5,6 +5,7 @@ from __future__ import annotations
 import concurrent.futures
 import re
 import threading
+import time
 import urllib.parse
 from html import unescape
 
@@ -196,6 +197,29 @@ _CC_BY_COUNTRY = {
 }
 
 _city_bbox_cache: dict[str, tuple[float, float, float, float]] = {}
+_overpass_ql_cache: dict[str, tuple[float, list[dict]]] = {}
+_overpass_cache_lock = threading.Lock()
+_OVERPASS_CACHE_TTL_SEC = 600.0
+_OVERPASS_CACHE_MAX = 64
+
+
+def _cache_get_overpass(key: str) -> list[dict] | None:
+    now = time.monotonic()
+    with _overpass_cache_lock:
+        hit = _overpass_ql_cache.get(key)
+        if hit and (now - hit[0]) < _OVERPASS_CACHE_TTL_SEC:
+            return list(hit[1])
+        if hit:
+            _overpass_ql_cache.pop(key, None)
+    return None
+
+
+def _cache_set_overpass(key: str, elements: list[dict]) -> None:
+    with _overpass_cache_lock:
+        if len(_overpass_ql_cache) >= _OVERPASS_CACHE_MAX:
+            oldest = min(_overpass_ql_cache.items(), key=lambda kv: kv[1][0])[0]
+            _overpass_ql_cache.pop(oldest, None)
+        _overpass_ql_cache[key] = (time.monotonic(), list(elements))
 
 
 def _tr_lower(text: str) -> str:
@@ -436,18 +460,25 @@ def _geocode_city_bbox(city_hint: str, country_code: str = "") -> tuple[float, f
 class OverpassScraper:
     """Fast keyless OpenStreetMap Overpass POI engine with parallel website contact enrichment."""
 
-    def __init__(self, headless: bool = True, max_workers: int = 6):
+    def __init__(self, headless: bool = True, max_workers: int = 8):
         self._stop = threading.Event()
-        self.max_workers = max(2, min(int(max_workers or 6), 10))
+        self.max_workers = max(2, min(int(max_workers or 8), 10))
         self._items_by_id: dict[str, dict] = {}
         self._enriched_cache: dict[str, dict] = {}
+        self._domain_enrich_cache: dict[str, dict] = {}
+        self._domain_lock = threading.Lock()
+        self._session = requests.Session()
+        self._session.headers.update({"User-Agent": "Findix365-OverpassPro/2.0"})
         self.query_by_id: dict[str, str] = {}
 
     def stop(self) -> None:
         self._stop.set()
 
     def close(self) -> None:
-        pass
+        try:
+            self._session.close()
+        except Exception:
+            pass
 
     def _build_ql(
         self,
@@ -563,19 +594,38 @@ class OverpassScraper:
 
             cb(f"Overpass Pro {idx+1}/{len(queries)}: '{kw_part or query}' / {city_hint or 'genel'} ({quota} hedef)...", "blue")
             ql = self._build_ql(tags, bbox, quota, keyword=kw_part)
+            cache_k = f"{sc}:{ql}"
+            cached_els = _cache_get_overpass(cache_k)
             elements: list[dict] = []
-            for ep in OVERPASS_ENDPOINTS:
-                if self._stop.is_set():
-                    break
-                try:
-                    resp = requests.post(ep, data={"data": ql}, headers={"User-Agent": "Findix365-OverpassPro/1.0"}, timeout=22)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        elements = data.get("elements") or []
+            if cached_els is not None:
+                elements = cached_els
+                cb(f"Önbellekten anlık yüklendi: {len(elements)} aday.", "blue")
+            else:
+                for ep in OVERPASS_ENDPOINTS:
+                    if self._stop.is_set():
                         break
-                    logger.warning("Overpass mirror %s HTTP %s", ep, resp.status_code)
-                except Exception as exc:
-                    logger.warning("Overpass mirror %s error: %s", ep, exc)
+                    for attempt in range(2):
+                        try:
+                            resp = self._session.post(
+                                ep,
+                                data={"data": ql},
+                                timeout=(5, 18),
+                            )
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                elements = data.get("elements") or []
+                                _cache_set_overpass(cache_k, elements)
+                                break
+                            if resp.status_code in (429, 502, 503, 504) and attempt == 0:
+                                self._stop.wait(timeout=1.0)
+                                continue
+                            logger.warning("Overpass mirror %s HTTP %s", ep, resp.status_code)
+                            break
+                        except Exception as exc:
+                            logger.warning("Overpass mirror %s error: %s", ep, exc)
+                            break
+                    if elements:
+                        break
 
             # Supplement niche queries with Nominatim if Overpass returned fewer hits than quota
             if len(elements) < quota and kw_part and not _is_generic_query(kw_part) and not self._stop.is_set():
@@ -649,7 +699,13 @@ class OverpassScraper:
         safe = normalize_and_validate_url(raw_url)
         if not safe:
             return out
-        fetched = fetch_html_limited(safe, timeout=6, max_bytes=450_000)
+        dom_key = (urllib.parse.urlparse(safe).hostname or "").lower().removeprefix("www.")
+        if dom_key:
+            with self._domain_lock:
+                prev = self._domain_enrich_cache.get(dom_key)
+                if prev is not None:
+                    return dict(prev)
+        fetched = fetch_html_limited(safe, timeout=5, max_bytes=400_000)
         html_body = getattr(fetched, "text", str(fetched or ""))
         if not html_body:
             return out
@@ -668,13 +724,16 @@ class OverpassScraper:
             parsed = urllib.parse.urlparse(getattr(fetched, "url", "") or safe)
             root = f"{parsed.scheme}://{parsed.netloc}"
             for path in ("/iletisim", "/contact"):
-                sub = fetch_html_limited(root + path, timeout=5, max_bytes=320_000)
+                sub = fetch_html_limited(root + path, timeout=4, max_bytes=280_000)
                 sub_body = getattr(sub, "text", str(sub or ""))
                 if sub_body:
                     em2 = _pick_best_email(sub_body)
                     if em2 != "Not found":
                         out["email"] = em2
                         break
+        if dom_key:
+            with self._domain_lock:
+                self._domain_enrich_cache[dom_key] = dict(out)
         return out
 
     def fetch_place_details(self, osm_id: str) -> dict:
