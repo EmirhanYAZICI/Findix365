@@ -2054,6 +2054,24 @@ class Findix24Server:
                         self._scrape_state["progress"] = idx
                         self._scrape_state["items"] = list(collected)
                         self._scrape_state["status"] = f"Processed {idx}/{len(targets)}: {item['business_name']}"
+                    if item.get("lat") is not None and item.get("lng") is not None:
+                        map_server.set_scrape_points(
+                            [
+                                {
+                                    "name": it["business_name"],
+                                    "lat": it["lat"],
+                                    "lng": it["lng"],
+                                    "address": it["address"],
+                                    "phone": it["phone"],
+                                    "email": it["email"],
+                                    "rating": it["rating"],
+                                    "score": it["score"],
+                                    "stage": "New",
+                                }
+                                for it in collected
+                                if it.get("lat") is not None and it.get("lng") is not None
+                            ]
+                        )
 
                 map_server.set_scrape_points(
                     [

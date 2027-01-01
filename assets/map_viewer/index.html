@@ -625,6 +625,48 @@
     .mini-chip.active { background: var(--btn-grad) !important; border: 0 !important; color: #ffffff !important; }
     body.embed-mode .stats-strip { padding: 10px; }
     body.embed-mode .stat-val { font-size: 14px; }
+
+    /* Compact linked mini map for B2B Lead Discovery */
+    body.mini-mode .topbar,
+    body.mini-mode .sidebar,
+    body.mini-mode .compare-tray {
+      display: none !important;
+    }
+    body.mini-mode .workspace,
+    body.mini-mode .map-stage,
+    body.mini-mode #map {
+      width: 100% !important;
+      height: 100% !important;
+    }
+    html[data-theme="dark"] body.mini-mode {
+      background: #0e1117;
+    }
+    .mini-hud {
+      display: none;
+    }
+    body.mini-mode .mini-hud {
+      position: absolute;
+      left: 8px;
+      top: 8px;
+      bottom: auto;
+      z-index: 12;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.92);
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      pointer-events: none;
+    }
+    html[data-theme="dark"] body.mini-mode .mini-hud {
+      background: rgba(20, 25, 35, 0.92);
+      color: #e8edf5;
+      border-color: rgba(255, 255, 255, 0.14);
+    }
   </style>
 </head>
 <body>
@@ -733,6 +775,7 @@
         <button id="compareClearBtn" type="button" style="padding:4px 8px;font-size:11.5px">Temizle</button>
       </div>
       <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
+      <div class="mini-hud" id="miniHud">0 pin</div>
     </section>
   </main>
 
@@ -741,6 +784,10 @@
     const qs = new URLSearchParams(window.location.search);
     if (qs.get("embed") === "1") {
       document.body.classList.add("embed-mode");
+    }
+    const isMiniMode = qs.get("mini") === "1";
+    if (isMiniMode) {
+      document.body.classList.add("mini-mode");
     }
     const lang = qs.get("lang") === "en" ? "en" : "tr";
     const initTheme = qs.get("theme") === "dark" ? "dark" : "light";
@@ -961,16 +1008,24 @@
       throw new Error("MapLibre GL JS unavailable");
     }
 
+    const initLat = Number(qs.get("lat"));
+    const initLng = Number(qs.get("lng"));
+    const initZoom = Number(qs.get("zoom"));
+    const hasInitCenter = Number.isFinite(initLat) && Number.isFinite(initLng) && Math.abs(initLat) <= 90 && Math.abs(initLng) <= 180;
     const map = new maplibregl.Map({
       container: "map",
       style: STYLES[activeStyle],
-      center: [28.9784, 41.0082],
-      zoom: 10,
-      pitch: activeView === "3d" ? 55 : 22,
+      center: hasInitCenter ? [initLng, initLat] : [28.9784, 41.0082],
+      zoom: Number.isFinite(initZoom) && initZoom >= 1 && initZoom <= 18 ? initZoom : 10,
+      pitch: isMiniMode ? 0 : (activeView === "3d" ? 55 : 22),
       bearing: 0,
-      antialias: true
+      antialias: !isMiniMode
     });
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+    if (!isMiniMode) {
+      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+    } else {
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false, visualizePitch: false }), "bottom-right");
+    }
 
     function buildPopupNode(props) {
       const wrap = document.createElement("div");
@@ -1469,13 +1524,25 @@
     map.on("load", () => {
       ensureLayers();
       startPulseLoop();
-      syncState(true);
-      setInterval(() => syncState(false), 3000);
+      if (!isMiniMode) {
+        syncState(true);
+        setInterval(() => syncState(false), 3000);
+      } else {
+        const hud = document.getElementById("miniHud");
+        if (hud) hud.textContent = lang === "tr" ? "0 canlı pin" : "0 live pins";
+        if (pendingMiniCenter) {
+          updatePulseTarget(pendingMiniCenter.lng, pendingMiniCenter.lat);
+          map.jumpTo({ center: [pendingMiniCenter.lng, pendingMiniCenter.lat], zoom: Math.max(2, Math.min(16, pendingMiniCenter.zoom)) });
+          if (hud && pendingMiniCenter.label) hud.textContent = pendingMiniCenter.label;
+        }
+        if (pendingMiniItems) applyMiniItems(pendingMiniItems);
+      }
     });
 
     map.on("style.load", () => {
       ensureLayers();
       updateRadiusOverlay();
+      if (isMiniMode && pendingMiniItems) applyMiniItems(pendingMiniItems);
     });
 
     map.on("error", () => {
@@ -1559,6 +1626,55 @@
       map.setStyle(STYLES[activeStyle]);
     });
 
+    let pendingMiniItems = null;
+    let pendingMiniCenter = null;
+
+    function applyMiniItems(items) {
+      pendingMiniItems = Array.isArray(items) ? items : [];
+      if (!map.getSource("leads")) return;
+      const list = pendingMiniItems;
+      const features = [];
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i] || {};
+        const lat = Number(it.lat);
+        const lng = Number(it.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        if (Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+        const sc = Number(it.score || 0);
+        features.push({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [lng, lat] },
+          properties: {
+            name: String(it.business_name || it.name || T.business_fallback),
+            stage: String(it.stage || "New"),
+            score: sc,
+            hot: sc >= 70,
+            email: String(it.email || ""),
+            phone: String(it.phone || ""),
+            address: String(it.address || ""),
+            website: String(it.website || ""),
+            source: "scrape"
+          }
+        });
+      }
+      const fc = { type: "FeatureCollection", features };
+      if (map.getSource("leads")) map.getSource("leads").setData(fc);
+      if (map.getSource("leads-raw")) map.getSource("leads-raw").setData(fc);
+      const hud = document.getElementById("miniHud");
+      if (hud) {
+        hud.textContent = lang === "tr" ? `${features.length} canlı pin` : `${features.length} live pins`;
+      }
+      if (features.length > 0) {
+        const b = new maplibregl.LngLatBounds();
+        features.forEach((f) => b.extend(f.geometry.coordinates));
+        if (features.length === 1) {
+          map.flyTo({ center: features[0].geometry.coordinates, zoom: 13.5, duration: reducedMotion ? 0 : 400 });
+        } else {
+          map.fitBounds(b, { padding: 34, maxZoom: 13.8, duration: reducedMotion ? 0 : 450 });
+        }
+      }
+    }
+
     window.addEventListener("message", (ev) => {
       if (ev.origin !== window.location.origin) return;
       if (ev.data && ev.data.type === "findix-theme") {
@@ -1572,6 +1688,21 @@
             map.setStyle(STYLES[desiredStyle]);
           }
         }
+      } else if (ev.data && ev.data.type === "fx-mini-center") {
+        const lat = Number(ev.data.lat);
+        const lng = Number(ev.data.lng);
+        const zoom = Number(ev.data.zoom || 10.6);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          pendingMiniCenter = { lat, lng, zoom, label: ev.data.label ? String(ev.data.label) : "" };
+          if (map.getSource("pulse-point")) updatePulseTarget(lng, lat);
+          map.flyTo({ center: [lng, lat], zoom: Math.max(2, Math.min(16, zoom)), duration: reducedMotion ? 0 : 450 });
+          const hud = document.getElementById("miniHud");
+          if (hud && pendingMiniCenter.label) {
+            hud.textContent = pendingMiniCenter.label;
+          }
+        }
+      } else if (ev.data && ev.data.type === "fx-mini-pins") {
+        applyMiniItems(ev.data.items);
       }
     });
 
