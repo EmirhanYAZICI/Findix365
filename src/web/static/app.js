@@ -4731,7 +4731,15 @@
   }
 
   function _buildGscAreaChartSvg(dates, isTr, isDark) {
-    if (!dates || !dates.length) return `<div class="empty-box">${isTr ? "Zaman serisi grafiği için 'Dates.csv' içe aktarın veya GSC API bağlantısı ile veri çekin." : "Import Dates.csv or fetch via GSC API to plot clicks & impressions over time."}</div>`;
+    if (!dates || !dates.length) {
+      return `<div class="gsc-empty-state">
+        <div class="gsc-empty-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        </div>
+        <div class="gsc-empty-title">${isTr ? "Henüz Zaman Serisi Verisi Yok" : "No Time-Series Data Yet"}</div>
+        <div class="gsc-empty-sub">${isTr ? "Yukarıdan Service Account JSON / OAuth ile 'API'den Verileri Çek' butonuna basın veya Search Console'dan indirdiğiniz 'Dates.csv' / 'Tarih.csv' dosyasını yükleyin." : "Click 'Fetch Live Data' above using Service Account JSON / OAuth, or import a 'Dates.csv' export from Google Search Console."}</div>
+      </div>`;
+    }
     const W = 720, H = 220, padL = 44, padR = 44, padT = 16, padB = 30;
     const pW = W - padL - padR, pH = H - padT - padB;
     const maxClicks = Math.max(1, ...dates.map((d) => Number(d.clicks || 0)));
@@ -4840,34 +4848,56 @@
     const shownRows = qFilt ? activeRows.filter((r) => String(r.key || "").toLowerCase().includes(qFilt)) : activeRows;
 
     const gMode = state.gscAuthMode || cfg.auth_mode || "service_account";
+    const isConnected = Boolean(cfg.has_service_account || cfg.has_refresh_token || cfg.has_token || (sm.row_count && sm.row_count > 0));
+    const statusText = cfg.has_service_account
+      ? (isTr ? `Service Account Hazır (${cfg.service_account_email})` : `Service Account Ready (${cfg.service_account_email})`)
+      : cfg.has_refresh_token
+        ? (isTr ? "OAuth Refresh Kayıtlı" : "OAuth Refresh Saved")
+        : (sm.row_count > 0 ? (isTr ? `${sm.row_count} Satır Aktif` : `${sm.row_count} Rows Loaded`) : (isTr ? "Bağlantı Bekleniyor" : "Awaiting Setup"));
 
     root.innerHTML = `
-      <div class="card" style="margin-bottom:14px">
-        <div class="card-head" style="flex-wrap:wrap;gap:8px">
+      <div class="card gsc-main-card" style="margin-bottom:16px">
+        <div class="card-head gsc-head-bar">
           <div>
-            <h3 class="card-title">${isTr ? "Google Search Console Bağlantısı & Veri Aktarımı" : "Google Search Console Connection & Import"}</h3>
-            <p class="status-note" style="margin-top:2px">${isTr ? "Google resmi ücretsiz Search Console API'sini kalıcı Service Account JSON, OAuth 2.0 Refresh Token veya Bearer Token ile bağlayın ya da Search Console CSV çıktısını yükleyin." : "Connect Google's free official Search Console API via permanent Service Account JSON, OAuth Refresh Token, Bearer Token, or direct CSV export."}</p>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <h3 class="card-title gsc-section-title">${isTr ? "Google Search Console Bağlantısı & Veri Aktarımı" : "Google Search Console Connection & Import"}</h3>
+              <span class="badge ${isConnected ? "badge-ok" : "badge-info"} gsc-status-pill">${esc(statusText)}</span>
+            </div>
+            <p class="gsc-lead-desc">${isTr ? "Google resmi ücretsiz Search Console API'sini kalıcı Service Account JSON veya OAuth 2.0 ile bağlayın ya da indirdiğiniz CSV raporlarını tek tıkla aktarın." : "Connect Google's free official Search Console API via permanent Service Account JSON or OAuth 2.0, or import exported CSV reports."}</p>
           </div>
           ${g.active_property ? `<a class="btn btn-secondary btn-sm" href="/api/gsc/export.csv?property_url=${encodeURIComponent(g.active_property)}">${isTr ? "CSV Dışa Aktar" : "Export CSV"}</a>` : ""}
         </div>
-        <div class="hook-explainer" style="margin-bottom:12px">
-          <strong>${isTr ? "Ücretsiz Kalıcı Kurulum (Google Resmi İzni — 60 sn):" : "Free Permanent Official Google Setup (60s):"}</strong>
-          ${isTr
-            ? " 1) Google Cloud Console'da ücretsiz proje açıp 'Google Search Console API'yi etkinleştirin. 2) Service Account oluşturup JSON anahtarını indirin. 3) JSON içindeki client_email adresini Search Console -> Ayarlar -> Kullanıcılar ve izinler bölümüne Kısıtlı Kullanıcı olarak ekleyin."
-            : " 1) Enable 'Google Search Console API' in Google Cloud Console. 2) Create a Service Account & download its JSON key. 3) Add client_email under Search Console -> Settings -> Users and permissions (Restricted)."}
+
+        <div class="gsc-steps-grid">
+          <div class="gsc-step-box">
+            <div class="gsc-step-num">${isTr ? "ADIM 01 · GOOGLE CLOUD" : "STEP 01 · GOOGLE CLOUD"}</div>
+            <div class="gsc-step-txt">${isTr ? "Google Cloud Console'da ücretsiz bir proje açıp <strong>Google Search Console API</strong> servisini etkinleştirin." : "Enable <strong>Google Search Console API</strong> inside a free Google Cloud Console project."}</div>
+          </div>
+          <div class="gsc-step-box">
+            <div class="gsc-step-num">${isTr ? "ADIM 02 · KALICI ANAHTAR" : "STEP 02 · PERMANENT KEY"}</div>
+            <div class="gsc-step-txt">${isTr ? "<strong>Service Account</strong> oluşturup JSON anahtarını indirin (süresi dolmaz, saatlik yenileme gerekmez)." : "Create a <strong>Service Account</strong> and download its JSON key (permanent, never expires hourly)."}</div>
+          </div>
+          <div class="gsc-step-box">
+            <div class="gsc-step-num">${isTr ? "ADIM 03 · YETKİ VEYA CSV" : "STEP 03 · GRANT ACCESS OR CSV"}</div>
+            <div class="gsc-step-txt">${isTr ? "JSON'daki <code>client_email</code> adresini Search Console &rarr; <strong>Kullanıcılar ve izinler</strong> kısmına ekleyin veya doğrudan CSV yükleyin." : "Add <code>client_email</code> in Search Console &rarr; <strong>Users and permissions</strong>, or upload CSV exports directly."}</div>
+          </div>
         </div>
-        <div class="form-grid">
-          <label>${isTr ? "Search Console Mülkü (Property URL)" : "Property URL"}
+
+        <div class="gsc-config-grid">
+          <label class="gsc-field">
+            <span class="gsc-field-lbl">${isTr ? "Search Console Mülkü (Property URL)" : "Property URL"}</span>
             <input id="gscPropInput" type="text" value="${esc(cfg.property_url || g.active_property || "")}" placeholder="sc-domain:sirketiniz.com veya https://sirketiniz.com/" />
           </label>
-          <label>${isTr ? "Kimlik Doğrulama Yöntemi" : "Auth Method"}
+          <label class="gsc-field">
+            <span class="gsc-field-lbl">${isTr ? "Kimlik Doğrulama Yöntemi" : "Authentication Method"}</span>
             <select id="gscAuthModeSel">
               <option value="service_account" ${gMode === "service_account" ? "selected" : ""}>${isTr ? "Service Account JSON (Kalıcı / Önerilen)" : "Service Account JSON (Permanent / Recommended)"}</option>
               <option value="oauth_refresh" ${gMode === "oauth_refresh" ? "selected" : ""}>${isTr ? "OAuth 2.0 Refresh Token (Kalıcı)" : "OAuth 2.0 Refresh Token (Permanent)"}</option>
               <option value="bearer" ${gMode === "bearer" ? "selected" : ""}>${isTr ? "OAuth 2.0 Access Token (1 Saatlik)" : "OAuth 2.0 Access Token (1h Bearer)"}</option>
             </select>
           </label>
-          <label>${isTr ? "Tarih Aralığı" : "Date Range"}
+          <label class="gsc-field">
+            <span class="gsc-field-lbl">${isTr ? "Tarih Aralığı" : "Date Range"}</span>
             <select id="gscDaysSel">
               <option value="7">7 ${isTr ? "Gün" : "Days"}</option>
               <option value="28" selected>28 ${isTr ? "Gün" : "Days"}</option>
@@ -4876,63 +4906,66 @@
             </select>
           </label>
         </div>
+
         ${gMode === "service_account" ? `
-          <div style="margin-top:10px">
-            <label style="display:block;font-size:12.5px;font-weight:600">${isTr ? "Google Service Account JSON Anahtarı" : "Google Service Account JSON Key"}
-              ${cfg.has_service_account ? `<span class="badge badge-ok" style="margin-left:6px">${esc(cfg.service_account_email)}</span>` : ""}
-              <textarea id="gscSaJsonInput" rows="3" style="margin-top:4px;width:100%;font-family:monospace;font-size:12px" placeholder='${cfg.has_service_account ? (isTr ? `Kayıtlı (${cfg.service_account_email}) — değiştirmek için yeni JSON yapıştırın` : `Saved (${cfg.service_account_email}) — paste new JSON to replace`) : `{"type":"service_account","client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----..."}`}'></textarea>
+          <div class="gsc-cred-row">
+            <label class="gsc-field">
+              <span class="gsc-field-lbl">${isTr ? "Google Service Account JSON Anahtarı" : "Google Service Account JSON Key"}</span>
+              <textarea id="gscSaJsonInput" rows="3" class="gsc-mono-area" placeholder='${cfg.has_service_account ? (isTr ? `Kayıtlı (${cfg.service_account_email}) — değiştirmek için yeni JSON yapıştırın` : `Saved (${cfg.service_account_email}) — paste new JSON to replace`) : `{"type":"service_account","client_email":"search-bot@proje.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----..."}`}'></textarea>
             </label>
           </div>
         ` : gMode === "oauth_refresh" ? `
-          <div class="form-grid" style="margin-top:10px">
-            <label>Client ID<input id="gscClientIdInput" type="text" value="${esc(cfg.client_id || "")}" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off" /></label>
-            <label>Client Secret<input id="gscClientSecInput" type="password" value="" placeholder="${cfg.has_client_secret ? (isTr ? "Kayıtlı (••••)" : "Saved (••••)") : "GOCSPX-..."}" autocomplete="off" /></label>
-            <label>Refresh Token<input id="gscRefreshInput" type="password" value="" placeholder="${cfg.has_refresh_token ? (isTr ? "Kayıtlı (••••)" : "Saved (••••)") : "1//0g..."}" autocomplete="off" /></label>
+          <div class="gsc-config-grid" style="margin-top:12px">
+            <label class="gsc-field"><span class="gsc-field-lbl">Client ID</span><input id="gscClientIdInput" type="text" value="${esc(cfg.client_id || "")}" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off" /></label>
+            <label class="gsc-field"><span class="gsc-field-lbl">Client Secret</span><input id="gscClientSecInput" type="password" value="" placeholder="${cfg.has_client_secret ? (isTr ? "Kayıtlı (••••)" : "Saved (••••)") : "GOCSPX-..."}" autocomplete="off" /></label>
+            <label class="gsc-field"><span class="gsc-field-lbl">Refresh Token</span><input id="gscRefreshInput" type="password" value="" placeholder="${cfg.has_refresh_token ? (isTr ? "Kayıtlı (••••)" : "Saved (••••)") : "1//0g..."}" autocomplete="off" /></label>
           </div>
         ` : `
-          <div style="margin-top:10px">
-            <label style="display:block;font-size:12.5px;font-weight:600">${isTr ? "OAuth 2.0 Access Token (webmasters.readonly)" : "OAuth 2.0 Access Token"}
-              <input id="gscTokenInput" type="password" value="" style="margin-top:4px;width:100%" placeholder="${cfg.has_token ? (isTr ? `Kayıtlı (${cfg.token_hint}) — yenilemek için girin` : `Saved (${cfg.token_hint}) — enter to replace`) : "ya29.a0..."}" autocomplete="off" />
+          <div class="gsc-cred-row">
+            <label class="gsc-field">
+              <span class="gsc-field-lbl">${isTr ? "OAuth 2.0 Access Token (webmasters.readonly)" : "OAuth 2.0 Access Token"}</span>
+              <input id="gscTokenInput" type="password" value="" placeholder="${cfg.has_token ? (isTr ? `Kayıtlı (${cfg.token_hint}) — yenilemek için girin` : `Saved (${cfg.token_hint}) — enter to replace`) : "ya29.a0..."}" autocomplete="off" />
             </label>
           </div>
         `}
-        <div class="toolbar-row" style="margin-top:10px;flex-wrap:wrap">
-          <button id="gscSaveBtn" type="button" class="btn btn-secondary btn-sm">${isTr ? "Ayarları Kaydet" : "Save Config"}</button>
-          <button id="gscFetchBtn" type="button" class="btn btn-primary btn-sm">${isTr ? "API'den Verileri Çek" : "Fetch Live Data"}</button>
-          <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0">
+
+        <div class="gsc-action-bar">
+          <button id="gscSaveBtn" type="button" class="btn btn-secondary">${isTr ? "Ayarları Kaydet" : "Save Config"}</button>
+          <button id="gscFetchBtn" type="button" class="btn btn-primary">${isTr ? "API'den Verileri Çek" : "Fetch Live Data"}</button>
+          <label class="btn btn-secondary" style="cursor:pointer;margin:0">
             ${isTr ? "GSC CSV Dosyası Yükle" : "Import GSC CSV"}
             <input id="gscCsvFile" type="file" accept=".csv,.tsv,.txt" hidden />
           </label>
-          ${g.properties.length > 1 ? `<select id="gscPropSwitch" style="margin-left:auto">${g.properties.map((p) => `<option value="${esc(p)}" ${p === g.active_property ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>` : ""}
+          ${g.properties.length > 1 ? `<select id="gscPropSwitch" class="gsc-prop-switch">${g.properties.map((p) => `<option value="${esc(p)}" ${p === g.active_property ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>` : ""}
         </div>
       </div>
 
-      <div class="db-kpi-grid" style="margin-bottom:14px">
-        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Toplam Tıklama" : "Total Clicks"}</div><div class="vz-kpi-val">${Number(sm.clicks || 0).toLocaleString(isTr ? "tr-TR" : "en-US")}</div><div class="vz-kpi-meta">${esc(g.active_property || "-")}</div></div><span class="vz-kpi-circle c-indigo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span></div>
-        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Toplam Gösterim" : "Total Impressions"}</div><div class="vz-kpi-val">${Number(sm.impressions || 0).toLocaleString(isTr ? "tr-TR" : "en-US")}</div><div class="vz-kpi-meta">${sm.row_count || 0} ${isTr ? "kayıt" : "rows"}</div></div><span class="vz-kpi-circle c-cyan"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span></div>
-        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Ortalama TO (CTR)" : "Avg. CTR"}</div><div class="vz-kpi-val">%${Number(sm.avg_ctr || 0).toFixed(2)}</div><div class="vz-kpi-meta">${isTr ? "tıklama oranı" : "click-through"}</div></div><span class="vz-kpi-circle c-violet"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span></div>
-        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Ortalama Konum" : "Avg. Position"}</div><div class="vz-kpi-val">${Number(sm.avg_position || 0).toFixed(1)}</div><div class="vz-kpi-meta">${sm.last_import ? esc(sm.last_import.slice(0, 16)) : "-"}</div></div><span class="vz-kpi-circle c-steel"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>
+      <div class="db-kpi-grid" style="margin-bottom:16px">
+        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Toplam Tıklama" : "Total Clicks"}</div><div class="vz-kpi-val">${Number(sm.clicks || 0).toLocaleString(isTr ? "tr-TR" : "en-US")}</div><div class="vz-kpi-meta">${esc(g.active_property || (isTr ? "Mülk seçilmedi" : "No property"))}</div></div><span class="vz-kpi-circle c-indigo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span></div>
+        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Toplam Gösterim" : "Total Impressions"}</div><div class="vz-kpi-val">${Number(sm.impressions || 0).toLocaleString(isTr ? "tr-TR" : "en-US")}</div><div class="vz-kpi-meta">${sm.row_count || 0} ${isTr ? "kayıtlı satır" : "saved rows"}</div></div><span class="vz-kpi-circle c-cyan"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span></div>
+        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Ortalama TO (CTR)" : "Avg. CTR"}</div><div class="vz-kpi-val">%${Number(sm.avg_ctr || 0).toFixed(2)}</div><div class="vz-kpi-meta">${isTr ? "organik tıklama oranı" : "organic click-through"}</div></div><span class="vz-kpi-circle c-violet"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span></div>
+        <div class="vz-kpi-card"><div><div class="vz-kpi-lbl">${isTr ? "Ortalama Konum" : "Avg. Position"}</div><div class="vz-kpi-val">${Number(sm.avg_position || 0).toFixed(1)}</div><div class="vz-kpi-meta">${sm.last_import ? esc(sm.last_import.slice(0, 16)) : (isTr ? "Veri bekleniyor" : "Pending sync")}</div></div><span class="vz-kpi-circle c-steel"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>
       </div>
 
-      <div class="card" style="margin-bottom:14px">
-        <div class="card-head"><h3 class="card-title">${isTr ? "Tıklamalar & Gösterimler Grafiği" : "Clicks & Impressions Over Time"}</h3></div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head"><h3 class="card-title gsc-section-title">${isTr ? "Tıklamalar & Gösterimler Grafiği" : "Clicks & Impressions Over Time"}</h3></div>
         ${_buildGscAreaChartSvg(g.dates || [], isTr, isDark)}
       </div>
 
       <div class="card">
-        <div class="card-head" style="flex-wrap:wrap;gap:8px">
+        <div class="card-head gsc-table-toolbar">
           <div class="gsc-dim-tabs">
-            ${Object.entries(dimMap).map(([dk, dv]) => `<button type="button" class="gsc-dim-btn ${dim === dk ? "active" : ""}" data-gscdim="${dk}">${esc(dv.label)} (${dv.rows.length})</button>`).join("")}
+            ${Object.entries(dimMap).map(([dk, dv]) => `<button type="button" class="gsc-dim-btn ${dim === dk ? "active" : ""}" data-gscdim="${dk}">${esc(dv.label)} <span class="gsc-dim-cnt">${dv.rows.length}</span></button>`).join("")}
           </div>
-          <input id="gscSearchInp" type="search" value="${esc(state.gscSearch || "")}" placeholder="${isTr ? "Tabloda filtrele..." : "Filter table..."}" style="min-width:190px;max-width:260px" />
+          <input id="gscSearchInp" class="gsc-filter-inp" type="search" value="${esc(state.gscSearch || "")}" placeholder="${isTr ? "Tabloda filtrele..." : "Filter table..."}" />
         </div>
         <div class="table-wrap">
-          <table class="op-table">
+          <table class="op-table gsc-data-table">
             <thead><tr><th>${esc(dimMap[dim].label)}</th><th>${isTr ? "Tıklama" : "Clicks"}</th><th>${isTr ? "Gösterim" : "Impressions"}</th><th>TO / CTR</th><th>${isTr ? "Konum" : "Position"}</th></tr></thead>
             <tbody>
               ${shownRows.length
                 ? shownRows.map((r) => `<tr><td><strong>${esc(r.key)}</strong></td><td style="font-variant-numeric:tabular-nums">${r.clicks}</td><td style="font-variant-numeric:tabular-nums">${r.impressions}</td><td style="font-variant-numeric:tabular-nums">%${Number(r.ctr || 0).toFixed(2)}</td><td style="font-variant-numeric:tabular-nums">${Number(r.position || 0).toFixed(1)}</td></tr>`).join("")
-                : `<tr><td colspan="5">${isTr ? "Henüz veri yok. Yukarıdan Search Console API ile çekin veya CSV yükleyin." : "No data yet. Fetch from Search Console API or import a CSV above."}</td></tr>`}
+                : `<tr><td colspan="5" class="gsc-empty-cell">${isTr ? "Henüz tablo verisi yok. Yukarıdan Search Console API ile çekin veya CSV raporunu yükleyin." : "No table rows yet. Fetch from Search Console API or import a CSV report above."}</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -7655,23 +7688,51 @@
     } catch (_err) { /* localStorage already updated */ }
   }
 
+  function syncFullscreenState() {
+    const shell = $("appShell");
+    if (!shell) return;
+    const domFs = Boolean(document.fullscreenElement);
+    const f11Fs = Boolean(
+      (window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches) ||
+      (window.screen && Math.abs(window.innerHeight - window.screen.height) <= 6 && Math.abs(window.innerWidth - window.screen.width) <= 6)
+    );
+    const isFs = domFs || f11Fs;
+    shell.classList.remove("fx-focus-fullscreen");
+    shell.classList.toggle("is-fullscreen", isFs);
+    const seam = $("btnSidebarSeam");
+    if (seam) {
+      const collapsed = shell.classList.contains("nav-collapsed");
+      const isTr = currentLang() === "tr";
+      const lbl = collapsed ? (isTr ? "Sol Menüyü Aç (Alt+S)" : "Expand Sidebar (Alt+S)") : (isTr ? "Sol Menüyü Daralt (Alt+S)" : "Collapse Sidebar (Alt+S)");
+      seam.setAttribute("aria-label", lbl);
+      seam.setAttribute("title", lbl);
+      seam.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+  }
+
+  function toggleSidebarCollapsed() {
+    const shell = $("appShell");
+    if (!shell) return;
+    shell.classList.remove("fx-focus-fullscreen");
+    const collapsed = shell.classList.toggle("nav-collapsed");
+    try { localStorage.setItem("findix365_nav_collapsed", collapsed ? "1" : "0"); } catch (_e) { /* ignore */ }
+    renderSidebar();
+    syncFullscreenState();
+  }
+
   async function toggleFullscreen() {
     const shell = $("appShell");
+    if (shell) shell.classList.remove("fx-focus-fullscreen");
     if (document.fullscreenElement) {
       try {
         await document.exitFullscreen();
       } catch (_err) { /* fallback */ }
-      shell.classList.remove("fx-focus-fullscreen");
     } else if (document.documentElement.requestFullscreen) {
       try {
         await document.documentElement.requestFullscreen();
-        shell.classList.add("fx-focus-fullscreen");
-      } catch (_err) {
-        shell.classList.toggle("fx-focus-fullscreen");
-      }
-    } else {
-      shell.classList.toggle("fx-focus-fullscreen");
+      } catch (_err) { /* fallback */ }
     }
+    syncFullscreenState();
     applyStaticI18n();
   }
 
@@ -7742,12 +7803,14 @@
     } catch (_e) { /* ignore */ }
     const cb = $("btnCollapseNav");
     if (cb) {
-      cb.onclick = () => {
-        const collapsed = $("appShell").classList.toggle("nav-collapsed");
-        try { localStorage.setItem("findix365_nav_collapsed", collapsed ? "1" : "0"); } catch (_e) { /* ignore */ }
-        renderSidebar();
-      };
+      cb.onclick = toggleSidebarCollapsed;
     }
+    const seamBtn = $("btnSidebarSeam");
+    if (seamBtn) {
+      seamBtn.onclick = toggleSidebarCollapsed;
+    }
+    syncFullscreenState();
+    window.addEventListener("resize", syncFullscreenState);
     $("btnWordmarkHome").onclick = () => navigate("dashboard");
     $("btnOpenHub").onclick = () => navigate("hub");
     $("btnOperator").onclick = () => openAuthModal("login", false);
@@ -7832,10 +7895,18 @@
     }
     if ($("tourSkipBtn")) $("tourSkipBtn").onclick = () => finishTour(true);
     document.addEventListener("fullscreenchange", () => {
-      if (!document.fullscreenElement) $("appShell").classList.remove("fx-focus-fullscreen");
+      syncFullscreenState();
       applyStaticI18n();
     });
     document.addEventListener("keydown", (ev) => {
+      if (ev.altKey && (ev.key === "s" || ev.key === "S")) {
+        ev.preventDefault();
+        toggleSidebarCollapsed();
+        return;
+      }
+      if (ev.key === "F11") {
+        setTimeout(syncFullscreenState, 120);
+      }
       if (ev.key === "Escape") {
         if (state.tourActive) finishTour(true);
         else if ($("crmDrawer") && !$("crmDrawer").hidden) closeDrawer();
