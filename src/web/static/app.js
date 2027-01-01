@@ -1875,6 +1875,7 @@
             <h2 class="hub-detail-title">${esc(activeCat.title)}</h2>
           </div>
           <p class="hub-detail-sub">${esc(activeCat.desc)}</p>
+          <div class="hub-sec-label">${isTr ? "Modüller" : "Modules"}</div>
           <div class="hub-grid">
             ${activeCat.tools
               .map(
@@ -1886,7 +1887,7 @@
               .join("")}
           </div>
           <div class="hub-section-divider">
-            <strong>${isTr ? "Hızlı Kısayollar:" : "Quick Shortcuts:"}</strong>
+            <span class="hub-sec-label" style="margin:0">${isTr ? "Hızlı İşlemler:" : "Quick Actions:"}</span>
             <button type="button" id="hubQuickNew" class="btn btn-primary btn-sm">${esc(tr("btn_new_lead", "+ New Lead"))}</button>
             <button type="button" id="hubQuickAssistant" class="btn btn-teal btn-sm">${esc(tr("nav_assistant", "AI Assistant"))}</button>
             <button type="button" id="hubQuickQueue" class="btn btn-secondary btn-sm">${isTr ? "Giden Kuyruğunu İncele" : "Inspect Outbox Queue"}</button>
@@ -4033,57 +4034,81 @@
               <span class="badge badge-info">${isTr ? "Gönderen:" : "Sender:"} ${esc(prof.smtp_email || (isTr ? "Ayarlardan tanımlayın" : "Configure in Settings"))}</span>
             </div>
           </div>
-          <div class="form-grid">
-            <label>${isTr ? "Sektör Şablonu" : "Sector Template"}
-              <select id="mlSector">
-                ${Object.values(tpls)
-                  .map((t) => `<option value="${esc(t.key)}">${esc(t.label)}</option>`)
-                  .join("")}
-              </select>
-            </label>
-            <label>${isTr ? "Düzen Formatı" : "Layout Format"}
-              <select id="mlFormat">
-                ${(bs.mail_formats || []).map((f) => `<option value="${esc(f)}" ${prof.default_mail_format === f ? "selected" : ""}>${esc(f)}</option>`).join("")}
-              </select>
-            </label>
-          </div>
-          <label class="full-label">${isTr ? "Konu Satırı" : "Subject Line"}<input id="mlSubject" type="text" placeholder="${isTr ? "Otomatik spintax konu için boş bırakın" : "Leave blank for rotated spintax subject"}" /></label>
-          <label class="full-label" style="margin-top:8px">
-            ${isTr ? "E-posta İçeriği ({business_name} ve {seçenek1|seçenek2} desteklenir)" : "Email Body ({business_name} & {option1|option2} supported)"}
-            <textarea id="mlBody" rows="9">${esc(initialBody)}</textarea>
-          </label>
-          <div class="toolbar-row" style="margin-top:10px">
-            <label class="check-line"><input id="mlLogo" type="checkbox" checked /> ${isTr ? "Logo ekle" : "Attach inline logo"}</label>
-            <label class="check-line"><input id="mlPers" type="checkbox" checked /> ${isTr ? "Akıllı hitap" : "Smart greeting"}</label>
-            <button id="mlSaveTplBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Şablonu Kaydet" : "Save Template"}</button>
-            <button id="mlResetTplBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Varsayılana Dön" : "Reset Template"}</button>
-          </div>
-          <div class="toolbar-row" style="margin-top:12px">
-            <button id="mlPreviewBtn" class="btn btn-primary btn-sm" type="button">${isTr ? "Önizleme Oluştur" : "Render Preview"}</button>
-            <button id="mlSpamBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Spam Riski Kontrolü" : "Spam Risk Check"}</button>
-            <button id="mlReviseBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Metni İyileştir" : "Polish Draft"}</button>
-            <button id="mlSmtpCheckBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "SMTP Test" : "Test SMTP"}</button>
-            <button id="mlTestBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "Test Maili Gönder" : "Send Test Email"}</button>
-            <button id="mlEnqueueAllBtn" class="btn btn-success btn-sm" type="button">${isTr ? "Uygun Kayıtları Kuyruğa Al" : "Enqueue Eligible Leads"}</button>
-          </div>
-          <div id="mlDiagnostics" class="status-note" style="margin-top:10px"></div>
-        </div>
 
-        <div class="card">
-          <div class="card-head" style="flex-wrap:wrap;gap:8px">
-            <h3 class="card-title">${isTr ? "Canlı HTML Önizleme" : "Live HTML Preview"}</h3>
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-              <div class="segmented ml-vp-group" role="group" aria-label="${isTr ? "Önizleme genişliği" : "Preview width"}">
-                <button id="mlVpDesk" type="button" class="active">${isTr ? "Masaüstü" : "Desktop"}</button>
-                <button id="mlVpMob" type="button">${isTr ? "Mobil" : "Mobile"}</button>
-              </div>
-              <button id="mlDnsBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "SPF / DMARC Kontrol" : "Check Domain SPF/DMARC"}</button>
+          <div class="ml-step-block">
+            <div class="ml-step-head">${isTr ? "1. Şablon & Düzen" : "1. Template & Layout"}</div>
+            <div class="form-grid">
+              <label>${isTr ? "Sektör Şablonu" : "Sector Template"}
+                <select id="mlSector">
+                  ${Object.values(tpls)
+                    .map((t) => `<option value="${esc(t.key)}">${esc(t.label)}</option>`)
+                    .join("")}
+                </select>
+              </label>
+              <label>${isTr ? "Düzen Formatı" : "Layout Format"}
+                <select id="mlFormat">
+                  ${(bs.mail_formats || []).map((f) => `<option value="${esc(f)}" ${prof.default_mail_format === f ? "selected" : ""}>${esc(f)}</option>`).join("")}
+                </select>
+              </label>
             </div>
           </div>
-          <div id="mlPreviewShell" class="ml-preview-shell">
-            <div id="mlPreviewHost" class="mail-preview-host" role="region" aria-label="${isTr ? "E-posta HTML önizleme" : "Email HTML preview"}"></div>
+
+          <div class="ml-step-block">
+            <div class="ml-step-head">${isTr ? "2. İçerik & Kişiselleştirme" : "2. Content & Personalization"}</div>
+            <label class="full-label">${isTr ? "Konu Satırı" : "Subject Line"}<input id="mlSubject" type="text" placeholder="${isTr ? "Otomatik spintax konu için boş bırakın" : "Leave blank for rotated spintax subject"}" /></label>
+            <label class="full-label" style="margin-top:8px">
+              ${isTr ? "E-posta İçeriği ({business_name} ve {seçenek1|seçenek2} desteklenir)" : "Email Body ({business_name} & {option1|option2} supported)"}
+              <textarea id="mlBody" rows="8">${esc(initialBody)}</textarea>
+            </label>
+            <div class="toolbar-row" style="margin-top:8px">
+              <label class="check-line"><input id="mlLogo" type="checkbox" checked /> ${isTr ? "Logo ekle" : "Attach inline logo"}</label>
+              <label class="check-line"><input id="mlPers" type="checkbox" checked /> ${isTr ? "Akıllı hitap" : "Smart greeting"}</label>
+              <button id="mlSaveTplBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Şablonu Kaydet" : "Save Template"}</button>
+              <button id="mlResetTplBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Varsayılana Dön" : "Reset Template"}</button>
+            </div>
           </div>
-          <div id="mlPreviewMeta" class="status-note" style="margin-top:8px"></div>
+
+          <div class="ml-step-block ml-step-last">
+            <div class="ml-step-head">${isTr ? "3. Doğrulama, Test & Gönderim" : "3. Check, Test & Dispatch"}</div>
+            <div class="toolbar-row">
+              <button id="mlPreviewBtn" class="btn btn-primary btn-sm" type="button">${isTr ? "Önizlemeyi Yenile" : "Refresh Preview"}</button>
+              <button id="mlSpamBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Spam Riski Kontrolü" : "Spam Risk Check"}</button>
+              <button id="mlReviseBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "Metni İyileştir" : "Polish Draft"}</button>
+              <button id="mlSmtpCheckBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "SMTP Test" : "Test SMTP"}</button>
+              <button id="mlTestBtn" class="btn btn-teal btn-sm" type="button">${isTr ? "Test Maili Gönder" : "Send Test Email"}</button>
+              <button id="mlEnqueueAllBtn" class="btn btn-primary btn-sm" type="button">${isTr ? "Uygun Kayıtları Kuyruğa Al" : "Enqueue Eligible Leads"}</button>
+            </div>
+            <div id="mlDiagnostics" class="status-note" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div class="ml-right-col">
+          <div class="card">
+            <div class="card-head" style="flex-wrap:wrap;gap:8px">
+              <h3 class="card-title">${isTr ? "Canlı HTML Önizleme" : "Live HTML Preview"}</h3>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <div class="segmented ml-vp-group" role="group" aria-label="${isTr ? "Önizleme genişliği" : "Preview width"}">
+                  <button id="mlVpDesk" type="button" class="active">${isTr ? "Masaüstü" : "Desktop"}</button>
+                  <button id="mlVpMob" type="button">${isTr ? "Mobil" : "Mobile"}</button>
+                </div>
+                <button id="mlDnsBtn" class="btn btn-secondary btn-sm" type="button">${isTr ? "SPF / DMARC Kontrol" : "Check SPF/DMARC"}</button>
+              </div>
+            </div>
+            <div id="mlPreviewShell" class="ml-preview-shell">
+              <div id="mlPreviewHost" class="mail-preview-host" role="region" aria-label="${isTr ? "E-posta HTML önizleme" : "Email HTML preview"}"></div>
+            </div>
+            <div id="mlPreviewMeta" class="status-note" style="margin-top:8px"></div>
+          </div>
+
+          <div id="mlDnsPanel" class="card ml-dns-card">
+            <div class="card-head" style="flex-wrap:wrap;gap:6px">
+              <h4 class="card-title" style="font-size:13.5px">${isTr ? "Alan Adı DNS & Teslim Edilebilirlik" : "Domain DNS & Deliverability"}</h4>
+              <span id="mlDnsBadge" class="badge badge-muted">${isTr ? "Kontrol bekleniyor" : "Not checked yet"}</span>
+            </div>
+            <div id="mlDnsBody" class="ml-dns-body">
+              <p class="status-note" style="margin:0">${isTr ? "Canlı MX, SPF ve DMARC kayıtlarını Cloudflare DoH ile doğrulamak için yukarıdaki 'SPF / DMARC Kontrol' butonuna basın." : "Click 'Check SPF/DMARC' above to verify live MX, SPF, and DMARC records via Cloudflare DoH."}</p>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -4154,7 +4179,7 @@
       if (!host) return;
       const sr = host.shadowRoot || host.attachShadow({ mode: "open" });
       const cleanBody = sanitizeEmailHtml(rawHtml) || `<pre style="white-space:pre-wrap;font-family:Inter,Segoe UI,Arial,sans-serif;font-size:13.5px;line-height:1.6">${esc(fallbackText || "")}</pre>`;
-      sr.innerHTML = `<style>:host{display:block;color-scheme:light;background:#ffffff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:14px;line-height:1.65;padding:18px;box-sizing:border-box;overflow-wrap:anywhere;}img{max-width:100%;height:auto;}table{max-width:100%;border-collapse:collapse;}a{color:#1b6f6a;}</style><div>${cleanBody}</div>`;
+      sr.innerHTML = `<style>:host{display:block;color-scheme:light;background:#ffffff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:14px;line-height:1.65;padding:20px;box-sizing:border-box;overflow-wrap:anywhere;}img{max-width:100%;height:auto;}table{max-width:100%;border-collapse:collapse;}a{color:#0837a0;}</style><div>${cleanBody}</div>`;
     };
 
     const runPreview = async () => {
@@ -4251,13 +4276,51 @@
     };
 
     $("mlDnsBtn").onclick = async () => {
+      const btn = $("mlDnsBtn");
+      const badge = $("mlDnsBadge");
+      const bodyEl = $("mlDnsBody");
+      const targetDom = (prof.website || prof.smtp_email || "").trim();
+      btn.disabled = true;
+      btn.textContent = isTr ? "Sorgulanıyor..." : "Checking...";
+      if (badge) { badge.className = "badge badge-info"; badge.textContent = isTr ? "DNS sorgulanıyor" : "Checking DNS"; }
       try {
-        const res = await apiPost("/api/mail/health-check", {});
+        const res = await apiPost("/api/mail/health-check", { domain: targetDom });
         const d = res.dns || {};
-        const checksTxt = (d.checks || []).map((c) => `${c.name}: ${c.ok ? "OK" : "Missing"}`).join(", ");
-        $("mlDiagnostics").textContent = `Domain ${d.domain || "-"} (${d.status || "-"}): ${checksTxt || d.error || ""}`;
+        const checks = d.checks || [];
+        if (!d.ok && !checks.length) {
+          const msg = d.error || (isTr ? "Geçerli alan adı / SMTP e-postası bulunamadı. Ayarlar > Şirket veya E-posta bölümünden girin." : "No valid domain or sender email configured.");
+          if (badge) { badge.className = "badge badge-danger"; badge.textContent = isTr ? "Alan adı eksik" : "Domain missing"; }
+          if (bodyEl) bodyEl.innerHTML = `<p class="status-note" style="margin:0;color:#fca5a5">${esc(msg)}</p>`;
+          $("mlDiagnostics").textContent = msg;
+          showToast(msg, true);
+          return;
+        }
+        const score = Number(d.score != null ? d.score : (checks.filter((c) => c.ok).length * 33));
+        if (badge) {
+          badge.className = `badge ${score >= 90 ? "badge-ok" : (score >= 55 ? "badge-info" : "badge-danger")}`;
+          badge.textContent = `${d.domain || targetDom} · ${score}/100`;
+        }
+        if (bodyEl) {
+          bodyEl.innerHTML = checks.map((c) => `
+            <div class="ml-dns-row">
+              <div class="ml-dns-row-head">
+                <strong>${esc(c.name)}</strong>
+                <span class="badge ${c.ok ? "badge-ok" : "badge-danger"}">${c.ok ? (isTr ? "Doğrulandı" : "OK") : (isTr ? "Eksik" : "Missing")}</span>
+              </div>
+              <div class="ml-dns-detail">${esc(c.detail || "")}</div>
+            </div>
+          `).join("");
+        }
+        const checksTxt = checks.map((c) => `${c.name}: ${c.ok ? "OK" : (isTr ? "Eksik" : "Missing")}`).join(" · ");
+        $("mlDiagnostics").textContent = `${d.domain || targetDom} (${score}/100): ${checksTxt}`;
+        showToast(isTr ? `${d.domain || targetDom} DNS kontrolü tamamlandı (${score}/100).` : `DNS check done (${score}/100).`, score >= 60 ? "success" : "info");
       } catch (e) {
+        if (badge) { badge.className = "badge badge-danger"; badge.textContent = isTr ? "Hata" : "Error"; }
+        if (bodyEl) bodyEl.innerHTML = `<p class="status-note" style="margin:0">${esc(e.message)}</p>`;
         showToast(e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = isTr ? "SPF / DMARC Kontrol" : "Check SPF/DMARC";
       }
     };
 
