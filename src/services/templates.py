@@ -184,25 +184,32 @@ def render_clean_logo_html(
   contact_line = " &nbsp;|&nbsp; ".join(contact_parts)
 
   chosen_logo = _safe_logo_src(logo_src if logo_src is not None else profile.get("logo_url", ""))
-  logo_html = ""
+  brand_color = str(profile.get("color") or "#1777f1").strip()
+  if not brand_color.startswith("#") or len(brand_color) not in (4, 7):
+    brand_color = "#1777f1"
+  logo_cell_html = ""
   if attach_logo and chosen_logo:
-    logo_html = (
-      f'<div style="margin-top:10px;">'
+    logo_cell_html = (
+      '<td style="width:40px;vertical-align:top;padding:0 12px 0 0;">'
       f'<img src="{esc(chosen_logo, quote=True)}" alt="{company_name}" '
-      f'style="max-height:44px;width:auto;display:block;border:0;" />'
-      f'</div>'
+      'style="width:32px;height:32px;max-height:32px;border-radius:8px;object-fit:contain;display:block;border:0;" />'
+      '</td>'
     )
 
   signature_block = ""
-  if company_name or contact_line or logo_html:
+  if company_name or contact_line or logo_cell_html:
+    details_html = (
+      f'{f"<div style=\"font-weight:700;font-size:13px;color:#0f172a;line-height:1.3;\">{company_name}</div>" if company_name else ""}'
+      f'{f"<div style=\"font-size:12px;color:#475569;margin-top:1px;\">{sig_title}</div>" if sig_title else ""}'
+      f'{f"<div style=\"margin-top:4px;font-size:12px;color:#334155;\">{contact_line}</div>" if contact_line else ""}'
+      f'{f"<div style=\"color:#64748b;font-size:11.5px;margin-top:2px;\">{address}</div>" if address else ""}'
+    )
     signature_block = (
-      '<div style="margin-top:20px;padding-top:12px;border-top:1px solid #e5e7eb;'
-      'font-size:12.5px;line-height:1.5;color:#4b5563;">'
-      f'{f"<div style=\"font-weight:600;color:#111827;\">{company_name}</div>" if company_name else ""}'
-      f'{f"<div>{sig_title}</div>" if sig_title else ""}'
-      f'{f"<div style=\"margin-top:2px;\">{contact_line}</div>" if contact_line else ""}'
-      f'{f"<div style=\"color:#6b7280;font-size:11.5px;margin-top:2px;\">{address}</div>" if address else ""}'
-      f'{logo_html}'
+      f'<div style="margin-top:22px;padding-top:14px;border-top:2px solid {esc(brand_color, quote=True)}22;'
+      'font-size:12.5px;line-height:1.5;color:#475569;">'
+      '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">'
+      f'<tr>{logo_cell_html}<td style="vertical-align:top;padding:0;">{details_html}</td></tr>'
+      '</table>'
       '</div>'
     )
 
